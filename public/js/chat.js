@@ -71,24 +71,26 @@ export class ChatPanel {
     this.send(text);
   }
   /** Pose une question depuis n'importe où dans l'app */
-  ask(text) {
+  /** opts.extra : contexte invisible ajouté au prompt ; opts.ref : petite étiquette affichée au-dessus de la question */
+  ask(text, opts = {}) {
     if (document.body.classList.contains('chat-hidden')) this.app.toggleChat(true);
-    if (this.busy) { this.$text.value = text; this.$text.focus(); return; }
-    this.send(text);
+    if (this.busy) { this.$text.value = text; this.$text.focus(); return false; }
+    this.send(text, opts);
+    return true;
   }
 
-  async send(text) {
+  async send(text, opts = {}) {
     this.busy = true; this.$send.disabled = true;
     const withShot = this.$shot.checked;
     const image = withShot ? this.app.editor.snapshot() : null;
     const context = buildContext(this.app);
-    this.history.push({ role: 'user', text, shot: withShot });
+    this.history.push({ role: 'user', text, shot: withShot, ref: opts.ref });
     const msg = { role: 'assistant', text: '', pending: true };
     this.history.push(msg);
     this.redraw();
 
     const langLine = getLang() === 'en' ? 'Interface language: English. Answer in English.' : 'Langue de l\'interface : français. Réponds en français.';
-    const prompt = `<etat_du_simulateur>\n${langLine}\n${context}\n</etat_du_simulateur>\n\n${text}`;
+    const prompt = `<etat_du_simulateur>\n${langLine}\n${context}\n</etat_du_simulateur>\n\n${opts.extra ? opts.extra + '\n\n' : ''}${text}`;
     this.abort = new AbortController();
     try {
       const res = await fetch('/api/chat', {
@@ -141,7 +143,7 @@ export class ChatPanel {
       : part.replace(re, m => `<span class="devref" data-id="${map.get(m)}" title="${t('chat.showInViewport')}">${m}</span>`)).join('');
   }
   renderMsg(m) {
-    if (m.role === 'user') return h('div', { class: 'msg user' }, m.text, h('span', { class: 'att' }, '📎 ' + (m.shot ? t('chat.attShot') : t('chat.att'))));
+    if (m.role === 'user') return h('div', { class: 'msg user' }, m.ref && h('span', { class: 'ref' }, m.ref), m.text, h('span', { class: 'att' }, '📎 ' + (m.shot ? t('chat.attShot') : t('chat.att'))));
     const el = h('div', { class: 'msg assistant' + (m.error ? ' error' : '') }, h('div', { class: 'who' }, '✦ Claude'));
     const body = h('div', { class: m.pending ? 'body typing' : 'body' });
     body.innerHTML = m.text ? this.linkify(renderMarkdown(m.text)) : (m.pending ? `<span style="color:var(--muted)">${t('chat.thinking')}</span>` : '');

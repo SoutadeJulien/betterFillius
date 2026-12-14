@@ -335,3 +335,34 @@ td.ok { color: var(--ok); font-weight: 600; } td.ko { color: var(--err); font-we
 .cheat:hover { background: #1e293b; }
 .cheat code { font-family: var(--mono); color: #7dd3fc; font-size: 12.5px; background: none; padding: 0; }
 .cheat span { display: block; font-size: 11.5px; color: #94a3b8; margin-top: 1px; }
+
+/* questions libres à Claude depuis le cours */
+body.learn-with-chat .learn-overlay { right: var(--chat-w); }
+.sec-ask { margin-left: 10px; font-size: 11.5px; font-weight: 600; padding: 1px 9px; border-radius: 999px; border: 1px solid #f3c3b0; background: #fff; color: var(--claude); vertical-align: 2px; opacity: 0; transition: opacity .15s; }
+.lsec:hover .sec-ask, .sec-ask:focus-visible { opacity: 1; }
+.sec-ask:hover { background: #fff4ef; }
+.learn-ctx { position: fixed; z-index: 210; min-width: 220px; max-width: 320px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(15,23,42,.2); padding: 4px; display: flex; flex-direction: column; }
+.learn-ctx button { text-align: left; border: none; background: none; padding: 7px 10px; border-radius: 6px; font-size: 13px; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.learn-ctx button:hover { background: #fff4ef; color: var(--claude); }
+.ask-box { margin: 10px 0 16px; padding: 10px 12px; border: 1px solid #f3c3b0; border-radius: 12px; background: #fffaf7; box-shadow: 0 4px 14px rgba(204,120,92,.12); }
+.ask-box.page { margin: 0; }
+.ask-label { font-size: 12.5px; font-weight: 700; color: var(--claude); margin-bottom: 6px; }
+.ask-box textarea { width: 100%; resize: vertical; min-height: 52px; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
+.ask-box textarea:focus { outline: 2px solid #f3c3b0; border-color: transparent; }
+.ask-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.ask-hint { flex: 1; font-size: 11px; color: var(--muted); }
+.ask-dock { padding: 10px 40px; border-top: 1px solid var(--line); background: #fff; }
+.ask-dock[hidden] { display: none; }
+.msg.user .ref { display: block; font-size: 11px; opacity: .8; margin-bottom: 3px; }
+/* rendu Markdown des réponses */
+.msg.assistant .md-table { overflow-x: auto; margin: 4px 0 10px; }
+.msg.assistant .md-table table { margin: 0; min-width: 60%; }
+.msg.assistant th { background: #f1f5f9; font-weight: 700; text-align: left; }
+.msg.assistant tbody tr:nth-child(even) td { background: #fafbfc; }
+.msg.assistant h1 { font-size: 15.5px; } .msg.assistant h2 { font-size: 14.5px; }
+.msg.assistant li > ul, .msg.assistant li > ol { margin: 2px 0 0; }
+.msg.assistant li.task { list-style: none; margin-left: -18px; }
+.msg.assistant a { color: var(--accent); }
+.msg.assistant hr { border: none; border-top: 1px solid var(--line); margin: 10px 0; }
+.msg.assistant blockquote p:last-child { margin-bottom: 0; }
+.msg.assistant del { opacity: .7; }

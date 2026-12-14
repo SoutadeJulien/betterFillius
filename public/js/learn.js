@@ -31,7 +31,7 @@ export class LearnPanel {
   }
 
   open() { this.el.hidden = false; this.render(); }
-  close() { this.el.hidden = true; }
+  close() { this.el.hidden = true; document.body.classList.remove('learn-with-chat'); this.closeAsk(); }
   relabel() { if (!this.el.hidden) this.render(); }
   render() { if (this.view && this.chapter(this.view.ch)) this.showLesson(this.view.ch, this.view.i); else this.showHome(); }
 
@@ -106,16 +106,111 @@ export class LearnPanel {
       b.addEventListener('click', () => this.loadExercise(ch, b.dataset.ex));
     });
     const nextCh = CHAPTERS[k + 1];
+    this.lessonCtx = { ch, L, content };
+    this.sectionize(content);
+    content.addEventListener('contextmenu', e => this.contextMenu(e));
+    const dock = h('div', { class: 'ask-dock', hidden: true });
+    this.dock = dock;
     const foot = h('footer', { class: 'learn-foot' },
       h('button', { onclick: () => i > 0 ? this.showLesson(chId, i - 1) : (k > 0 ? this.showLesson(CHAPTERS[k - 1].id, this.lessonsOf(CHAPTERS[k - 1]).length - 1) : this.showHome()) }, '← ' + t('learn.prev')),
-      h('button', { class: 'ask', onclick: () => { this.close(); this.app.chat.ask(t('learn.askQ', { title: L.title })); } }, '✦ ' + t('learn.ask')),
+      h('button', { class: 'ask', title: t('learn.askTip'), onclick: () => this.openAsk({ scope: 'page' }) }, '✦ ' + t('learn.ask')),
       i < ls.length - 1
         ? h('button', { class: 'primary', onclick: () => this.showLesson(chId, i + 1) }, t('learn.next') + ' →')
         : nextCh
           ? h('button', { class: 'primary', onclick: () => this.showLesson(nextCh.id, 0) }, t('learn.nextChapter') + ' →')
           : h('button', { class: 'primary', onclick: () => this.showHome() }, t('learn.finish')));
-    this.frame(nav, [content, foot]);
+    this.frame(nav, [content, dock, foot]);
     content.scrollTop = 0;
+  }
+
+  // ---------- questions libres à Claude depuis le cours ----------
+
+  /** regroupe chaque <h3> et ce qui le suit dans une <section>, avec un petit bouton ✦ visible au survol */
+  sectionize(content) {
+    const kids = [...content.children];
+    if (!kids.some(k => k.tagName === 'H3')) return;
+    let sec = null;
+    for (const k of kids) {
+      if (k.tagName === 'H3') {
+        sec = h('section', { class: 'lsec' });
+        k.before(sec);
+        const title = k.textContent.trim();
+        k.append(h('button', { class: 'sec-ask', title: t('learn.secAsk'), onclick: e => { e.stopPropagation(); this.openAsk({ scope: 'section', section: sec, title }); } }, '✦ ' + t('learn.question')));
+      }
+      if (sec) sec.append(k);
+    }
+  }
+
+  contextMenu(e) {
+    if (e.target.closest('input, textarea, select, .ask-box')) return;
+    const content = this.lessonCtx.content;
+    const sel = getSelection();
+    const selText = sel && !sel.isCollapsed && content.contains(sel.anchorNode) ? sel.toString().trim() : '';
+    const sec = e.target.closest('.lsec');
+    const items = [];
+    if (selText) {
+      const block = this.blockOf(sel.anchorNode);
+      items.push([t('learn.askSel'), () => this.openAsk({ scope: 'selection', text: selText, after: block })]);
+    }
+    if (sec) items.push([t('learn.askSec', { s: this.secTitle(sec) }), () => this.openAsk({ scope: 'section', section: sec, title: this.secTitle(sec) })]);
+    items.push([t('learn.askPage'), () => this.openAsk({ scope: 'page' })]);
+    e.preventDefault();
+    this.closeMenu();
+    const menu = h('div', { class: 'learn-ctx' }, items.map(([label, fn]) => h('button', { onclick: () => { this.closeMenu(); fn(); } }, '✦ ' + label)));
+    menu.style.left = Math.min(e.clientX, innerWidth - 300) + 'px';
+    menu.style.top = Math.min(e.clientY, innerHeight - 40 * items.length - 10) + 'px';
+    this.el.append(menu);
+    this.menu = menu;
+    setTimeout(() => window.addEventListener('mousedown', this._close = ev => { if (!menu.contains(ev.target)) this.closeMenu(); }), 0);
+  }
+  closeMenu() { this.menu?.remove(); this.menu = null; if (this._close) window.removeEventListener('mousedown', this._close); }
+  secTitle(sec) { const h3 = sec.querySelector('h3'); return h3 ? h3.firstChild.textContent.trim() : ''; }
+  blockOf(node) {
+    const content = this.lessonCtx.content;
+    let el = node.nodeType === 1 ? node : node.parentElement;
+    while (el && el.parentElement !== content && !el.parentElement.classList.contains('lsec')) el = el.parentElement;
+    return el && el !== content ? el : null;
+  }
+  closeAsk() { this.askBox?.remove(); this.askBox = null; if (this.dock) this.dock.hidden = true; }
+
+  /** ouvre la petite zone de saisie, au bon endroit, pour une question sur une partie, une sélection ou la page */
+  openAsk(o) {
+    this.closeAsk();
+    const { ch, L, content } = this.lessonCtx;
+    const label = o.scope === 'page' ? t('learn.askOnPage', { s: L.title })
+      : o.scope === 'section' ? t('learn.askOnSec', { s: o.title })
+      : t('learn.askOnSel', { s: o.text.length > 70 ? o.text.slice(0, 67) + '…' : o.text });
+    const ta = h('textarea', { rows: 2, placeholder: t('learn.askPh') });
+    const send = () => {
+      const q = ta.value.trim();
+      if (!q) { ta.focus(); return; }
+      const excerpt = (o.scope === 'page' ? content.innerText : o.scope === 'section' ? o.section.innerText : o.text).split('✦ ' + t('learn.question')).join('');
+      const where = `${tr(ch.title)} › ${L.title}` + (o.scope === 'section' ? ` › ${o.title}` : '');
+      const extra = `<extrait_du_cours>\nPassage du cours intégré que l'utilisateur est en train de lire (${where})` +
+        (o.scope === 'selection' ? ', il a sélectionné ce texte' : o.scope === 'section' ? ', cette partie de la leçon' : ', toute la leçon') +
+        ` :\n${excerpt.replace(/\n{3,}/g, '\n\n').slice(0, o.scope === 'page' ? 7000 : 3500)}\n</extrait_du_cours>\nIl pose la question ci-dessous à propos de ce passage. Réponds en t'appuyant dessus, simplement, en débutant.`;
+      const ref = '📘 ' + (o.scope === 'page' ? L.title : o.scope === 'section' ? o.title : '« ' + (o.text.length > 50 ? o.text.slice(0, 47) + '…' : o.text) + ' »');
+      document.body.classList.add('learn-with-chat');
+      if (this.app.chat.busy) { this.app.toast(t('learn.askBusy')); return; }
+      this.app.chat.ask(q, { extra, ref });
+      this.closeAsk();
+    };
+    ta.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+      if (e.key === 'Escape') { e.stopPropagation(); this.closeAsk(); }
+    });
+    const box = h('div', { class: 'ask-box' + (o.scope === 'page' ? ' page' : '') },
+      h('div', { class: 'ask-label' }, '✦ ' + label), ta,
+      h('div', { class: 'ask-actions' }, h('span', { class: 'ask-hint' }, t('learn.askKeys')),
+        h('button', { onclick: () => this.closeAsk() }, t('learn.askCancel')),
+        h('button', { class: 'primary', onclick: send }, t('learn.askSend'))));
+    this.askBox = box;
+    if (o.scope === 'page') { this.dock.hidden = false; this.dock.append(box); }
+    else if (o.scope === 'section') o.section.querySelector('h3').after(box);
+    else if (o.after) o.after.after(box);
+    else content.append(box);
+    box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    ta.focus({ preventScroll: true });
   }
 
   // ---------- outil interactif : « même rue ? » ----------
