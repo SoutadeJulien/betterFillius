@@ -217,7 +217,8 @@ ${diagNslookup({ www: 'www.monsite.fr', l1: 'Serveur DNS : 192.168.1.2', l2: 'No
 <div class="keypoint"><b>À retenir</b><ul>
 <li>« Le ping par IP marche, pas par le nom » : c'est le DNS, à coup sûr.</li>
 <li><code>nslookup</code> montre le serveur interrogé, le nom et la réponse : vérifie les trois.</li>
-<li>NXDOMAIN = le serveur a répondu « je ne connais pas » ; « ne répond pas » = la question s'est perdue.</li></ul></div>` },
+<li>NXDOMAIN = le serveur a répondu « je ne connais pas » ; « ne répond pas » = la question s'est perdue.</li></ul></div><div class="tryit"><b>🛠️ À toi de jouer : l'enquête</b><p>Cette fois, le DNS est en place… mais le site ne s'ouvre pas, et deux erreurs se cachent. Ne touche à rien avant d'avoir interrogé le DNS avec <code>nslookup</code> : chaque message te dit à quelle étape ça casse.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
+` },
     {
       id: 'names', title: 'Des noms rangés en arbre', html: () => `
 <p>Dans le simulateur, tu peux mettre n'importe quel nom dans un serveur DNS, même <code>toto</code>. Sur Internet, en revanche, les noms suivent une organisation stricte. C'est elle qui permet à des milliers de serveurs de se partager le travail sans jamais se marcher dessus.</p>
@@ -415,7 +416,8 @@ ${diagNslookup({ www: 'www.mysite.com', l1: 'DNS server : 192.168.1.2', l2: 'Nam
 <div class="keypoint"><b>Key points</b><ul>
 <li>“Ping by IP works, by name doesn't”: it's DNS, for sure.</li>
 <li><code>nslookup</code> shows the server asked, the name and the answer: check all three.</li>
-<li>NXDOMAIN = the server replied “I don't know it”; “does not respond” = the question got lost.</li></ul></div>` },
+<li>NXDOMAIN = the server replied “I don't know it”; “does not respond” = the question got lost.</li></ul></div><div class="tryit"><b>🛠️ Your turn: the investigation</b><p>This time DNS is set up… but the site won't open, and two mistakes are hiding. Don't touch anything until you've queried DNS with <code>nslookup</code>: each message tells you at which step it breaks.</p><button class="primary" data-ex="2">Load the exercise</button></div>
+` },
     {
       id: 'names', title: 'Names arranged in a tree', html: () => `
 <p>In the simulator you can put any name in a DNS server, even <code>foo</code>. On the Internet, however, names follow a strict organisation. That's what lets thousands of servers share the work without ever stepping on each other's toes.</p>
@@ -540,6 +542,20 @@ export default {
   summary: { fr: 'Le carnet d\'adresses du réseau : comment un nom comme www.monsite.fr devient une adresse IP, de ton poste jusqu\'aux serveurs racine.', en: 'The network\'s address book: how a name like www.mysite.com becomes an IP address, from your computer up to the root servers.' },
   lessons: LESSONS,
   exercises: {
+    2: {
+      title: { fr: 'Exercice : enquête avec nslookup', en: 'Exercise: investigating with nslookup' },
+      text: { fr: 'Alice n\'arrive pas à ouvrir http://www.monsite.fr. Il y a DEUX erreurs. Utilise nslookup www.monsite.fr depuis son terminal, lis bien les messages, corrige ce qui doit l\'être (configuration d\'Alice, enregistrement du serveur DNS), puis ouvre le site par son nom.', en: 'Alice cannot open http://www.mysite.com. There are TWO mistakes. Use nslookup www.mysite.com from her terminal, read the messages carefully, fix what needs fixing (Alice\'s settings, the DNS server\'s record), then open the site by name.' },
+      build: (topo, t) => {
+        const en = t('ex.router') === 'Router', host = en ? 'www.mysite.com' : 'www.monsite.fr';
+        const sw = topo.addNode('switch', 450, 280); sw.name = 'Switch1';
+        const a = topo.addNode('pc', 200, 280); a.name = 'Alice'; a.ifaces[0].ip = '192.168.1.10'; a.dns = '192.168.1.3';
+        const d = topo.addNode('server', 700, 140); d.name = en ? 'DNS-Server' : 'Serveur-DNS'; d.ifaces[0].ip = '192.168.1.2'; d.services.dns.enabled = true;
+        d.services.dns.records = [{ name: host, ip: '192.168.1.31' }];
+        const w = topo.addNode('server', 700, 420); w.name = en ? 'Web-Server' : 'Serveur-Web'; w.ifaces[0].ip = '192.168.1.30'; w.services.http.enabled = true;
+        w.services.http.page = en ? '<h1>Case closed 🔎</h1><p>The name now leads to the right server.</p>' : '<h1>Enquête résolue 🔎</h1><p>Le nom mène enfin au bon serveur.</p>';
+        topo.connect(a, sw); topo.connect(d, sw); topo.connect(w, sw);
+      },
+    },
     1: {
       title: { fr: 'Exercice : donner un nom au site', en: 'Exercise: giving the site a name' },
       text: { fr: '1) Sur Serveur-DNS, ajoute un enregistrement A : www.monsite.fr → 192.168.1.30 (l\'IP de Serveur-Web). 2) Sur Alice, renseigne le champ « Serveur DNS ». 3) En Simulation, ouvre le navigateur d\'Alice et va sur http://www.monsite.fr. Bonus : regarde l\'ordre des échanges dans l\'onglet Échanges.', en: '1) On DNS-Server, add an A record: www.mysite.com → 192.168.1.30 (Web-Server\'s IP). 2) On Alice, fill in the “DNS server” field. 3) In Simulation, open Alice\'s browser and go to http://www.mysite.com. Bonus: look at the order of the exchanges in the Exchanges tab.' },

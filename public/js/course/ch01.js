@@ -275,7 +275,8 @@ ${diagRange({ title: 'Réseau 192.168.1.0/24 : 256 adresses', a0: '192.168.1.0',
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Le masque indique quelle partie de l'IP est le <b>réseau</b>. <code>255.255.255.0</code> = <code>/24</code> = trois premiers nombres.</li>
 <li><b>Adresse de réseau</b> : partie hôte à 0 (<code>.0</code> en /24). <b>Broadcast</b> : partie hôte à 1 (<code>.255</code> en /24).</li>
-<li>Un /24 offre <b>254</b> adresses utilisables.</li></ul></div>` },
+<li>Un /24 offre <b>254</b> adresses utilisables.</li></ul></div><div class="tryit"><b>🛠️ À toi de jouer : configurer deux PC</b><p>Rien ne vaut la pratique : deux PC tout neufs, sans adresse ni masque, branchés sur un switch. Choisis toi-même leurs adresses pour qu'ils soient dans le même réseau, puis vérifie avec un ping. Essaie aussi, pour voir, de mettre un masque différent sur chacun.</p><button class="primary" data-ex="3">Charger l'exercice</button></div>
+` },
     {
       id: 'decide', title: 'Même réseau ou passerelle ? Le raisonnement pas à pas', html: () => `
 <p>Voici la question que tout appareil se pose avant d'envoyer le moindre paquet : « est-ce que le destinataire est sur <b>mon</b> réseau, ou est-ce qu'il est ailleurs ? » La réponse décide de tout : soit il le livre lui-même, soit il le confie au routeur. Si tu comprends bien ce raisonnement, une bonne moitié des pannes réseau deviennent faciles à diagnostiquer.</p>
@@ -496,7 +497,8 @@ ${diagRange({ title: 'Network 192.168.1.0/24: 256 addresses', a0: '192.168.1.0',
 <div class="keypoint"><b>Key points</b><ul>
 <li>The mask tells which part of the IP is the <b>network</b>. <code>255.255.255.0</code> = <code>/24</code> = first three numbers.</li>
 <li><b>Network address</b>: host part all 0s (<code>.0</code> in /24). <b>Broadcast</b>: host part all 1s (<code>.255</code> in /24).</li>
-<li>A /24 offers <b>254</b> usable addresses.</li></ul></div>` },
+<li>A /24 offers <b>254</b> usable addresses.</li></ul></div><div class="tryit"><b>🛠️ Your turn: configure two PCs</b><p>Nothing beats practice: two brand-new PCs, with no address and no mask, plugged into a switch. Pick their addresses yourself so they are on the same network, then check with a ping. For fun, also try giving each one a different mask.</p><button class="primary" data-ex="3">Load the exercise</button></div>
+` },
     {
       id: 'decide', title: 'Same network or gateway? The reasoning step by step', html: () => `
 <p>Here is the question every device asks itself before sending a single packet: “is the recipient on <b>my</b> network, or is it somewhere else?” The answer decides everything: either it delivers the packet itself, or it hands it to the router. Once you really understand this reasoning, a good half of network faults become easy to diagnose.</p>
@@ -608,6 +610,17 @@ export default {
   summary: { fr: 'Ce qu\'est un réseau, puis les trois réglages indispensables de tout appareil (adresse IP, masque, passerelle) et la façon dont il décide de passer ou non par le routeur.', en: 'What a network is, then the three settings every device needs (IP address, mask, gateway) and how it decides whether to go through the router.' },
   lessons: LESSONS,
   exercises: {
+    3: {
+      title: { fr: 'Exercice : à toi de configurer', en: 'Exercise: your turn to configure' },
+      text: { fr: 'PC1 et PC2 sortent du carton : ni adresse IP, ni masque. Donne-leur une adresse dans un même réseau (par exemple 192.168.5.x avec le masque 255.255.255.0), puis fais un ping de l\'un vers l\'autre en mode Simulation.', en: 'PC1 and PC2 are fresh out of the box: no IP address, no mask. Give them addresses on the same network (for example 192.168.5.x with mask 255.255.255.0), then ping one from the other in Simulation mode.' },
+      build: topo => {
+        const sw = topo.addNode('switch', 450, 300); sw.name = 'Switch1';
+        [[200, 150], [700, 150]].forEach(([x, y], i) => {
+          const p = topo.addNode('pc', x, y); p.name = 'PC' + (i + 1); p.ifaces[0].ip = ''; p.ifaces[0].mask = '';
+          topo.connect(p, sw);
+        });
+      },
+    },
     1: {
       title: { fr: 'Exercice : voisins fâchés', en: 'Exercise: neighbours not talking' },
       text: { fr: 'PC-A et PC-B sont branchés sur le même switch, mais leur ping échoue. Passe en Simulation, fais « ping 192.168.2.20 » depuis PC-A, puis repasse en Conception et corrige l\'IP de PC-B pour qu\'il habite dans la même rue que PC-A.', en: 'PC-A and PC-B are on the same switch, but their ping fails. Go to Simulation, run “ping 192.168.2.20” from PC-A, then go back to Design and fix PC-B\'s IP so it lives on the same street as PC-A.' },

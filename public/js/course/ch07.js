@@ -167,6 +167,7 @@ ${diagOffer({ title: 'Contenu d\'un OFFER (et de l\'ACK)', f1: 'IP proposée', f
 <p>Ce sont exactement les quatre réglages que tu tapais à la main, plus la durée du bail et l'adresse du serveur. Dans le simulateur, clique sur un message DHCP dans l'onglet Échanges : tu retrouves tous ces champs dans le détail.</p>
 <div class="keypoint"><b>Conséquence importante du broadcast</b><br>Un routeur ne relaie pas les broadcasts. Le DISCOVER reste donc dans le réseau local : <b>le serveur DHCP doit être dans le même réseau que ses clients</b>, sauf si on met en place un relais (dernière leçon).</div>
 <p class="small">Dans le simulateur, les échanges DHCP sont les enveloppes <b style="color:#f97316">orange</b>. Les appareils en mode DHCP font leur demande au lancement de la simulation, ou quand tu tapes la commande <code>dhcp</code> dans leur terminal : tu y vois alors chaque étape s'afficher.</p>
+<div class="tryit"><b>🛠️ À toi de jouer : regarder le DORA passer</b><p>Lire le DORA, c'est bien ; le voir, c'est mieux. Un portable, un serveur DHCP déjà configuré : relance la demande d'adresse et retrouve les quatre messages dans l'onglet Échanges.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
 <div data-quiz></div>`, quiz: quizDoraFr },
     {
       id: 'lease', title: 'Le bail : prêter, renouveler, libérer', html: () => `
@@ -335,6 +336,7 @@ ${diagOffer({ title: 'Contents of an OFFER (and of the ACK)', f1: 'Offered IP', 
 <p>These are exactly the four settings you used to type by hand, plus the lease time and the server's address. In the simulator, click a DHCP message in the Exchanges tab: you'll find all these fields in the details.</p>
 <div class="keypoint"><b>An important consequence of the broadcast</b><br>A router doesn't forward broadcasts. So the DISCOVER stays on the local network: <b>the DHCP server must be on the same network as its clients</b>, unless a relay is set up (last lesson).</div>
 <p class="small">In the simulator, DHCP exchanges are the <b style="color:#f97316">orange</b> envelopes. Devices in DHCP mode ask when the simulation starts, or when you type the <code>dhcp</code> command in their terminal: you then see each step displayed.</p>
+<div class="tryit"><b>🛠️ Your turn: watch DORA go by</b><p>Reading about DORA is good; seeing it is better. A laptop, a DHCP server already configured: request an address again and find the four messages in the Exchanges tab.</p><button class="primary" data-ex="2">Load the exercise</button></div>
 <div data-quiz></div>`, quiz: quizDoraEn },
     {
       id: 'lease', title: 'The lease: lend, renew, release', html: () => `
@@ -452,6 +454,18 @@ export default {
   summary: { fr: 'Comment les appareils obtiennent tout seuls leur adresse IP en arrivant sur le réseau : le DORA, le bail, la configuration du serveur et ses pièges.', en: 'How devices get their IP address by themselves when they join the network: DORA, the lease, server configuration and its pitfalls.' },
   lessons: LESSONS,
   exercises: {
+    2: {
+      title: { fr: 'Exercice : voir le DORA', en: 'Exercise: watching DORA' },
+      text: { fr: 'Le serveur DHCP est prêt. Ouvre le terminal du portable et tape « dhcp » pour redemander une adresse, puis ouvre son onglet Échanges : retrouve Discover, Offer, Request et Ack, et note qui parle en broadcast. Regarde enfin le bail dans l\'onglet Tables du serveur.', en: 'The DHCP server is ready. Open the laptop\'s terminal and type "dhcp" to ask for an address again, then open its Exchanges tab: find Discover, Offer, Request and Ack, and note who talks in broadcast. Finally, look at the lease in the server\'s Tables tab.' },
+      build: (topo, t) => {
+        const en = t('ex.router') === 'Router';
+        const sw = topo.addNode('switch', 450, 280); sw.name = 'Switch1';
+        const s = topo.addNode('server', 700, 280); s.name = en ? 'Server' : 'Serveur'; s.ifaces[0].ip = '192.168.1.2'; s.gateway = '192.168.1.1';
+        Object.assign(s.services.dhcp, { enabled: true, start: '192.168.1.100', end: '192.168.1.150', mask: '255.255.255.0', gateway: '192.168.1.1', dns: '192.168.1.2' });
+        const l = topo.addNode('laptop', 200, 280); l.name = en ? 'Laptop' : 'Portable'; l.dhcp = true; l.ifaces[0].ip = '';
+        topo.connect(l, sw); topo.connect(s, sw);
+      },
+    },
     1: {
       title: { fr: 'Exercice : l\'accueil des portables', en: 'Exercise: welcoming the laptops' },
       text: { fr: 'Les 3 portables sont en mode DHCP mais personne ne leur répond. Sur le serveur (192.168.1.2), active le service DHCP avec la plage 192.168.1.100 → 192.168.1.150, masque 255.255.255.0, passerelle 192.168.1.1. Passe en Simulation : observe les échanges orange, puis vérifie avec « ipconfig » sur un portable.', en: 'The 3 laptops are in DHCP mode but nobody answers them. On the server (192.168.1.2), enable the DHCP service with range 192.168.1.100 → 192.168.1.150, mask 255.255.255.0, gateway 192.168.1.1. Go to Simulation: watch the orange exchanges, then check with “ipconfig” on a laptop.' },

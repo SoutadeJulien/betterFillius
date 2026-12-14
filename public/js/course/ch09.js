@@ -220,7 +220,8 @@ ${diagCodes({ n: ['Information', 'Succès', 'Redirection', 'Erreur client', 'Err
 <div class="tryit"><b>🧪 À essayer</b><p>Dans le réseau d'exemple, ouvre le navigateur d'Alice et va sur <code>http://www.ecole.fr/</code> : réponse 200. Puis essaie <code>http://www.ecole.fr/secret</code> : le serveur web du simulateur ne connaît que la page d'accueil, il répond donc 404. Regarde dans les Échanges : la poignée de main TCP a bien eu lieu dans les deux cas.</p></div>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>1xx information, 2xx succès, 3xx redirection, 4xx erreur du client, 5xx erreur du serveur.</li>
-<li>Un code d'état, quel qu'il soit, prouve que tout le chemin réseau fonctionne.</li></ul></div>` },
+<li>Un code d'état, quel qu'il soit, prouve que tout le chemin réseau fonctionne.</li></ul></div><div class="tryit"><b>🛠️ À toi de jouer : trois issues, trois diagnostics</b><p>Rien de tel pour retenir la différence entre « le serveur répond mais n'a pas la page », « personne n'écoute sur ce port » et « tout va bien » que de les provoquer toi-même. Regarde à chaque fois l'onglet Échanges : on voit qui a répondu, et comment.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
+` },
     {
       id: 'state', title: 'Sans état, cookies et page à requêtes multiples', html: () => `
 <p>Voici une bizarrerie de HTTP qui surprend tout le monde au début : <b>le serveur n'a aucune mémoire</b>. Chaque requête est traitée comme si c'était la toute première. On dit que HTTP est un protocole <b>sans état</b> (« stateless »).</p>
@@ -416,7 +417,8 @@ ${diagCodes({ n: ['Information', 'Success', 'Redirection', 'Client error', 'Serv
 <div class="tryit"><b>🧪 Try it</b><p>In the example network, open Alice's browser and go to <code>http://www.school.edu/</code>: response 200. Then try <code>http://www.school.edu/secret</code>: the simulator's web server only knows the home page, so it answers 404. Look in the Exchanges: the TCP handshake did happen in both cases.</p></div>
 <div class="keypoint"><b>Key points</b><ul>
 <li>1xx information, 2xx success, 3xx redirection, 4xx client error, 5xx server error.</li>
-<li>Any status code at all proves the whole network path works.</li></ul></div>` },
+<li>Any status code at all proves the whole network path works.</li></ul></div><div class="tryit"><b>🛠️ Your turn: three outcomes, three diagnoses</b><p>The best way to remember the difference between "the server answers but doesn't have the page", "nobody listens on that port" and "all good" is to trigger them yourself. Each time, look at the Exchanges tab: you'll see who answered, and how.</p><button class="primary" data-ex="2">Load the exercise</button></div>
+` },
     {
       id: 'state', title: 'Stateless, cookies and many-request pages', html: () => `
 <p>Here's an oddity of HTTP that surprises everyone at first: <b>the server has no memory</b>. Each request is handled as if it were the very first. We say HTTP is a <b>stateless</b> protocol.</p>
@@ -507,6 +509,18 @@ export default {
   summary: { fr: 'Tout ce qui se passe entre le moment où tu tapes une adresse et celui où la page s\'affiche : URL, DNS, ARP, TCP, HTTP, cookies et HTTPS.', en: 'Everything that happens between typing an address and seeing the page: URL, DNS, ARP, TCP, HTTP, cookies and HTTPS.' },
   lessons: LESSONS,
   exercises: {
+    2: {
+      title: { fr: 'Exercice : 200, 404 ou refusée ?', en: 'Exercise: 200, 404 or refused?' },
+      text: { fr: 'Depuis le navigateur d\'Alice, provoque les trois issues possibles : une page qui s\'affiche (200 sur http://192.168.1.30), une page introuvable (404 : demande un chemin qui n\'existe pas sur ce même serveur), et une connexion refusée (un serveur sans service web : 192.168.1.40).', en: 'From Alice\'s browser, trigger the three possible outcomes: a page that loads (200 on http://192.168.1.30), a page not found (404: ask that same server for a path that doesn\'t exist), and a refused connection (a server with no web service: 192.168.1.40).' },
+      build: (topo, t) => {
+        const en = t('ex.router') === 'Router';
+        const sw = topo.addNode('switch', 450, 280); sw.name = 'Switch1';
+        const a = topo.addNode('pc', 200, 280); a.name = 'Alice'; a.ifaces[0].ip = '192.168.1.10';
+        const w = topo.addNode('server', 700, 140); w.name = en ? 'Web-Server' : 'Serveur-Web'; w.ifaces[0].ip = '192.168.1.30'; w.services.http.enabled = true;
+        const f = topo.addNode('server', 700, 420); f.name = en ? 'File-Server' : 'Serveur-Fichiers'; f.ifaces[0].ip = '192.168.1.40'; f.services.http.enabled = false;
+        topo.connect(a, sw); topo.connect(w, sw); topo.connect(f, sw);
+      },
+    },
     1: {
       title: { fr: 'Exercice : le voyage complet', en: 'Exercise: the full journey' },
       text: { fr: 'Passe en Simulation. Ouvre la fenêtre d\'Alice, onglet Navigateur, et va sur http://www.ecole.fr. Puis ouvre l\'onglet Échanges et retrouve dans l\'ordre : DNS, ARP, SYN / SYN-ACK / ACK, GET, 200 OK, FIN. Clique sur une ligne pour voir le détail du paquet.', en: 'Go to Simulation. Open Alice\'s window, Browser tab, and go to http://www.school.edu. Then open the Exchanges tab and find, in order: DNS, ARP, SYN / SYN-ACK / ACK, GET, 200 OK, FIN. Click a line to see the packet details.' },

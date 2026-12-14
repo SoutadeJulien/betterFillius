@@ -275,7 +275,8 @@ ${diagDmz({ lan: 'Réseau interne', fw: 'Pare-feu', mail: 'Mail', f1: 'Internet 
 <div class="keypoint"><b>À retenir</b><ul>
 <li>La DMZ est un réseau séparé où l'on place les serveurs joignables depuis Internet.</li>
 <li>Le pare-feu filtre chaque direction entre Internet, la DMZ et le réseau interne.</li>
-<li>La règle essentielle : la DMZ ne peut pas ouvrir de connexion vers le réseau interne.</li></ul></div>` },
+<li>La règle essentielle : la DMZ ne peut pas ouvrir de connexion vers le réseau interne.</li></ul></div><div class="tryit"><b>🛠️ À toi de jouer : ta première DMZ</b><p>Le schéma à trois pattes, en vrai : tout est câblé et adressé, il ne manque que la politique de sécurité. Pense « flux par flux » avec la matrice ci-dessus, écris le minimum de règles, puis vérifie que ce qui doit passer passe… et que le reste est bien bloqué.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
+` },
     {
       id: 'beyond', title: 'Le pare-feu ne suffit pas', html: () => `
 <p>Un pare-feu est indispensable, mais reprends la liste des menaces de la première leçon. Le phishing ? Il passe par un e-mail tout à fait légitime aux yeux du pare-feu. Un rançongiciel téléchargé par un employé ? Il est déjà à l'intérieur. Un mot de passe trop simple sur l'interface d'administration ? Le pare-feu laisse passer la connexion, puisqu'elle est autorisée. Aucune protection ne couvre tout. C'est pourquoi on empile plusieurs barrières, pour qu'une faille dans l'une ne suffise pas : c'est la <b>défense en profondeur</b>.</p>
@@ -443,7 +444,8 @@ ${diagDmz({ lan: 'Internal network', fw: 'Firewall', mail: 'Mail', f1: 'Internet
 <div class="keypoint"><b>Key points</b><ul>
 <li>The DMZ is a separate network holding the servers reachable from the Internet.</li>
 <li>The firewall filters each direction between the Internet, the DMZ and the internal network.</li>
-<li>The essential rule: the DMZ cannot open connections to the internal network.</li></ul></div>` },
+<li>The essential rule: the DMZ cannot open connections to the internal network.</li></ul></div><div class="tryit"><b>🛠️ Your turn: your first DMZ</b><p>The three-legged diagram, for real: everything is cabled and addressed, only the security policy is missing. Think "flow by flow" with the matrix above, write as few rules as possible, then check that what should pass does… and that everything else is blocked.</p><button class="primary" data-ex="2">Load the exercise</button></div>
+` },
     {
       id: 'beyond', title: 'A firewall is not enough', html: () => `
 <p>A firewall is essential, but go back over the first lesson's list of threats. Phishing? It arrives in an e-mail that looks perfectly legitimate to the firewall. Ransomware downloaded by an employee? It's already inside. A weak password on the admin interface? The firewall lets the connection through, since it's allowed. No protection covers everything. That's why we stack several barriers, so a flaw in one isn't enough: this is <b>defence in depth</b>.</p>
@@ -477,6 +479,21 @@ export default {
   summary: { fr: 'Les menaces courantes, le rôle et les types de pare-feu, l\'écriture des règles, la DMZ, et pourquoi un pare-feu ne suffit pas.', en: 'Common threats, what firewalls do and their types, writing rules, the DMZ, and why a firewall is not enough.' },
   lessons: LESSONS,
   exercises: {
+    2: {
+      title: { fr: 'Exercice : monter une DMZ', en: 'Exercise: building a DMZ' },
+      text: { fr: 'Le Pare-feu a trois pattes : le réseau interne (192.168.1.0/24), la DMZ avec le serveur web (172.16.0.0/24) et « Internet » (203.0.113.0/24, ici un simple PC, sans NAT pour simplifier). Active son pare-feu avec « bloquer » par défaut, puis écris les règles pour que : Internet puisse ouvrir le site de la DMZ, le PC interne aussi, mais qu\'Internet ne puisse rien joindre dans le réseau interne (essaie un ping).', en: 'The Firewall has three legs: the internal network (192.168.1.0/24), the DMZ with the web server (172.16.0.0/24) and "the Internet" (203.0.113.0/24, here just a PC, no NAT to keep it simple). Turn its firewall on with "block" as default, then write the rules so that: the Internet can open the DMZ site, so can the internal PC, but the Internet cannot reach anything in the internal network (try a ping).' },
+      build: (topo, t) => {
+        const en = t('ex.router') === 'Router';
+        const fw = topo.addNode('router', 520, 300); fw.name = en ? 'Firewall' : 'Pare-feu';
+        const swL = topo.addNode('switch', 300, 300); swL.name = 'Switch-LAN';
+        const swD = topo.addNode('switch', 520, 500); swD.name = 'Switch-DMZ';
+        const lan = topo.addNode('pc', 100, 300); lan.name = en ? 'Internal-PC' : 'PC-Interne'; lan.ifaces[0].ip = '192.168.1.10'; lan.gateway = '192.168.1.1';
+        const web = topo.addNode('server', 520, 660); web.name = en ? 'Web-Server' : 'Serveur-Web'; web.ifaces[0].ip = '172.16.0.10'; web.gateway = '172.16.0.1'; web.services.http.enabled = true;
+        const out = topo.addNode('pc', 820, 300); out.name = 'PC-Internet'; out.ifaces[0].ip = '203.0.113.50'; out.gateway = '203.0.113.1';
+        topo.connect(lan, swL); topo.connect(swL, fw); topo.connect(fw, swD); topo.connect(swD, web); topo.connect(fw, out);
+        fw.ifaces[0].ip = '192.168.1.1'; fw.ifaces[1].ip = '172.16.0.1'; fw.ifaces[2].ip = '203.0.113.1';
+      },
+    },
     1: {
       title: { fr: 'Exercice : seulement le web', en: 'Exercise: web only' },
       text: { fr: 'Sur la Box, coche « Pare-feu », mets la politique par défaut sur « Bloquer » et ajoute une règle : Autoriser, TCP, source 192.168.1.0/24, port 80. En Simulation : le site doit s\'ouvrir depuis PC-Maison, mais « ping 198.51.100.10 » doit échouer (cherche la ligne ⛔ dans les Échanges de la Box). Bonus : interdis le web au Portable seulement.', en: 'On the Box, tick “Firewall”, set the default policy to “Block” and add a rule: Allow, TCP, source 192.168.1.0/24, port 80. In Simulation: the site must open from Home-PC, but “ping 198.51.100.10” must fail (look for the ⛔ line in the Box\'s Exchanges). Bonus: block the web for the Laptop only.' },

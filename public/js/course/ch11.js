@@ -295,7 +295,8 @@ ${diagVlsm({ n: ['Atelier', 'Compta', 'Direction', 'libre'], links: '2 liaisons 
 <div class="keypoint"><b>À retenir</b><ul>
 <li>VLSM = un masque différent par sous-réseau, selon sa taille.</li>
 <li>Méthode : trier du plus grand au plus petit, puis attribuer chaque bloc à la suite, aligné sur un multiple de sa taille.</li>
-<li>Aucun chevauchement : chaque bloc commence après le broadcast du précédent.</li></ul></div>` },
+<li>Aucun chevauchement : chaque bloc commence après le broadcast du précédent.</li></ul></div><div class="tryit"><b>🛠️ À toi de jouer : le plan d'adressage complet</b><p>Tu as la méthode, passe à la pratique sur un vrai réseau : un routeur, trois services de tailles différentes, et tout est à configurer. Fais ton plan sur papier d'abord (ou avec le calculateur), puis applique-le. Si deux réseaux se chevauchent, le routeur te le fera vite comprendre.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
+` },
     {
       id: 'classes', title: 'Les classes d\'adresses (histoire) et bilan', html: () => `
 <p>En lisant de la documentation ou en discutant avec des techniciens, tu entendras parler de « classe A », « classe B » ou « une classe C ». C'est un système d'avant le CIDR, abandonné depuis longtemps, mais son vocabulaire a survécu. Voyons-le rapidement, pour le comprendre… et pour savoir pourquoi on ne l'utilise plus.</p>
@@ -516,7 +517,8 @@ ${diagVlsm({ n: ['Workshop', 'Accounting', 'Mgmt', 'free'], links: '2 links /30'
 <div class="keypoint"><b>Key points</b><ul>
 <li>VLSM = a different mask for each subnet, depending on its size.</li>
 <li>Method: sort from largest to smallest, then assign each block in turn, aligned on a multiple of its size.</li>
-<li>No overlap: each block starts after the previous one's broadcast.</li></ul></div>` },
+<li>No overlap: each block starts after the previous one's broadcast.</li></ul></div><div class="tryit"><b>🛠️ Your turn: the full addressing plan</b><p>You have the method, now practise on a real network: a router, three departments of different sizes, and everything to configure. Make your plan on paper first (or with the calculator), then apply it. If two networks overlap, the router will soon let you know.</p><button class="primary" data-ex="2">Load the exercise</button></div>
+` },
     {
       id: 'classes', title: 'Address classes (history) and summary', html: () => `
 <p>When reading documentation or chatting with technicians, you'll hear about “class A”, “class B” or “a class C”. It's a pre-CIDR system, abandoned long ago, but its vocabulary has survived. Let's look at it quickly, to understand it… and to know why it's no longer used.</p>
@@ -589,6 +591,21 @@ export default {
   summary: { fr: 'Binaire, hexadécimal, masque et notation /n, calcul du réseau et du broadcast, découpage en sous-réseaux et VLSM : le gros morceau des examens.', en: 'Binary, hex, masks and /n notation, working out network and broadcast, subnetting and VLSM: the big exam topic.' },
   lessons: LESSONS,
   exercises: {
+    2: {
+      title: { fr: 'Exercice : ton plan d\'adressage VLSM', en: 'Exercise: your VLSM addressing plan' },
+      text: { fr: 'Tu disposes du bloc 192.168.10.0/24. Ventes a besoin de 100 adresses, Compta de 50, Direction de 20. Fais le plan VLSM (du plus grand au plus petit, chaque réseau avec le plus petit masque qui suffit), configure les 3 interfaces du routeur et le PC de chaque réseau (IP, masque, passerelle), puis fais communiquer les PC entre eux.', en: 'You have the block 192.168.10.0/24. Sales needs 100 addresses, Accounting 50, Management 20. Make the VLSM plan (largest first, each network with the smallest mask that fits), configure the router\'s 3 interfaces and each network\'s PC (IP, mask, gateway), then get the PCs talking to each other.' },
+      build: (topo, t) => {
+        const en = t('ex.router') === 'Router';
+        const r = topo.addNode('router', 520, 330); r.name = t('ex.router');
+        const nets = en ? ['Sales', 'Accounting', 'Management'] : ['Ventes', 'Compta', 'Direction'];
+        [[200, 150], [840, 150], [520, 560]].forEach(([x, y], i) => {
+          const sw = topo.addNode('switch', (x + 520) / 2, (y + 330) / 2); sw.name = 'Switch-' + nets[i];
+          const p = topo.addNode('pc', x, y); p.name = 'PC-' + nets[i]; p.ifaces[0].ip = ''; p.ifaces[0].mask = '';
+          topo.connect(p, sw); topo.connect(sw, r);
+        });
+        r.ifaces.forEach(i => { i.ip = ''; i.mask = ''; });
+      },
+    },
     1: {
       title: { fr: 'Exercice : la moitié oubliée', en: 'Exercise: the forgotten half' },
       text: { fr: 'Le réseau 192.168.10.0/24 a été coupé en deux /25 sur le routeur, mais Compta-1 ne joint pas Atelier-1 (ping 192.168.10.140). Regarde les masques des deux PC, corrige-les (255.255.255.128), puis reteste. Bonus : explique pourquoi le ping échouait avant, avec le mot « ARP ».', en: 'Network 192.168.10.0/24 was split into two /25s on the router, but Compta-1 can\'t reach Atelier-1 (ping 192.168.10.140). Check both PCs\' masks, fix them (255.255.255.128), then test again. Bonus: explain why the ping failed before, using the word “ARP”.' },

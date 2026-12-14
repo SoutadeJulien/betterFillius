@@ -293,6 +293,7 @@ ${diagAgg({ route: 'Sur R1 : 192.168.0.0/22 via R2   (au lieu de 4 routes en /24
 <li>Le prochain saut doit être dans un réseau directement connecté.</li>
 <li>Un ping est un aller-retour : pense toujours à la <b>route de retour</b>.</li>
 <li><code>0.0.0.0/0</code> = route par défaut (« tout le reste ») ; c'est la passerelle d'un PC.</li></ul></div>
+<div class="tryit"><b>🛠️ À toi de jouer : la route par défaut</b><p>Derrière Routeur2, il y a maintenant deux réseaux. Tu pourrais écrire une route pour chacun sur Routeur1… ou une seule qui dit « tout le reste, c'est par là ». Fais-le avec une route par défaut, sans oublier le chemin du retour.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
 <div data-quiz></div>`,
       quiz: [
         { q: 'Un routeur a ces routes : 0.0.0.0/0 via R9, 172.16.0.0/16 via R2, 172.16.4.0/24 via R3. Un paquet arrive pour 172.16.4.9. Où part-il ?', a: ['R9, la route par défaut', 'R2', 'R3', 'Nulle part, il y a un conflit'], ok: 2, why: 'Les trois routes correspondent, mais 172.16.4.0/24 a le préfixe le plus long : c\'est la plus précise qui gagne.' },
@@ -464,6 +465,7 @@ ${diagAgg({ route: 'On R1: 192.168.0.0/22 via R2   (instead of 4 /24 routes)', r
 <li>The next hop must be on a directly connected network.</li>
 <li>A ping is a round trip: always think about the <b>return route</b>.</li>
 <li><code>0.0.0.0/0</code> = default route (“everything else”); it's a PC's gateway.</li></ul></div>
+<div class="tryit"><b>🛠️ Your turn: the default route</b><p>Behind Router2 there are now two networks. You could write a route for each on Router1… or a single one that says "everything else, that way". Do it with a default route, without forgetting the way back.</p><button class="primary" data-ex="2">Load the exercise</button></div>
 <div data-quiz></div>`,
       quiz: [
         { q: 'A router has these routes: 0.0.0.0/0 via R9, 172.16.0.0/16 via R2, 172.16.4.0/24 via R3. A packet arrives for 172.16.4.9. Where does it go?', a: ['R9, the default route', 'R2', 'R3', 'Nowhere, there\'s a conflict'], ok: 2, why: 'All three routes match, but 172.16.4.0/24 has the longest prefix: the most specific one wins.' },
@@ -481,6 +483,17 @@ export default {
   summary: { fr: 'Comment les routeurs décident où envoyer les paquets : table de routage, correspondance la plus longue, routes statiques, le piège de la route de retour et la route par défaut.', en: 'How routers decide where to send packets: routing table, longest prefix match, static routes, the return-route trap and the default route.' },
   lessons: LESSONS,
   exercises: {
+    2: {
+      title: { fr: 'Exercice : une seule route pour tout le reste', en: 'Exercise: one route for everything else' },
+      text: { fr: 'Routeur1 est au bout du réseau : tout ce qui n\'est pas chez lui passe par Routeur2 (10.0.0.2). Plutôt qu\'une route par réseau, donne-lui UNE route par défaut (destination 0.0.0.0, masque 0.0.0.0). Routeur2, lui, a besoin d\'une route vers 192.168.1.0/24. Vérifie en pingant PC-C (192.168.3.10) et PC-D (192.168.4.10) depuis PC-A.', en: 'Router1 sits at the edge: everything that isn\'t local goes through Router2 (10.0.0.2). Rather than one route per network, give it ONE default route (destination 0.0.0.0, mask 0.0.0.0). Router2 needs a route back to 192.168.1.0/24. Check by pinging PC-C (192.168.3.10) and PC-D (192.168.4.10) from PC-A.' },
+      build: (topo, t) => {
+        const { r2 } = threeNetworks(topo, t, false);
+        const sw4 = topo.addNode('switch', 930, 480); sw4.name = 'Switch4';
+        const d = topo.addNode('pc', 1050, 560); d.name = 'PC-D'; d.ifaces[0].ip = '192.168.4.10'; d.gateway = '192.168.4.1';
+        topo.connect(r2, sw4); topo.connect(d, sw4);
+        r2.ifaces[2].ip = '192.168.4.1';
+      },
+    },
     1: {
       title: { fr: 'Exercice : tracer la route', en: 'Exercise: building the route' },
       text: { fr: 'PC-A (192.168.1.10) et PC-C (192.168.3.10) ne peuvent pas se joindre : les routeurs ne connaissent pas le réseau de l\'autre côté. Ajoute une route statique sur Routeur1 ET sur Routeur2 (pense au retour !), puis vérifie avec « ping 192.168.3.10 » depuis PC-A.', en: 'PC-A (192.168.1.10) and PC-C (192.168.3.10) cannot reach each other: the routers don\'t know the network on the other side. Add a static route on Router1 AND on Router2 (think about the way back!), then check with “ping 192.168.3.10” from PC-A.' },

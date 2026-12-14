@@ -246,6 +246,7 @@ ${diagMethod({ up: 'On s\'éloigne un cran à chaque test ↗', own: 'ma propre 
 <li>Le <b>TTL</b> baisse de 1 par routeur ; avec les départs courants (64, 128, 255), on en déduit le nombre de sauts.</li>
 <li><b>Traceroute</b> utilise des TTL croissants pour faire se dévoiler chaque routeur du chemin.</li>
 <li>On teste du plus proche au plus lointain : 127.0.0.1, sa propre IP, la passerelle, une IP distante, un nom. Et un ping bloqué ne prouve pas qu'une machine est éteinte.</li></ul></div>
+<div class="tryit"><b>🛠️ À toi de jouer : la méthode en vrai</b><p>Un réseau qui marche presque. PC-A n'arrive pas à joindre PC-C, et c'est à toi de trouver pourquoi <b>en suivant l'échelle</b>, sans deviner : bouclage, configuration, ta propre adresse, ta passerelle, puis la machine distante. La première marche qui casse te dit où chercher.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
 <div data-quiz></div>`,
       quiz: [
         { q: 'Un routeur reçoit un paquet pour un réseau qu\'il ne connaît pas du tout. Quel message ICMP renvoie-t-il à l\'expéditeur ?', a: ['Echo reply', 'TTL dépassé', 'Destination injoignable : réseau', 'Aucun, il garde le paquet en attente'], ok: 2, why: 'Sans route vers ce réseau, le routeur jette le paquet et prévient l\'expéditeur avec un « réseau de destination injoignable » (type 3, code 0).' },
@@ -413,6 +414,7 @@ ${diagMethod({ up: 'Each test goes one step further ↗', own: 'my own IP', gw: 
 <li>The <b>TTL</b> drops by 1 per router; with the common starting values (64, 128, 255), you can work out the number of hops.</li>
 <li><b>Traceroute</b> uses rising TTLs to make each router on the path reveal itself.</li>
 <li>Test from nearest to farthest: 127.0.0.1, your own IP, the gateway, a remote IP, a name. And a blocked ping doesn't prove a machine is off.</li></ul></div>
+<div class="tryit"><b>🛠️ Your turn: the method for real</b><p>A network that almost works. PC-A cannot reach PC-C, and it's up to you to find out why <b>by climbing the ladder</b>, without guessing: loopback, configuration, your own address, your gateway, then the remote machine. The first rung that breaks tells you where to look.</p><button class="primary" data-ex="2">Load the exercise</button></div>
 <div data-quiz></div>`,
       quiz: [
         { q: 'A router receives a packet for a network it doesn\'t know at all. Which ICMP message does it send back to the sender?', a: ['Echo reply', 'TTL exceeded', 'Destination unreachable: network', 'None, it holds the packet'], ok: 2, why: 'With no route to that network, the router drops the packet and tells the sender with a “destination network unreachable” (type 3, code 0).' },
@@ -430,6 +432,11 @@ export default {
   summary: { fr: 'Les outils pour tester un réseau : les messages ICMP, lire un ping, déduire le nombre de routeurs avec le TTL, suivre le chemin avec traceroute, et tester avec méthode.', en: 'The tools to test a network: ICMP messages, reading a ping, working out the number of routers from the TTL, following the path with traceroute, and testing methodically.' },
   lessons: LESSONS,
   exercises: {
+    2: {
+      title: { fr: 'Exercice : diagnostic pas à pas', en: 'Exercise: step-by-step diagnosis' },
+      text: { fr: 'PC-A n\'arrive pas à joindre PC-C (192.168.3.10). Applique la méthode depuis le terminal de PC-A : ping 127.0.0.1, ipconfig, ping de ta propre adresse, ping de ta passerelle… Trouve l\'étape qui casse, corrige-la, puis réussis le ping vers PC-C.', en: 'PC-A cannot reach PC-C (192.168.3.10). Apply the method from PC-A\'s terminal: ping 127.0.0.1, ipconfig, ping your own address, ping your gateway… Find the step that breaks, fix it, then get the ping to PC-C through.' },
+      build: (topo, t) => { const { a } = threeNetworks(topo, t, true); a.gateway = '192.168.1.254'; },
+    },
     1: {
       title: { fr: 'Exercice : sur la piste du paquet', en: 'Exercise: tracking the packet' },
       text: { fr: 'Le réseau est déjà fonctionnel. Passe en Simulation. Depuis PC-A, fais « ping 192.168.3.10 » : quel TTL vois-tu dans les réponses, et qu\'est-ce que ça t\'apprend ? Puis lance « traceroute 192.168.3.10 » et associe chaque ligne à un appareil du schéma.', en: 'The network already works. Go to Simulation. From PC-A, run “ping 192.168.3.10”: what TTL do you see in the replies, and what does it tell you? Then run “traceroute 192.168.3.10” and match each line to a device in the diagram.' },

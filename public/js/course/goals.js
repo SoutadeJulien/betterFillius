@@ -25,7 +25,53 @@ const G = (fr, enLabel, test) => ({ label: { fr, en: enLabel }, test });
 const home = c => loc(c, 'PC-Maison', 'Home-PC');
 const webSrv = c => c.t('ex.srvWeb');
 
+const fwOn = c => { const f = c.node(loc(c, 'Pare-feu', 'Firewall'))?.firewall; return !!f?.enabled && f.defaultAction === 'deny'; };
+const vlsmOk = c => {
+  const want = { 128: loc(c, 'Ventes', 'Sales'), 192: loc(c, 'Compta', 'Accounting'), 224: loc(c, 'Direction', 'Management') };
+  return Object.entries(want).every(([m, n]) => { const i = c.node('PC-' + n)?.ifaces[0]; return i && i.mask === '255.255.255.' + m && i.ip.startsWith('192.168.10.'); });
+};
+const vlsmPc = k => c => 'PC-' + loc(c, ['Ventes', 'Compta', 'Direction'][k], ['Sales', 'Accounting', 'Management'][k]);
+
 export const GOALS = {
+  'basics/3': [
+    G('Réussir un ping entre PC1 et PC2', 'Get a ping through between PC1 and PC2', pingBetween('PC1', 'PC2')),
+    G('Vérifier la configuration avec ipconfig', 'Check the configuration with ipconfig', (ev, c) => ev.type === 'cmd' && ev.cmd === 'ipconfig' && ['PC1', 'PC2'].some(n => c.is(ev.from, n))),
+  ],
+  'icmp/2': [
+    G('Pinger l\'adresse de bouclage (127.0.0.1)', 'Ping the loopback address (127.0.0.1)', pingTo('PC-A', '127.0.0.1')),
+    G('Lire la configuration de PC-A (ipconfig)', 'Read PC-A\'s configuration (ipconfig)', (ev, c) => ev.type === 'cmd' && ev.cmd === 'ipconfig' && c.is(ev.from, 'PC-A')),
+    G('Pinger sa propre adresse (192.168.1.10)', 'Ping its own address (192.168.1.10)', pingTo('PC-A', '192.168.1.10')),
+    G('Réussir le ping vers PC-C (192.168.3.10)', 'Get the ping to PC-C (192.168.3.10) through', pingTo('PC-A', '192.168.3.10')),
+  ],
+  'routing/2': [
+    G('Routeur1 a une route par défaut (0.0.0.0 / 0.0.0.0)', 'Router1 has a default route (0.0.0.0 / 0.0.0.0)', (ev, c) => !!c.node(c.t('ex.router') + '1')?.routes.some(r => r.dest.trim() === '0.0.0.0' && r.mask.trim() === '0.0.0.0')),
+    G('Réussir un ping entre PC-A et PC-C', 'Get a ping through between PC-A and PC-C', pingBetween('PC-A', 'PC-C')),
+    G('Réussir un ping entre PC-A et PC-D', 'Get a ping through between PC-A and PC-D', pingBetween('PC-A', 'PC-D')),
+  ],
+  'dns/2': [
+    G('nslookup depuis Alice donne l\'adresse du serveur web', 'nslookup from Alice returns the web server\'s address', (ev, c) => ev.type === 'nslookup' && ev.ok && c.is(ev.from, 'Alice') && ev.ip === c.node(loc(c, 'Serveur-Web', 'Web-Server'))?.ifaces[0].ip),
+    G('Ouvrir le site par son nom dans le navigateur d\'Alice', 'Open the site by name in Alice\'s browser', httpOk('Alice', byName)),
+  ],
+  'dhcp/2': [
+    G('Taper « dhcp » dans le terminal du portable', 'Type "dhcp" in the laptop\'s terminal', ev => ev.type === 'cmd' && ev.cmd === 'dhcp' && ev.from?.type === 'laptop'),
+    G('Ouvrir l\'onglet Échanges du portable', 'Open the laptop\'s Exchanges tab', (ev, c) => ev.type === 'tab' && ev.tab === 'exchanges' && ev.node?.type === 'laptop'),
+    G('Voir le bail dans l\'onglet Tables du serveur', 'See the lease in the server\'s Tables tab', (ev, c) => ev.type === 'tab' && ev.tab === 'tables' && c.is(ev.node, loc(c, 'Serveur', 'Server'))),
+  ],
+  'web/2': [
+    G('Obtenir une page (200)', 'Get a page (200)', httpOk('Alice')),
+    G('Obtenir une page introuvable (404)', 'Get a page not found (404)', (ev, c) => ev.type === 'http' && c.is(ev.from, 'Alice') && /404/.test(ev.status || '')),
+    G('Obtenir une connexion refusée', 'Get a refused connection', (ev, c) => ev.type === 'http' && c.is(ev.from, 'Alice') && !!ev.error && ev.error === c.t('http.refused', { ip: '192.168.1.40' })),
+  ],
+  'subnets/2': [
+    G('Chaque PC a le bon masque, dans 192.168.10.0/24', 'Each PC has the right mask, within 192.168.10.0/24', (ev, c) => vlsmOk(c)),
+    G('Réussir un ping entre Ventes et Compta', 'Get a ping through between Sales and Accounting', (ev, c) => vlsmOk(c) && pingBetween(vlsmPc(0), vlsmPc(1))(ev, c)),
+    G('Réussir un ping entre Ventes et Direction', 'Get a ping through between Sales and Management', (ev, c) => vlsmOk(c) && pingBetween(vlsmPc(0), vlsmPc(2))(ev, c)),
+  ],
+  'firewall/2': [
+    G('Internet ouvre le site de la DMZ (pare-feu actif, bloquer par défaut)', 'The Internet opens the DMZ site (firewall on, block by default)', (ev, c) => fwOn(c) && httpOk('PC-Internet')(ev, c)),
+    G('Le PC interne ouvre aussi le site', 'The internal PC opens the site too', (ev, c) => fwOn(c) && httpOk(c2 => loc(c2, 'PC-Interne', 'Internal-PC'))(ev, c)),
+    G('Le ping d\'Internet vers le PC interne est bloqué', 'A ping from the Internet to the internal PC is blocked', (ev, c) => fwOn(c) && ev.type === 'ping' && !ev.ok && c.is(ev.from, 'PC-Internet') && ev.target === '192.168.1.10'),
+  ],
   'basics/1': [G('Réussir un ping entre PC-A et PC-B', 'Get a ping through between PC-A and PC-B', pingBetween('PC-A', 'PC-B'))],
   'basics/2': [G('Réussir un ping entre Alice et Charlie', 'Get a ping through between Alice and Charlie', pingBetween('Alice', 'Charlie'))],
   'ethernet/1': [
