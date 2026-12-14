@@ -1,0 +1,12 @@
+{
+  "name": "betterfilius",
+  "version": "1.0.0",
+  "description": "Simulateur de réseau pédagogique (inspiré de Filius) avec un tuteur Claude intégré via le CLI claude",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

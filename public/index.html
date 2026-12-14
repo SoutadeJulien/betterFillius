@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BetterFilius</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232563eb'/><circle cx='9' cy='22' r='4' fill='white'/><circle cx='23' cy='22' r='4' fill='white'/><circle cx='16' cy='9' r='4' fill='white'/><path d='M9 22L16 9L23 22Z' stroke='white' stroke-width='2' fill='none'/></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">⬡</span> BetterFilius</div>
+    <div class="modes" role="tablist">
+      <button id="mode-design" class="mode active" data-i18n="mode.design" data-i18n-title="mode.designTip"></button>
+      <button id="mode-sim" class="mode" data-i18n="mode.sim" data-i18n-title="mode.simTip"></button>
+    </div>
+    <div class="simctl" id="simctl">
+      <button id="btn-pause" class="icon-btn" data-i18n-title="top.pause">⏸</button>
+      <label class="speed"><span data-i18n="top.speed"></span> <input id="speed" type="range" min="0.1" max="4" step="0.1" value="1"><span id="speed-val">1×</span></label>
+      <span class="clock" id="clock">t = 0.0 s</span>
+    </div>
+    <button id="btn-learn" class="learn-btn" data-i18n="top.learn" data-i18n-title="top.learnTip"></button>
+    <div class="spacer"></div>
+    <div class="filectl">
+      <button id="btn-new" data-i18n="top.new" data-i18n-title="top.newTip"></button>
+      <button id="btn-example" data-i18n="top.example" data-i18n-title="top.exampleTip"></button>
+      <button id="btn-open" data-i18n="top.open" data-i18n-title="top.openTip"></button>
+      <button id="btn-save" data-i18n="top.save" data-i18n-title="top.saveTip"></button>
+      <div class="lang" role="group" data-i18n-title="top.lang">
+        <button id="lang-fr" data-lang="fr">FR</button><button id="lang-en" data-lang="en">EN</button>
+      </div>
+      <button id="btn-chat-toggle" class="icon-btn" data-i18n-title="top.chat">✦</button>
+      <input id="file-input" type="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside class="palette" id="palette">
+      <div class="pal-title" data-i18n="pal.tools"></div>
+      <button class="tool active" data-tool="select" data-i18n-title="pal.selectTip"><span class="ti">➤</span><span data-i18n="pal.select"></span></button>
+      <button class="tool" data-tool="cable" data-i18n-title="pal.cableTip"><span class="ti">〰</span><span data-i18n="pal.cable"></span></button>
+      <div class="pal-title" data-i18n="pal.devices"></div>
+      <button class="tool device" data-tool="place:pc" draggable="true" data-device="pc"><img alt=""><span data-i18n="type.pc"></span></button>
+      <button class="tool device" data-tool="place:laptop" draggable="true" data-device="laptop"><img alt=""><span data-i18n="type.laptop"></span></button>
+      <button class="tool device" data-tool="place:server" draggable="true" data-device="server"><img alt=""><span data-i18n="type.server"></span></button>
+      <button class="tool device" data-tool="place:switch" draggable="true" data-device="switch"><img alt=""><span data-i18n="type.switch"></span></button>
+      <button class="tool device" data-tool="place:router" draggable="true" data-device="router"><img alt=""><span data-i18n="type.router"></span></button>
+      <div class="pal-hint" data-i18n="pal.hint"></div>
+    </aside>
+
+    <section class="center">
+      <div class="viewport" id="viewport">
+        <canvas id="canvas"></canvas>
+        <div class="welcome" id="welcome" hidden>
+          <div class="welcome-card">
+            <div class="welcome-icons" id="welcome-icons"></div>
+            <h2 data-i18n="wel.title"></h2>
+            <p data-i18n="wel.text"></p>
+            <div class="welcome-actions">
+              <button id="wel-resume" class="primary" hidden></button>
+              <button id="wel-example" data-i18n="wel.example"></button>
+            </div>
+          </div>
+        </div>
+        <div class="mode-banner" id="mode-banner" data-i18n="banner.sim"></div>
+        <div class="legend" id="legend"></div>
+        <div class="zoomctl">
+          <button id="btn-fit" class="icon-btn" data-i18n-title="top.fit">⤢</button>
+        </div>
+        <div id="windows"></div>
+        <div class="mission" id="mission" hidden>
+          <div class="mission-head"><span class="mission-label" data-i18n="mission.label"></span><button class="x" id="mission-close" data-i18n-title="close">✕</button></div>
+          <div class="mission-title" id="mission-title"></div>
+          <div class="mission-text" id="mission-text"></div>
+          <div class="mission-actions"><button id="mission-hint" class="ask" data-i18n="mission.hint"></button><button id="mission-course" data-i18n="mission.course"></button></div>
+        </div>
+        <div id="ctxmenu" class="ctxmenu" hidden></div>
+        <div id="toasts"></div>
+      </div>
+      <div class="hresizer" id="props-resizer" data-i18n-title="props.resizeTip"><span></span></div>
+      <div class="props" id="props"></div>
+    </section>
+
+    <div class="resizer" id="resizer"></div>
+
+    <aside class="chat" id="chat">
+      <div class="chat-head">
+        <div class="chat-title"><span class="spark">✦</span> Claude <span class="chat-sub" data-i18n="chat.sub"></span></div>
+        <div class="chat-tools">
+          <select id="chat-model" data-i18n-title="chat.modelTip">
+            <option value="" data-i18n="chat.defaultModel"></option>
+            <option value="sonnet">Sonnet</option>
+            <option value="opus">Opus</option>
+            <option value="haiku">Haiku</option>
+          </select>
+          <button id="chat-reset" class="icon-btn" data-i18n-title="chat.new">↺</button>
+        </div>
+      </div>
+      <div class="chat-status" id="chat-status"></div>
+      <div class="chat-log" id="chat-log"></div>
+      <div class="chat-chips" id="chat-chips"></div>
+      <form class="chat-input" id="chat-form">
+        <textarea id="chat-text" rows="2" data-i18n-ph="chat.placeholder"></textarea>
+        <div class="chat-input-bar">
+          <label class="chk" data-i18n-title="chat.shotTip"><input type="checkbox" id="chat-shot" checked> <span data-i18n="chat.shot"></span></label>
+          <button type="submit" id="chat-send" class="primary" data-i18n="chat.send"></button>
+        </div>
+      </form>
+    </aside>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
