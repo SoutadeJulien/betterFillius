@@ -148,7 +148,7 @@ ${diagHops({ router: 'Routeur', web: 'Serveur-Web', t1: 'Tronçon 1 : Alice → 
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Les adresses <b>IP</b> source et destination restent les mêmes de bout en bout.</li>
 <li>Les adresses <b>MAC</b> changent à chaque routeur traversé : elles ne valent que pour le tronçon local.</li>
-<li>Chaque routeur retire 1 au TTL. S'il tombe à 0, le paquet est jeté et un message ICMP « TTL dépassé » repart vers l'expéditeur (chapitre 4).</li></ul></div>
+<li>Chaque routeur retire 1 au TTL. S'il tombe à 0, le paquet est jeté et un message ICMP « TTL dépassé » repart vers l'expéditeur (chapitre 4 ; dans le terminal, le ping affiche alors <code>TTL expired in transit.</code>).</li></ul></div>
 <p>Dans la réalité, tout ce film dure en général bien moins d'une seconde. Dans le simulateur, le temps est ralenti exprès pour que tu voies passer chaque étape.</p>
 <div class="tryit"><b>🎯 Exercice</b><p>Charge le réseau d'exemple, ouvre le navigateur d'Alice et va sur <code>http://www.ecole.fr</code>. Ensuite, dans l'onglet Échanges, retrouve chaque étape dans l'ordre : DNS, ARP, poignée de main TCP, GET, 200 OK, FIN. Clique sur une ligne pour voir le détail du paquet.</p><button class="primary" data-ex="1">Charger l'exercice</button></div>` },
     {
@@ -345,7 +345,7 @@ ${diagHops({ router: 'Router', web: 'Server-Web', t1: 'Leg 1: Alice → Router',
 <div class="keypoint"><b>Key points</b><ul>
 <li>The source and destination <b>IP</b> addresses stay the same end to end.</li>
 <li>The <b>MAC</b> addresses change at every router crossed: they're only valid for the local leg.</li>
-<li>Each router takes 1 off the TTL. If it reaches 0, the packet is dropped and an ICMP “TTL exceeded” message goes back to the sender (chapter 4).</li></ul></div>
+<li>Each router takes 1 off the TTL. If it reaches 0, the packet is dropped and an ICMP “TTL exceeded” message goes back to the sender (chapter 4; in the terminal, ping then shows <code>TTL expired in transit.</code>).</li></ul></div>
 <p>In real life, this whole film usually lasts well under a second. In the simulator, time is slowed down on purpose so you can watch each step go by.</p>
 <div class="tryit"><b>🎯 Exercise</b><p>Load the example network, open Alice's browser and go to <code>http://www.school.edu</code>. Then, in the Exchanges tab, find each step in order: DNS, ARP, TCP handshake, GET, 200 OK, FIN. Click a line to see the packet details.</p><button class="primary" data-ex="1">Load the exercise</button></div>` },
     {

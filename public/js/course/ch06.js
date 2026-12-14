@@ -36,15 +36,16 @@ const diagSetup = L => svg(680, 220, `
   ${txt(510, 160, L.clientNote1, { size: 11, fill: C.muted })}${txt(510, 178, L.clientNote2, { size: 11, fill: C.muted })}
 `);
 
-const diagNslookup = L => svg(680, 170, `
-  ${box(20, 16, 400, 136, '#0f172a', null, 10)}
-  ${txt(36, 46, 'Alice> nslookup ' + L.www, { anchor: 'start', mono: true, size: 11.5, fill: '#e2e8f0' })}
-  ${txt(36, 80, L.l1, { anchor: 'start', mono: true, size: 11.5, fill: '#e2e8f0' })}
-  ${txt(36, 104, L.l2, { anchor: 'start', mono: true, size: 11.5, fill: '#86efac' })}
-  ${txt(36, 128, L.l3, { anchor: 'start', mono: true, size: 11.5, fill: '#86efac' })}
-  ${step(442, 76, 1, C.purple)}${txt(462, 80, L.a1, { anchor: 'start', size: 11.5, fill: C.slate })}
-  ${step(442, 100, 2, C.purple)}${txt(462, 104, L.a2, { anchor: 'start', size: 11.5, fill: C.slate })}
-  ${step(442, 124, 3, C.green)}${txt(462, 128, L.a3, { anchor: 'start', size: 11.5, fill: C.slate })}
+const diagNslookup = L => svg(680, 186, `
+  ${box(20, 16, 400, 156, '#0f172a', null, 10)}
+  ${txt(36, 42, 'C:\\Users\\Alice>nslookup ' + L.www, { anchor: 'start', mono: true, size: 11, fill: '#e2e8f0' })}
+  ${txt(36, 70, 'Server:\u00a0 UnKnown', { anchor: 'start', mono: true, size: 11, fill: '#e2e8f0' })}
+  ${txt(36, 88, 'Address:\u00a0 192.168.1.2', { anchor: 'start', mono: true, size: 11, fill: '#e2e8f0' })}
+  ${txt(36, 122, 'Name:\u00a0\u00a0\u00a0 ' + L.www, { anchor: 'start', mono: true, size: 11, fill: '#86efac' })}
+  ${txt(36, 146, 'Address:\u00a0 192.168.1.30', { anchor: 'start', mono: true, size: 11, fill: '#86efac' })}
+  ${step(442, 75, 1, C.purple)}${txt(462, 79, L.a1, { anchor: 'start', size: 11.5, fill: C.slate })}
+  ${step(442, 118, 2, C.purple)}${txt(462, 122, L.a2, { anchor: 'start', size: 11.5, fill: C.slate })}
+  ${step(442, 142, 3, C.green)}${txt(462, 146, L.a3, { anchor: 'start', size: 11.5, fill: C.slate })}
 `);
 
 const diagName = L => {
@@ -120,14 +121,14 @@ const quizWorldEn = [
 
 const quizFinalFr = [
   { q: 'Quel type d\'enregistrement indique où envoyer les e-mails d\'un domaine ?', a: ['A', 'CNAME', 'MX'], ok: 2, why: 'MX = « Mail eXchanger » : il donne le nom du serveur de messagerie du domaine.' },
-  { q: 'nslookup répond « www.monsite.fr introuvable sur le serveur DNS 192.168.1.2 ». Que sais-tu ?', a: ['Le serveur DNS est injoignable', 'Le serveur DNS a bien répondu, mais il n\'a pas ce nom dans ses enregistrements', 'Le champ DNS d\'Alice est vide'], ok: 1, why: 'Pour dire « introuvable », il faut que le serveur ait reçu la question et répondu : le réseau marche. Le problème est dans les enregistrements (nom absent, faute de frappe).' },
+  { q: 'nslookup répond « *** UnKnown can\'t find www.monsite.fr: Non-existent domain ». Que sais-tu ?', a: ['Le serveur DNS est injoignable', 'Le serveur DNS a bien répondu, mais il n\'a pas ce nom dans ses enregistrements', 'Le champ DNS d\'Alice est vide'], ok: 1, why: 'Pour dire « ce nom n\'existe pas » (NXDOMAIN), il faut que le serveur ait reçu la question et répondu : le réseau marche. Le problème est dans les enregistrements (nom absent, faute de frappe).' },
   { q: 'Le ping vers 192.168.1.30 marche, mais pas le ping vers www.monsite.fr. Où chercher ?', a: ['Le câble', 'La passerelle', 'Le DNS : champ du client, serveur, enregistrement'], ok: 2, why: 'Si l\'IP répond, le réseau est bon jusqu\'à la cible. Seule la traduction du nom pose problème : c\'est le DNS.' },
   { q: 'Dans le champ « Serveur DNS » d\'un client, que faut-il mettre ?', a: ['L\'IP du site web à visiter', 'L\'IP du serveur DNS', 'Le nom du site'], ok: 1, why: 'Le client doit savoir à qui poser ses questions. L\'IP du site, c\'est justement ce que le DNS va lui donner.' },
   { q: 'Qu\'est-ce que l\'empoisonnement de cache DNS ?', a: ['Un serveur DNS trop lent', 'Faire stocker une fausse réponse à un résolveur, qui la ressert ensuite à tous ses clients', 'Un TTL trop long'], ok: 1, why: 'Le pirate glisse une fausse réponse dans le cache du résolveur. Pendant tout le TTL, chaque client qui demande ce nom est envoyé vers la mauvaise adresse.' },
 ];
 const quizFinalEn = [
   { q: 'Which record type says where to send a domain\'s e-mail?', a: ['A', 'CNAME', 'MX'], ok: 2, why: 'MX = “Mail eXchanger”: it gives the name of the domain\'s mail server.' },
-  { q: 'nslookup says “www.mysite.com not found on DNS server 192.168.1.2”. What do you know?', a: ['The DNS server is unreachable', 'The DNS server did answer, but that name isn\'t in its records', 'Alice\'s DNS field is empty'], ok: 1, why: 'To say “not found”, the server must have received the question and replied: the network works. The problem is in the records (missing name, typo).' },
+  { q: 'nslookup says “*** UnKnown can\'t find www.mysite.com: Non-existent domain”. What do you know?', a: ['The DNS server is unreachable', 'The DNS server did answer, but that name isn\'t in its records', 'Alice\'s DNS field is empty'], ok: 1, why: 'To say “this name doesn\'t exist” (NXDOMAIN), the server must have received the question and replied: the network works. The problem is in the records (missing name, typo).' },
   { q: 'Pinging 192.168.1.30 works, but pinging www.mysite.com doesn\'t. Where do you look?', a: ['The cable', 'The gateway', 'DNS: client field, server, record'], ok: 2, why: 'If the IP answers, the network is fine all the way to the target. Only the name translation fails: that\'s DNS.' },
   { q: 'What goes in a client\'s “DNS server” field?', a: ['The IP of the website to visit', 'The IP of the DNS server', 'The site\'s name'], ok: 1, why: 'The client must know whom to ask. The site\'s IP is precisely what DNS will give it.' },
   { q: 'What is DNS cache poisoning?', a: ['A DNS server that is too slow', 'Getting a resolver to store a fake answer, which it then serves to all its clients', 'A TTL that is too long'], ok: 1, why: 'The attacker slips a fake answer into the resolver\'s cache. For the whole TTL, every client asking for that name is sent to the wrong address.' },
@@ -193,31 +194,39 @@ ${diagSetup({ server: 'Côté serveur DNS', name: 'Nom', www: 'www.monsite.fr', 
 <p>Quand un site ne s'ouvre pas, le navigateur mélange tout : DNS, connexion, serveur web. Pour tester <b>seulement</b> la traduction du nom, il existe un outil dédié, présent sur tous les systèmes et dans le simulateur : <code>nslookup</code> (<i>name server lookup</i>, « interroger le serveur de noms »).</p>
 
 <h3>Lire une réponse qui marche</h3>
-${diagNslookup({ www: 'www.monsite.fr', l1: 'Serveur DNS : 192.168.1.2', l2: 'Nom : www.monsite.fr', l3: 'Adresse : 192.168.1.30', a1: 'le serveur interrogé', a2: 'le nom demandé', a3: 'la réponse : son IP' })}
-<ol class="steps"><li>La première ligne te dit <b>à qui</b> la question a été posée. C'est la valeur du champ DNS de la machine. Si ce n'est pas l'adresse que tu attendais, tu as déjà trouvé ton problème.</li>
-<li>Ensuite vient le nom tel qu'il a été demandé. Vérifie-le : une lettre en trop ou en moins et c'est un autre nom.</li>
-<li>Enfin l'adresse IP obtenue. Compare-la à l'IP réelle du serveur : un enregistrement peut exister mais être faux (une IP mal recopiée, par exemple).</li></ol>
-<p>Sur un vrai ordinateur, la sortie est un peu plus bavarde. Tu verras souvent la mention « Réponse ne faisant pas autorité » (<i>Non-authoritative answer</i>). Pas de panique : cela veut seulement dire que la réponse vient d'un résolveur (souvent de son cache), et pas directement du serveur officiel du domaine. C'est le cas le plus courant, et c'est normal.</p>
+${diagNslookup({ www: 'www.monsite.fr', a1: 'le serveur interrogé (nom, IP)', a2: 'le nom demandé', a3: 'la réponse : son IP' })}
+<p>Comme tout le terminal du simulateur, <code>nslookup</code> répond en anglais, exactement comme sur un PC Windows : autant t'habituer tout de suite aux vrais messages.</p>
+<ol class="steps"><li>Les lignes <code>Server:</code> et <code>Address:</code> du haut te disent <b>à qui</b> la question a été posée : le nom du serveur DNS, puis son adresse IP. Cette adresse, c'est la valeur du champ DNS de la machine. Si ce n'est pas celle que tu attendais, tu as déjà trouvé ton problème.</li>
+<li>Ensuite, <code>Name:</code> rappelle le nom tel qu'il a été demandé. Vérifie-le : une lettre en trop ou en moins et c'est un autre nom.</li>
+<li>Enfin, la seconde ligne <code>Address:</code> donne l'adresse IP obtenue. Compare-la à l'IP réelle du serveur : un enregistrement peut exister mais être faux (une IP mal recopiée, par exemple).</li></ol>
+<h3>Pourquoi « Server: UnKnown » ?</h3>
+<p>Ce <code>UnKnown</code> (« inconnu ») inquiète souvent les débutants, à tort. Pour afficher un joli nom de serveur, <code>nslookup</code> fait d'abord une <b>recherche inverse</b> : il demande au serveur DNS « quel est le nom de l'adresse 192.168.1.2 ? » (un enregistrement de type PTR, on en reparle plus loin). Le serveur du simulateur ne gère pas ces recherches inverses, comme beaucoup de box internet. <code>nslookup</code> écrit alors <code>UnKnown</code> à la place du nom. Ce n'est pas une erreur : ce qui compte, c'est l'adresse juste en dessous, et la réponse qui suit.</p>
+<p>Sur un vrai ordinateur, tu verras aussi souvent la mention <code>Non-authoritative answer:</code> (« réponse ne faisant pas autorité ») juste avant <code>Name:</code>. Pas de panique : cela veut seulement dire que la réponse vient d'un résolveur (souvent de son cache), et pas directement du serveur officiel du domaine. C'est le cas le plus courant, et c'est normal. Dans le simulateur, elle n'apparaît pas : le serveur DNS y fait lui-même autorité pour ses propres enregistrements.</p>
 
 <h3>Les trois erreurs classiques</h3>
 <p>Chaque message correspond à une situation précise. Apprends à les distinguer, ça fait gagner beaucoup de temps.</p>
-<table class="cmp"><tr><th>Message (simulateur)</th><th>Ce qui s'est passé</th><th>Dans les Échanges</th><th>Que vérifier</th></tr>
-<tr><td><code>aucun serveur DNS configuré</code></td><td>Le client ne sait pas à qui demander</td><td>rien du tout : aucune requête ne part</td><td>le champ « Serveur DNS » du client</td></tr>
-<tr><td><code>introuvable sur le serveur DNS</code> (NXDOMAIN)</td><td>Le serveur a reçu la question et a répondu : « ce nom n'existe pas chez moi »</td><td>une requête violette, puis une réponse</td><td>l'orthographe du nom, les enregistrements du serveur</td></tr>
-<tr><td><code>le serveur DNS ne répond pas</code></td><td>La question est partie, aucune réponse n'est revenue</td><td>une requête, puis le silence</td><td>l'IP du serveur DNS, son service DNS activé, la route</td></tr></table>
-<p><b>NXDOMAIN</b> signifie <i>Non-eXistent DOMAIN</i>. C'est une erreur « rassurante » d'une certaine façon : elle prouve que le réseau fonctionne jusqu'au serveur DNS, puisqu'il a répondu. Le problème est dans le contenu.</p>
-<p>Le cas « ne répond pas », au contraire, est un problème de réseau ou de service : le client a mis la bonne adresse… ou pas. Si l'adresse indiquée n'est attribuée à personne dans le réseau local, le simulateur te le dit plus tôt, avec un message du genre « requête DNS impossible : pas de réponse ARP pour… ». Si la machine existe mais que son service DNS est désactivé, la question arrive et personne ne l'écoute : silence, puis délai dépassé.</p>
+<table class="cmp"><tr><th>Message de nslookup</th><th>Ce qui s'est passé</th><th>Dans les Échanges</th><th>Que vérifier</th></tr>
+<tr><td><code>*** Default servers are not available</code><br><span class="small">« aucun serveur par défaut disponible »</span></td><td>Le client ne sait pas à qui demander</td><td>rien du tout : aucune requête ne part</td><td>le champ « Serveur DNS » du client</td></tr>
+<tr><td><code>*** UnKnown can't find www.monsite.fr: Non-existent domain</code><br><span class="small">« UnKnown (le serveur) ne trouve pas ce nom : domaine inexistant » (NXDOMAIN)</span></td><td>Le serveur a reçu la question et a répondu : « ce nom n'existe pas chez moi »</td><td>une requête violette, puis une réponse</td><td>l'orthographe du nom, les enregistrements du serveur</td></tr>
+<tr><td><code>DNS request timed out.</code><br><code>&nbsp;&nbsp;&nbsp;&nbsp;timeout was 6 seconds.</code><br><code>*** Request to UnKnown timed-out</code><br><span class="small">« la requête DNS a expiré, après 6 secondes d'attente »</span></td><td>La question est partie, aucune réponse n'est revenue</td><td>une requête, puis le silence</td><td>l'IP du serveur DNS, son service DNS activé, la route</td></tr></table>
+<p><b>NXDOMAIN</b> signifie <i>Non-eXistent DOMAIN</i>, « domaine inexistant » : c'est exactement le <code>Non-existent domain</code> de la deuxième ligne. C'est une erreur « rassurante » d'une certaine façon : elle prouve que le réseau fonctionne jusqu'au serveur DNS, puisqu'il a répondu. Le problème est dans le contenu.</p>
+<p>Le cas <code>timed out</code> (« délai dépassé »), au contraire, est un problème de réseau ou de service : le client a mis la bonne adresse… ou pas. Si l'adresse indiquée n'est attribuée à personne dans le réseau local, le message est le même, mais les Échanges te mettent sur la piste : tu n'y vois que des requêtes ARP restées sans réponse, la question DNS n'est même pas partie. Si la machine existe mais que son service DNS est désactivé, la question arrive et personne ne l'écoute : silence, puis délai dépassé.</p>
+<h3>Et le ping, avec un nom qui ne se traduit pas ?</h3>
+<p><code>ping</code> et <code>tracert</code> passent eux aussi par le DNS quand tu leur donnes un nom. Si la traduction échoue (champ DNS vide, nom inexistant ou serveur muet), ils n'envoient aucun paquet et s'arrêtent tout de suite :</p>
+<p><code>Ping request could not find host www.monsite.fr. Please check the name and try again.</code><br><span class="small">« la requête ping n'a pas trouvé l'hôte www.monsite.fr. Vérifie le nom et réessaie. »</span></p>
+<p><code>Unable to resolve target system name www.monsite.fr.</code> <span class="small">(avec <code>tracert</code> : « impossible de traduire le nom du système cible »)</span></p>
+<p>Ce message ne dit pas <b>pourquoi</b> la traduction a échoué : c'est <code>nslookup</code> qui te le dira.</p>
 
 <h3>Un exemple de dépannage, pas à pas</h3>
 <p>Alice ne peut pas ouvrir <code>www.monsite.fr</code>. Voici la démarche :</p>
 <ol class="steps"><li><code>ping 192.168.1.30</code> : ça répond. Le réseau jusqu'au serveur web est bon.</li>
-<li><code>ping www.monsite.fr</code> : échec. Donc le problème vient de la traduction du nom.</li>
-<li><code>nslookup www.monsite.fr</code> : « Serveur DNS : 192.168.1.20 », puis « le serveur DNS 192.168.1.20 ne répond pas ».</li>
+<li><code>ping www.monsite.fr</code> : <code>Ping request could not find host www.monsite.fr. Please check the name and try again.</code> Donc le problème vient de la traduction du nom.</li>
+<li><code>nslookup www.monsite.fr</code> : <code>Server:  UnKnown</code>, <code>Address:  192.168.1.20</code>, puis <code>DNS request timed out.</code> Le serveur interrogé ne répond pas.</li>
 <li>Le serveur DNS est en <code>192.168.1.2</code>, pas <code>.20</code> : faute de frappe dans le champ DNS d'Alice. On corrige, on relance : tout marche.</li></ol>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>« Le ping par IP marche, pas par le nom » : c'est le DNS, à coup sûr.</li>
-<li><code>nslookup</code> montre le serveur interrogé, le nom et la réponse : vérifie les trois.</li>
-<li>NXDOMAIN = le serveur a répondu « je ne connais pas » ; « ne répond pas » = la question s'est perdue.</li></ul></div><div class="tryit"><b>🛠️ À toi de jouer : l'enquête</b><p>Cette fois, le DNS est en place… mais le site ne s'ouvre pas, et deux erreurs se cachent. Ne touche à rien avant d'avoir interrogé le DNS avec <code>nslookup</code> : chaque message te dit à quelle étape ça casse.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
+<li><code>nslookup</code> montre le serveur interrogé (<code>Server</code>/<code>Address</code>), le nom (<code>Name</code>) et la réponse (<code>Address</code>) : vérifie les trois. <code>UnKnown</code> n'est pas une erreur.</li>
+<li><code>Non-existent domain</code> (NXDOMAIN) = le serveur a répondu « je ne connais pas » ; <code>DNS request timed out.</code> = la question s'est perdue ; <code>Default servers are not available</code> = champ DNS vide.</li></ul></div><div class="tryit"><b>🛠️ À toi de jouer : l'enquête</b><p>Cette fois, le DNS est en place… mais le site ne s'ouvre pas, et deux erreurs se cachent. Ne touche à rien avant d'avoir interrogé le DNS avec <code>nslookup</code> : chaque message te dit à quelle étape ça casse.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
 ` },
     {
       id: 'names', title: 'Des noms rangés en arbre', html: () => `
@@ -328,7 +337,7 @@ ${diagPoison({ victim: 'Clients', resolver: 'Résolveur', bad: 'cache : www → 
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Le DNS traduit les <b>noms</b> en <b>adresses IP</b>. Le fichier <b>hosts</b> en est l'ancêtre, et il est en général consulté en premier.</li>
 <li>Un client a besoin de l'IP de son <b>serveur DNS</b> (pas celle du site). Le serveur répond grâce à ses <b>enregistrements</b> ; dans le simulateur, des enregistrements <b>A</b>, sur le port 53.</li>
-<li><code>nslookup</code> teste la traduction seule. Champ vide, <b>NXDOMAIN</b> et « ne répond pas » sont trois pannes différentes.</li>
+<li><code>nslookup</code> teste la traduction seule. Champ vide (<code>Default servers are not available</code>), <b>NXDOMAIN</b> (<code>Non-existent domain</code>) et <code>DNS request timed out.</code> sont trois pannes différentes.</li>
 <li>Les noms forment un <b>arbre</b> lu de droite à gauche : racine, TLD, domaine, sous-domaine. Le <b>FQDN</b> est le nom complet.</li>
 <li>Le <b>résolveur</b> reçoit une question <b>récursive</b> et mène l'enquête par questions <b>itératives</b>. Il garde les réponses en <b>cache</b> pendant leur <b>TTL</b>.</li>
 <li>Types courants : A, AAAA, CNAME, MX, NS, PTR.</li>
@@ -392,31 +401,39 @@ ${diagSetup({ server: 'DNS server side', name: 'Name', www: 'www.mysite.com', ma
 <p>When a site won't open, the browser lumps everything together: DNS, connection, web server. To test <b>only</b> the name translation, there's a dedicated tool, available on every system and in the simulator: <code>nslookup</code> (<i>name server lookup</i>).</p>
 
 <h3>Reading an answer that works</h3>
-${diagNslookup({ www: 'www.mysite.com', l1: 'DNS server : 192.168.1.2', l2: 'Name : www.mysite.com', l3: 'Address : 192.168.1.30', a1: 'the server asked', a2: 'the name requested', a3: 'the answer: its IP' })}
-<ol class="steps"><li>The first line tells you <b>whom</b> the question was asked. It's the value of the machine's DNS field. If it isn't the address you expected, you've already found your problem.</li>
-<li>Next comes the name as it was requested. Check it: one letter too many or too few and it's a different name.</li>
-<li>Finally the IP address obtained. Compare it with the server's real IP: a record can exist and still be wrong (a mistyped IP, for example).</li></ol>
-<p>On a real computer, the output is a little more talkative. You'll often see “Non-authoritative answer”. Don't panic: it only means the answer came from a resolver (often from its cache), not directly from the domain's official server. That's the most common case, and it's normal.</p>
+${diagNslookup({ www: 'www.mysite.com', a1: 'the server asked (name, IP)', a2: 'the name requested', a3: 'the answer: its IP' })}
+<p>Like the whole simulator terminal, <code>nslookup</code> answers exactly as on a Windows PC: these are the real messages you'll meet on the job.</p>
+<ol class="steps"><li>The <code>Server:</code> and <code>Address:</code> lines at the top tell you <b>whom</b> the question was asked: the DNS server's name, then its IP address. That address is the value of the machine's DNS field. If it isn't the one you expected, you've already found your problem.</li>
+<li>Next, <code>Name:</code> repeats the name as it was requested. Check it: one letter too many or too few and it's a different name.</li>
+<li>Finally, the second <code>Address:</code> line gives the IP address obtained. Compare it with the server's real IP: a record can exist and still be wrong (a mistyped IP, for example).</li></ol>
+<h3>Why “Server: UnKnown”?</h3>
+<p>That <code>UnKnown</code> often worries beginners, for no reason. To display a nice server name, <code>nslookup</code> first does a <b>reverse lookup</b>: it asks the DNS server “what is the name of address 192.168.1.2?” (a PTR record, more on that later). The simulator's server doesn't handle reverse lookups, like many home routers. So <code>nslookup</code> writes <code>UnKnown</code> instead of the name. It isn't an error: what matters is the address just below, and the answer that follows.</p>
+<p>On a real computer, you'll also often see <code>Non-authoritative answer:</code> just before <code>Name:</code>. Don't panic: it only means the answer came from a resolver (often from its cache), not directly from the domain's official server. That's the most common case, and it's normal. In the simulator it doesn't appear: the DNS server is itself authoritative for its own records.</p>
 
 <h3>The three classic errors</h3>
 <p>Each message matches a precise situation. Learn to tell them apart: it saves a lot of time.</p>
-<table class="cmp"><tr><th>Message (simulator)</th><th>What happened</th><th>In the Exchanges</th><th>What to check</th></tr>
-<tr><td><code>no DNS server configured</code></td><td>The client doesn't know whom to ask</td><td>nothing at all: no query leaves</td><td>the client's “DNS server” field</td></tr>
-<tr><td><code>not found on DNS server</code> (NXDOMAIN)</td><td>The server received the question and replied: “this name doesn't exist here”</td><td>a purple query, then a response</td><td>the spelling of the name, the server's records</td></tr>
-<tr><td><code>DNS server does not respond</code></td><td>The question left, no answer came back</td><td>a query, then silence</td><td>the DNS server's IP, its DNS service enabled, the route</td></tr></table>
-<p><b>NXDOMAIN</b> stands for <i>Non-eXistent DOMAIN</i>. In a way it's a “reassuring” error: it proves the network works all the way to the DNS server, since it answered. The problem is in the content.</p>
-<p>The “does not respond” case, on the contrary, is a network or service problem: the client has the right address… or not. If the address isn't assigned to anyone on the local network, the simulator tells you sooner, with a message like “DNS query failed: no ARP reply for…”. If the machine exists but its DNS service is disabled, the question arrives and nobody is listening: silence, then a timeout.</p>
+<table class="cmp"><tr><th>nslookup message</th><th>What happened</th><th>In the Exchanges</th><th>What to check</th></tr>
+<tr><td><code>*** Default servers are not available</code></td><td>The client doesn't know whom to ask</td><td>nothing at all: no query leaves</td><td>the client's “DNS server” field</td></tr>
+<tr><td><code>*** UnKnown can't find www.mysite.com: Non-existent domain</code> (NXDOMAIN)</td><td>The server received the question and replied: “this name doesn't exist here”</td><td>a purple query, then a response</td><td>the spelling of the name, the server's records</td></tr>
+<tr><td><code>DNS request timed out.</code><br><code>&nbsp;&nbsp;&nbsp;&nbsp;timeout was 6 seconds.</code><br><code>*** Request to UnKnown timed-out</code></td><td>The question left, no answer came back</td><td>a query, then silence</td><td>the DNS server's IP, its DNS service enabled, the route</td></tr></table>
+<p><b>NXDOMAIN</b> stands for <i>Non-eXistent DOMAIN</i>: that's exactly the <code>Non-existent domain</code> in the second row. In a way it's a “reassuring” error: it proves the network works all the way to the DNS server, since it answered. The problem is in the content.</p>
+<p>The <code>timed out</code> case, on the contrary, is a network or service problem: the client has the right address… or not. If the address isn't assigned to anyone on the local network, the message is the same, but the Exchanges put you on the trail: you only see ARP requests left unanswered, the DNS question never even left. If the machine exists but its DNS service is disabled, the question arrives and nobody is listening: silence, then a timeout.</p>
+<h3>And ping, with a name that can't be translated?</h3>
+<p><code>ping</code> and <code>tracert</code> also go through DNS when you give them a name. If the translation fails (empty DNS field, non-existent name or silent server), they send no packet at all and stop right away:</p>
+<p><code>Ping request could not find host www.mysite.com. Please check the name and try again.</code></p>
+<p><code>Unable to resolve target system name www.mysite.com.</code> <span class="small">(with <code>tracert</code>)</span></p>
+<p>This message doesn't say <b>why</b> the translation failed: <code>nslookup</code> will tell you.</p>
 
 <h3>A troubleshooting example, step by step</h3>
 <p>Alice can't open <code>www.mysite.com</code>. Here's the method:</p>
 <ol class="steps"><li><code>ping 192.168.1.30</code>: it answers. The network up to the web server is fine.</li>
-<li><code>ping www.mysite.com</code>: fails. So the problem lies in translating the name.</li>
-<li><code>nslookup www.mysite.com</code>: “DNS server : 192.168.1.20”, then “DNS server 192.168.1.20 does not respond”.</li>
+<li><code>ping www.mysite.com</code>: <code>Ping request could not find host www.mysite.com. Please check the name and try again.</code> So the problem lies in translating the name.</li>
+<li><code>nslookup www.mysite.com</code>: <code>Server:  UnKnown</code>, <code>Address:  192.168.1.20</code>, then <code>DNS request timed out.</code> The server asked doesn't answer.</li>
 <li>The DNS server is at <code>192.168.1.2</code>, not <code>.20</code>: a typo in Alice's DNS field. Fix it, try again: everything works.</li></ol>
 <div class="keypoint"><b>Key points</b><ul>
 <li>“Ping by IP works, by name doesn't”: it's DNS, for sure.</li>
-<li><code>nslookup</code> shows the server asked, the name and the answer: check all three.</li>
-<li>NXDOMAIN = the server replied “I don't know it”; “does not respond” = the question got lost.</li></ul></div><div class="tryit"><b>🛠️ Your turn: the investigation</b><p>This time DNS is set up… but the site won't open, and two mistakes are hiding. Don't touch anything until you've queried DNS with <code>nslookup</code>: each message tells you at which step it breaks.</p><button class="primary" data-ex="2">Load the exercise</button></div>
+<li><code>nslookup</code> shows the server asked (<code>Server</code>/<code>Address</code>), the name (<code>Name</code>) and the answer (<code>Address</code>): check all three. <code>UnKnown</code> is not an error.</li>
+<li><code>Non-existent domain</code> (NXDOMAIN) = the server replied “I don't know it”; <code>DNS request timed out.</code> = the question got lost; <code>Default servers are not available</code> = empty DNS field.</li></ul></div><div class="tryit"><b>🛠️ Your turn: the investigation</b><p>This time DNS is set up… but the site won't open, and two mistakes are hiding. Don't touch anything until you've queried DNS with <code>nslookup</code>: each message tells you at which step it breaks.</p><button class="primary" data-ex="2">Load the exercise</button></div>
 ` },
     {
       id: 'names', title: 'Names arranged in a tree', html: () => `
@@ -527,7 +544,7 @@ ${diagPoison({ victim: 'Clients', resolver: 'Resolver', bad: 'cache: www → att
 <div class="keypoint"><b>Key points</b><ul>
 <li>DNS translates <b>names</b> into <b>IP addresses</b>. The <b>hosts</b> file is its ancestor, and it's usually checked first.</li>
 <li>A client needs the IP of its <b>DNS server</b> (not the site's). The server answers from its <b>records</b>; in the simulator, <b>A</b> records, on port 53.</li>
-<li><code>nslookup</code> tests the translation alone. Empty field, <b>NXDOMAIN</b> and “does not respond” are three different faults.</li>
+<li><code>nslookup</code> tests the translation alone. Empty field (<code>Default servers are not available</code>), <b>NXDOMAIN</b> (<code>Non-existent domain</code>) and <code>DNS request timed out.</code> are three different faults.</li>
 <li>Names form a <b>tree</b> read right to left: root, TLD, domain, subdomain. The <b>FQDN</b> is the full name.</li>
 <li>The <b>resolver</b> receives a <b>recursive</b> question and investigates with <b>iterative</b> questions. It keeps answers in <b>cache</b> for their <b>TTL</b>.</li>
 <li>Common types: A, AAAA, CNAME, MX, NS, PTR.</li>
@@ -544,7 +561,7 @@ export default {
   exercises: {
     2: {
       title: { fr: 'Exercice : enquête avec nslookup', en: 'Exercise: investigating with nslookup' },
-      text: { fr: 'Alice n\'arrive pas à ouvrir http://www.monsite.fr. Il y a DEUX erreurs. Utilise nslookup www.monsite.fr depuis son terminal, lis bien les messages, corrige ce qui doit l\'être (configuration d\'Alice, enregistrement du serveur DNS), puis ouvre le site par son nom.', en: 'Alice cannot open http://www.mysite.com. There are TWO mistakes. Use nslookup www.mysite.com from her terminal, read the messages carefully, fix what needs fixing (Alice\'s settings, the DNS server\'s record), then open the site by name.' },
+      text: { fr: 'Alice n\'arrive pas à ouvrir http://www.monsite.fr. Il y a DEUX erreurs. Utilise nslookup www.monsite.fr depuis son terminal et lis chaque ligne : à qui la question est posée (Server, Address), puis ce qui revient. Les messages sont en anglais, comme sur un vrai PC Windows (« timed out » = délai dépassé). Corrige ce qui doit l\'être (configuration d\'Alice, enregistrement du serveur DNS), puis ouvre le site par son nom.', en: 'Alice cannot open http://www.mysite.com. There are TWO mistakes. Use nslookup www.mysite.com from her terminal and read every line: whom the question is asked (Server, Address), then what comes back. Fix what needs fixing (Alice\'s settings, the DNS server\'s record), then open the site by name.' },
       build: (topo, t) => {
         const en = t('ex.router') === 'Router', host = en ? 'www.mysite.com' : 'www.monsite.fr';
         const sw = topo.addNode('switch', 450, 280); sw.name = 'Switch1';

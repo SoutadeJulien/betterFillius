@@ -210,7 +210,7 @@ ${diagPipe({ src: 'Émetteur', dst: 'Récepteur', bw: 'bande passante', thr: 'd�
 <ul>
 <li><b>La bande passante</b> (ou débit théorique) : la capacité maximale du lien, en bits par seconde. Un port « Gigabit » a une bande passante de 1 Gbit/s.</li>
 <li><b>Le débit réel</b> : ce que tu obtiens vraiment. Il est toujours plus faible, parce qu'une partie des bits sert aux en-têtes (Ethernet, IP, TCP), parce que le lien est partagé, et parce que l'appareil le plus lent du chemin fixe la limite. Sur un lien Gigabit, un transfert de fichier plafonne en général autour de 940 Mbit/s.</li>
-<li><b>La latence</b> : le temps que met un bit pour aller d'un bout à l'autre. Elle se mesure en millisecondes. C'est elle que tu vois dans le « temps » affiché par un <code>ping</code> (qui mesure en fait l'aller-retour).</li>
+<li><b>La latence</b> : le temps que met un bit pour aller d'un bout à l'autre. Elle se mesure en millisecondes. C'est elle que tu vois dans le « temps » (<code>time=</code>) affiché par un <code>ping</code> (qui mesure en fait l'aller-retour).</li>
 </ul>
 <div class="warn"><b>Le piège des bits et des octets</b><br>Les débits réseau s'expriment en <b>bits</b> par seconde (Mbit/s, petit b), les tailles de fichiers en <b>octets</b> (Mo, Go). Un octet = 8 bits. Un téléchargement à 100 Mbit/s fait donc passer environ 12,5 Mo par seconde, pas 100.</div>
 <p><b>Exemple travaillé.</b> Tu télécharges un jeu de 2 Go avec une fibre à 1 Gbit/s.</p>
@@ -414,7 +414,7 @@ ${diagPipe({ src: 'Sender', dst: 'Receiver', bw: 'bandwidth', thr: 'real through
 <ul>
 <li><b>Bandwidth</b> (or theoretical rate): the maximum capacity of the link, in bits per second. A “Gigabit” port has a bandwidth of 1 Gbit/s.</li>
 <li><b>Real throughput</b>: what you actually get. It's always lower, because some of the bits are used by headers (Ethernet, IP, TCP), because the link is shared, and because the slowest device on the path sets the limit. On a Gigabit link, a file transfer usually tops out around 940 Mbit/s.</li>
-<li><b>Latency</b>: the time a bit takes to get from one end to the other. It's measured in milliseconds. It's what you see in the “time” shown by a <code>ping</code> (which actually measures the round trip).</li>
+<li><b>Latency</b>: the time a bit takes to get from one end to the other. It's measured in milliseconds. It's what you see in the “time” (<code>time=</code>) shown by a <code>ping</code> (which actually measures the round trip).</li>
 </ul>
 <div class="warn"><b>The bits-versus-bytes trap</b><br>Network rates are expressed in <b>bits</b> per second (Mbit/s, small b), file sizes in <b>bytes</b> (MB, GB). One byte = 8 bits. A 100 Mbit/s download therefore moves about 12.5 MB per second, not 100.</div>
 <p><b>Worked example.</b> You download a 2 GB game over a 1 Gbit/s fibre line.</p>

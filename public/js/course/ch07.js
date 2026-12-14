@@ -28,6 +28,28 @@ const diagDora = L => {
 `);
 };
 
+// Sortie de la commande « dhcp » du simulateur (terminal style Windows, en anglais)
+const diagDhcpCmd = L => {
+  const nb = s => s.replace(/ /g, '\u00a0');
+  const line = (y, s, fill = '#e2e8f0') => txt(34, y, nb(s), { anchor: 'start', mono: true, size: 10.5, fill });
+  const tag = (y, k, s) => `<circle cx="448" cy="${y - 4}" r="11" fill="${C.orange}" stroke="#fff" stroke-width="2"/>${txt(448, y, k, { size: 12, weight: 700, fill: '#fff' })}${txt(466, y, s, { anchor: 'start', size: 11, fill: C.slate })}`;
+  return svg(680, 252, `
+  ${box(20, 14, 404, 226, '#0f172a', null, 10)}
+  ${line(38, 'C:\\Users\\Portable>dhcp')}
+  ${line(60, 'Requesting an IP address from a DHCP server...')}
+  ${line(82, '  DHCPDISCOVER sent      (broadcast to 255.255.255.255)', '#fdba74')}
+  ${line(102, '  DHCPOFFER   received   from 192.168.1.2: 192.168.1.100', '#fdba74')}
+  ${line(122, '  DHCPREQUEST sent       (broadcast) for 192.168.1.100', '#fdba74')}
+  ${line(142, '  DHCPACK     received   from 192.168.1.2', '#fdba74')}
+  ${line(166, 'Windows IP Configuration')}
+  ${line(186, '   ...', '#94a3b8')}
+  ${line(206, '   IPv4 Address. . . . . . . . . . . . : 192.168.1.100', '#86efac')}
+  ${line(226, '   ...', '#94a3b8')}
+  ${tag(82, 'D', L.d)}${tag(102, 'O', L.o)}${tag(122, 'R', L.r)}${tag(142, 'A', L.a)}
+  ${txt(448, 206, L.then, { anchor: 'start', size: 11, fill: C.muted })}
+`);
+};
+
 const diagOffer = L => {
   const rows = [[L.f1, '192.168.1.100'], [L.f2, '255.255.255.0'], [L.f3, '192.168.1.1'], [L.f4, '192.168.1.2'], [L.f5, L.v5], [L.f6, '192.168.1.2'], [L.f7, '08:00:27:4a:1c:03']];
   return svg(680, 230, `
@@ -166,7 +188,12 @@ ${diagDora({ client: 'Nouveau portable', noIp: 'pas encore d\'IP', server: 'Serv
 ${diagOffer({ title: 'Contenu d\'un OFFER (et de l\'ACK)', f1: 'IP proposée', f2: 'Masque', f3: 'Passerelle', f4: 'Serveur DNS', f5: 'Durée du bail', v5: '86400 s (24 h)', f6: 'Serveur DHCP', f7: 'MAC du client', side: 'Comment le client s\'y retrouve', s1: 'Tous les clients reçoivent', s2: 'le broadcast. Chacun garde', s3: 'seulement la réponse qui', s4: 'porte SA MAC et SON xid.', s5: 'Les autres l\'ignorent,', s6: 'comme une lettre mal adressée.' })}
 <p>Ce sont exactement les quatre réglages que tu tapais à la main, plus la durée du bail et l'adresse du serveur. Dans le simulateur, clique sur un message DHCP dans l'onglet Échanges : tu retrouves ces champs dans le détail, sauf la durée du bail, que le simulateur ne gère pas.</p>
 <div class="keypoint"><b>Conséquence importante du broadcast</b><br>Un routeur ne relaie pas les broadcasts. Le DISCOVER reste donc dans le réseau local : <b>le serveur DHCP doit être dans le même réseau que ses clients</b>, sauf si on met en place un relais (dernière leçon).</div>
-<p class="small">Dans le simulateur, les échanges DHCP sont les enveloppes <b style="color:#f97316">orange</b>. Les appareils en mode DHCP font leur demande au lancement de la simulation, ou quand tu tapes la commande <code>dhcp</code> dans leur terminal : tu y vois alors chaque étape s'afficher.</p>
+<h3>Le DORA dans le terminal</h3>
+<p>Dans le simulateur, les échanges DHCP sont les enveloppes <b style="color:#f97316">orange</b>. Les appareils en mode DHCP font leur demande au lancement de la simulation. Tu peux aussi la relancer à la main depuis leur terminal, de deux façons :</p>
+<ul><li><code>ipconfig /renew</code>, la vraie commande Windows : elle redemande une adresse et affiche directement le résultat, comme <code>ipconfig</code>.</li>
+<li><code>dhcp</code>, une commande propre au simulateur (elle n'existe pas sous Windows) : elle fait la même chose, mais affiche chaque étape du DORA au passage. Idéal pour apprendre.</li></ul>
+${diagDhcpCmd({ d: 'DISCOVER envoyé, en broadcast', o: 'OFFER reçu : 192.168.1.100', r: 'REQUEST envoyé, en broadcast', a: 'ACK reçu : c\'est confirmé', then: 'puis la sortie d\'ipconfig' })}
+<p>Le terminal est en anglais, comme un vrai PC Windows. <code>Requesting an IP address from a DHCP server...</code> veut dire « demande d'une adresse IP à un serveur DHCP ». <i>sent</i> signifie « envoyé », <i>received from</i> « reçu de ». Tu reconnais les quatre messages, avec l'adresse proposée (<code>192.168.1.100</code>) et celle du serveur (<code>192.168.1.2</code>). Une fois l'ACK reçu, le terminal affiche la nouvelle configuration, comme <code>ipconfig</code>.</p>
 <div class="tryit"><b>🛠️ À toi de jouer : regarder le DORA passer</b><p>Lire le DORA, c'est bien ; le voir, c'est mieux. Un portable, un serveur DHCP déjà configuré : relance la demande d'adresse et retrouve les quatre messages dans l'onglet Échanges.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
 <div data-quiz></div>`, quiz: quizDoraFr },
     {
@@ -184,15 +211,20 @@ ${diagLease({ title: 'Un bail de 24 h obtenu à 08:00', start: '08:00 · bail ob
 <p>En pratique, la plupart des clients redemandent aussi leur ancienne adresse quand ils reviennent sur un réseau qu'ils connaissent, et le serveur la leur redonne si elle est encore libre. C'est pour ça que ton ordinateur a souvent la même IP chez toi jour après jour, même sans IP fixe.</p>
 
 <h3>La libération</h3>
-<p>Un client peut aussi rendre son adresse avant la fin, avec un message <b>RELEASE</b> : « je n'en ai plus besoin, tu peux la redonner ». Sous Windows, la commande <code>ipconfig /release</code> fait exactement ça, et <code>ipconfig /renew</code> redemande une adresse. C'est le grand classique du dépannage : « libère, renouvelle, et regarde si ça repart ». Beaucoup d'appareils, en revanche, partent sans rien dire : c'est alors l'expiration du bail qui récupère l'adresse.</p>
-<p>Sous Windows, <code>ipconfig /all</code> affiche les lignes « Bail obtenu » et « Bail expirant », avec la date et l'heure de chaque événement.</p>
+<p>Un client peut aussi rendre son adresse avant la fin, avec un message <b>RELEASE</b> : « je n'en ai plus besoin, tu peux la redonner ». Sous Windows, la commande <code>ipconfig /release</code> fait exactement ça, et <code>ipconfig /renew</code> redemande une adresse. C'est le grand classique du dépannage : « libère, renouvelle, et regarde si ça repart ». Les deux commandes marchent aussi dans le terminal du simulateur : après <code>ipconfig /release</code>, l'appareil n'a plus ni IP, ni passerelle, ni DNS ; <code>ipconfig /renew</code> relance un DORA et affiche la nouvelle configuration. (Le simulateur se contente de vider la configuration, sans envoyer de vrai message RELEASE : le serveur garde le bail, et <code>/renew</code> te redonne la même adresse.) Beaucoup d'appareils, en revanche, partent sans rien dire : c'est alors l'expiration du bail qui récupère l'adresse.</p>
+<p>Pour savoir si une machine est en DHCP, et qui l'a configurée, tape <code>ipconfig /all</code>. Deux lignes t'intéressent :</p>
+<ul><li><code>DHCP Enabled. . . . . . . . . . . . : Yes</code> : « DHCP activé : oui ». Avec <code>No</code>, l'adresse a été tapée à la main.</li>
+<li><code>DHCP Server . . . . . . . . . . . . : 192.168.1.2</code> : l'adresse du serveur qui a fourni la configuration. Pratique quand un serveur pirate rôde (dernière leçon).</li></ul>
+<p>Sur un vrai Windows, tu y verras aussi <code>Lease Obtained</code> et <code>Lease Expires</code> (« bail obtenu », « bail expirant »), avec la date et l'heure de chaque événement. Le simulateur ne les affiche pas, puisqu'il ne gère pas la durée des baux.</p>
+<p class="small">Sur un appareil configuré à la main, <code>ipconfig /release</code> et <code>/renew</code> échouent avec un message qui commence par <code>The operation failed</code> et précise <code>DHCP is not enabled</code> : « l'opération a échoué, le DHCP n'est pas activé ». Logique : il n'y a pas de bail à rendre ni à renouveler.</p>
 
 <h3>Et du côté du serveur ?</h3>
-<p>Le serveur tient une <b>table des baux</b> : pour chaque adresse distribuée, la MAC du client et l'échéance. C'est grâce à elle qu'il ne donne jamais deux fois la même adresse. Dans le simulateur, ouvre le serveur, onglet <b>Tables</b> : la section « Baux DHCP distribués » liste chaque MAC avec l'IP qu'elle a reçue. Le simulateur ne gère pas de durée de bail : un bail y reste valable tant que la simulation tourne, et un client qui relance <code>dhcp</code> retrouve la même adresse, car le serveur reconnaît sa MAC.</p>
+<p>Le serveur tient une <b>table des baux</b> : pour chaque adresse distribuée, la MAC du client et l'échéance. C'est grâce à elle qu'il ne donne jamais deux fois la même adresse. Dans le simulateur, ouvre le serveur, onglet <b>Tables</b> : la section « Baux DHCP distribués » liste chaque MAC avec l'IP qu'elle a reçue. Le simulateur ne gère pas de durée de bail : un bail y reste valable tant que la simulation tourne, et un client qui relance <code>ipconfig /renew</code> (ou <code>dhcp</code>) retrouve la même adresse, car le serveur reconnaît sa MAC.</p>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Une adresse DHCP est <b>prêtée</b> pour la durée du <b>bail</b>.</li>
 <li>Renouvellement à <b>50 %</b> auprès du même serveur (unicast), puis à <b>87,5 %</b> auprès de n'importe lequel (broadcast). À 100 %, l'adresse est perdue.</li>
-<li><b>RELEASE</b> rend l'adresse avant la fin ; <code>ipconfig /release</code> puis <code>/renew</code> sous Windows.</li></ul></div>` },
+<li><b>RELEASE</b> rend l'adresse avant la fin ; <code>ipconfig /release</code> puis <code>/renew</code> sous Windows, et dans le simulateur.</li>
+<li><code>ipconfig /all</code> montre <code>DHCP Enabled</code> et <code>DHCP Server</code>.</li></ul></div>` },
     {
       id: 'pool', title: 'Configurer un serveur DHCP', html: () => `
 <p>Assez de théorie : configurons un serveur. Il a besoin de deux choses : une <b>plage d'adresses</b> à distribuer (le « pool », ou « étendue » dans le vocabulaire Windows), et les <b>réglages</b> à donner aux clients.</p>
@@ -219,7 +251,7 @@ ${diagPool({ fixed: 'IP fixes (routeur, serveurs)', pool: 'plage distribuée par
 <li>La <b>passerelle</b> distribuée = l'IP du routeur dans ce réseau ; le <b>DNS</b> distribué = l'IP du serveur DNS.</li>
 <li>Le serveur DHCP lui-même a une <b>IP fixe</b> : il ne peut pas se demander une adresse à lui-même !</li></ul></div>
 <div class="warn"><b>L'erreur qui ne se voit pas tout de suite</b><br>Une passerelle mal tapée dans la configuration DHCP ne fait aucune erreur visible : les clients reçoivent leur adresse, communiquent dans leur réseau… mais ne peuvent pas en sortir. Et comme c'est distribué, <b>tous</b> les postes ont le problème en même temps. Si tout le monde perd Internet d'un coup après une modification du DHCP, vérifie d'abord la passerelle et le DNS distribués.</div>
-<div class="tryit"><b>🎯 Exercice</b><p>Trois portables en mode DHCP attendent une adresse, mais personne ne leur répond. Active le service DHCP sur le serveur avec la plage 192.168.1.100 → 192.168.1.150, le masque 255.255.255.0 et la passerelle 192.168.1.1. Passe en Simulation, observe les quatre messages orange, puis vérifie avec <code>ipconfig</code> sur un portable. Jette aussi un œil à l'onglet Tables du serveur.</p><button class="primary" data-ex="1">Charger l'exercice</button></div>` },
+<div class="tryit"><b>🎯 Exercice</b><p>Trois portables en mode DHCP attendent une adresse, mais personne ne leur répond. Active le service DHCP sur le serveur avec la plage 192.168.1.100 → 192.168.1.150, le masque 255.255.255.0 et la passerelle 192.168.1.1. Passe en Simulation, observe les quatre messages orange, puis vérifie avec <code>ipconfig /all</code> sur un portable : <code>DHCP Enabled</code> doit valoir <code>Yes</code>, et <code>DHCP Server</code> donner l'adresse du serveur. Jette aussi un œil à l'onglet Tables du serveur.</p><button class="primary" data-ex="1">Charger l'exercice</button></div>` },
     {
       id: 'relay', title: 'Quand le serveur est loin : relais et 169.254', html: () => `
 <p>Dans un petit réseau, le serveur DHCP est à côté des clients. Mais dans une entreprise avec dix réseaux (un par étage, par exemple), on ne va pas installer dix serveurs DHCP. On en met un seul, dans la salle des serveurs, et on veut qu'il serve tout le monde. Problème : le DISCOVER est un <b>broadcast</b>, et un routeur ne laisse jamais passer un broadcast d'un réseau à l'autre.</p>
@@ -241,8 +273,8 @@ ${diagRelay({ client: 'Portable', noIp: 'pas encore d\'IP', server: 'Serveur DHC
 <li>Il vérifie par ARP que personne d'autre ne l'utilise déjà.</li>
 <li>Il la garde, <b>sans passerelle ni DNS</b>, et continue de chercher un serveur DHCP en arrière-plan.</li></ol>
 <p>Avec ça, il peut parler aux autres machines du même câble qui sont dans le même cas, mais à personne d'autre. C'est pour ça que <code>169.254</code> est un <b>signal d'alarme</b> : il ne veut pas dire « réseau configuré », mais « le DHCP n'a pas répondu ».</p>
-<p><b>Exemple de diagnostic.</b> <code>ipconfig</code> affiche « Adresse IPv4 : 169.254.83.17, Masque : 255.255.0.0, Passerelle : (vide) ». On vérifie dans l'ordre : le câble ou le Wi‑Fi (le poste est-il vraiment relié ?), puis le serveur DHCP (allumé ? service actif ? plage pleine ?), puis, si le serveur est dans un autre réseau, le relais.</p>
-<p class="small">Le simulateur ne gère pas les adresses 169.254 : un appareil en DHCP qui ne reçoit pas de réponse reste simplement sans IP, et la commande <code>dhcp</code> affiche « Aucun serveur DHCP n'a répondu ».</p>
+<p><b>Exemple de diagnostic.</b> <code>ipconfig</code> affiche <code>IPv4 Address. . . . . . . . . . . . : 169.254.83.17</code>, <code>Subnet Mask . . . . . . . . . . . . : 255.255.0.0</code> et une ligne <code>Default Gateway</code> vide. (Sur un vrai Windows, l'adresse est même précédée de <code>Autoconfiguration</code>, « configurée automatiquement ».) On vérifie dans l'ordre : le câble ou le Wi‑Fi (le poste est-il vraiment relié ?), puis le serveur DHCP (allumé ? service actif ? plage pleine ?), puis, si le serveur est dans un autre réseau, le relais.</p>
+<p class="small">Le simulateur ne gère pas les adresses 169.254 : un appareil en DHCP qui ne reçoit pas de réponse reste simplement sans IP. <code>ipconfig /renew</code> (ou <code>dhcp</code>) affiche alors le vrai message de Windows : <code>An error occurred while renewing interface eth0 : unable to contact your DHCP server. Request has timed out.</code> Traduction : « une erreur s'est produite pendant le renouvellement de l'interface eth0 : impossible de contacter ton serveur DHCP, la demande a expiré ».</p>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Les routeurs ne relaient pas les broadcasts : sans aide, le DHCP ne sort pas du réseau local.</li>
 <li>L'<b>agent relais</b> (<code>ip helper-address</code>) transforme le broadcast en unicast vers un serveur distant.</li>
@@ -335,7 +367,12 @@ ${diagDora({ client: 'New laptop', noIp: 'no IP yet', server: 'DHCP server', d: 
 ${diagOffer({ title: 'Contents of an OFFER (and of the ACK)', f1: 'Offered IP', f2: 'Mask', f3: 'Gateway', f4: 'DNS server', f5: 'Lease time', v5: '86400 s (24 h)', f6: 'DHCP server', f7: 'Client MAC', side: 'How the client finds its way', s1: 'Every client receives the', s2: 'broadcast. Each one keeps', s3: 'only the reply carrying', s4: 'ITS MAC and ITS xid.', s5: 'The others ignore it, like', s6: 'a wrongly addressed letter.' })}
 <p>These are exactly the four settings you used to type by hand, plus the lease time and the server's address. In the simulator, click a DHCP message in the Exchanges tab: you'll find these fields in the details, except the lease time, which the simulator doesn't handle.</p>
 <div class="keypoint"><b>An important consequence of the broadcast</b><br>A router doesn't forward broadcasts. So the DISCOVER stays on the local network: <b>the DHCP server must be on the same network as its clients</b>, unless a relay is set up (last lesson).</div>
-<p class="small">In the simulator, DHCP exchanges are the <b style="color:#f97316">orange</b> envelopes. Devices in DHCP mode ask when the simulation starts, or when you type the <code>dhcp</code> command in their terminal: you then see each step displayed.</p>
+<h3>DORA in the terminal</h3>
+<p>In the simulator, DHCP exchanges are the <b style="color:#f97316">orange</b> envelopes. Devices in DHCP mode ask when the simulation starts. You can also start the request again by hand from their terminal, in two ways:</p>
+<ul><li><code>ipconfig /renew</code>, the real Windows command: it asks for an address again and shows the result directly, like <code>ipconfig</code>.</li>
+<li><code>dhcp</code>, a command specific to the simulator (it doesn't exist on Windows): it does the same thing, but shows each DORA step along the way. Ideal for learning.</li></ul>
+${diagDhcpCmd({ d: 'DISCOVER sent, as broadcast', o: 'OFFER received: 192.168.1.100', r: 'REQUEST sent, as broadcast', a: 'ACK received: confirmed', then: 'then the ipconfig output' })}
+<p>You recognise the four messages, with the offered address (<code>192.168.1.100</code>) and the server's (<code>192.168.1.2</code>). Once the ACK is received, the terminal shows the new configuration, like <code>ipconfig</code>.</p>
 <div class="tryit"><b>🛠️ Your turn: watch DORA go by</b><p>Reading about DORA is good; seeing it is better. A laptop, a DHCP server already configured: request an address again and find the four messages in the Exchanges tab.</p><button class="primary" data-ex="2">Load the exercise</button></div>
 <div data-quiz></div>`, quiz: quizDoraEn },
     {
@@ -353,15 +390,20 @@ ${diagLease({ title: 'A 24 h lease obtained at 08:00', start: '08:00 · lease ob
 <p>In practice, most clients also ask for their old address again when they return to a network they know, and the server gives it back if it's still free. That's why your computer often has the same IP at home day after day, even without a static IP.</p>
 
 <h3>Releasing</h3>
-<p>A client can also hand its address back early, with a <b>RELEASE</b> message: “I don't need it any more, you can give it to someone else”. On Windows, the command <code>ipconfig /release</code> does exactly that, and <code>ipconfig /renew</code> asks for an address again. It's the great troubleshooting classic: “release, renew, and see if it comes back”. Many devices, though, leave without a word: the lease expiry then reclaims the address.</p>
-<p>On Windows, <code>ipconfig /all</code> shows the “Lease Obtained” and “Lease Expires” lines, with the date and time of each event.</p>
+<p>A client can also hand its address back early, with a <b>RELEASE</b> message: “I don't need it any more, you can give it to someone else”. On Windows, the command <code>ipconfig /release</code> does exactly that, and <code>ipconfig /renew</code> asks for an address again. It's the great troubleshooting classic: “release, renew, and see if it comes back”. Both commands also work in the simulator's terminal: after <code>ipconfig /release</code>, the device has no IP, no gateway and no DNS left; <code>ipconfig /renew</code> runs DORA again and shows the new configuration. (The simulator simply clears the configuration, without sending a real RELEASE message: the server keeps the lease, and <code>/renew</code> gives you the same address back.) Many devices, though, leave without a word: the lease expiry then reclaims the address.</p>
+<p>To find out whether a machine uses DHCP, and who configured it, type <code>ipconfig /all</code>. Two lines matter:</p>
+<ul><li><code>DHCP Enabled. . . . . . . . . . . . : Yes</code>. With <code>No</code>, the address was typed by hand.</li>
+<li><code>DHCP Server . . . . . . . . . . . . : 192.168.1.2</code>: the address of the server that provided the configuration. Handy when a rogue server is around (last lesson).</li></ul>
+<p>On a real Windows machine, you'll also see <code>Lease Obtained</code> and <code>Lease Expires</code>, with the date and time of each event. The simulator doesn't show them, since it doesn't handle lease durations.</p>
+<p class="small">On a manually configured device, <code>ipconfig /release</code> and <code>/renew</code> fail with a message starting with <code>The operation failed</code> and stating <code>DHCP is not enabled</code>. Makes sense: there's no lease to hand back or renew.</p>
 
 <h3>And on the server side?</h3>
-<p>The server keeps a <b>lease table</b>: for each address handed out, the client's MAC and the expiry time. That's how it never gives the same address twice. In the simulator, open the server, <b>Tables</b> tab: the “DHCP leases handed out” section lists each MAC with the IP it received. The simulator doesn't handle lease durations: a lease stays valid as long as the simulation runs, and a client running <code>dhcp</code> again gets the same address back, because the server recognises its MAC.</p>
+<p>The server keeps a <b>lease table</b>: for each address handed out, the client's MAC and the expiry time. That's how it never gives the same address twice. In the simulator, open the server, <b>Tables</b> tab: the “DHCP leases handed out” section lists each MAC with the IP it received. The simulator doesn't handle lease durations: a lease stays valid as long as the simulation runs, and a client running <code>ipconfig /renew</code> (or <code>dhcp</code>) again gets the same address back, because the server recognises its MAC.</p>
 <div class="keypoint"><b>Key points</b><ul>
 <li>A DHCP address is <b>lent</b> for the length of the <b>lease</b>.</li>
 <li>Renewal at <b>50%</b> with the same server (unicast), then at <b>87.5%</b> with any server (broadcast). At 100%, the address is lost.</li>
-<li><b>RELEASE</b> hands the address back early; <code>ipconfig /release</code> then <code>/renew</code> on Windows.</li></ul></div>` },
+<li><b>RELEASE</b> hands the address back early; <code>ipconfig /release</code> then <code>/renew</code> on Windows, and in the simulator.</li>
+<li><code>ipconfig /all</code> shows <code>DHCP Enabled</code> and <code>DHCP Server</code>.</li></ul></div>` },
     {
       id: 'pool', title: 'Configuring a DHCP server', html: () => `
 <p>Enough theory: let's configure a server. It needs two things: a <b>range of addresses</b> to hand out (the “pool”, or “scope” in Windows vocabulary), and the <b>settings</b> to give clients.</p>
@@ -388,7 +430,7 @@ ${diagPool({ fixed: 'fixed IPs (router, servers)', pool: 'range handed out by DH
 <li>The <b>gateway</b> handed out = the router's IP on that network; the <b>DNS</b> handed out = the DNS server's IP.</li>
 <li>The DHCP server itself has a <b>static IP</b>: it can't ask itself for an address!</li></ul></div>
 <div class="warn"><b>The mistake you don't see straight away</b><br>A mistyped gateway in the DHCP configuration causes no visible error: clients get their address, communicate within their network… but can't leave it. And since it's handed out, <b>every</b> machine has the problem at once. If everyone loses the Internet suddenly after a DHCP change, check the gateway and DNS handed out first.</div>
-<div class="tryit"><b>🎯 Exercise</b><p>Three laptops in DHCP mode are waiting for an address, but nobody answers them. Enable the DHCP service on the server with range 192.168.1.100 → 192.168.1.150, mask 255.255.255.0 and gateway 192.168.1.1. Go to Simulation, watch the four orange messages, then check with <code>ipconfig</code> on a laptop. Also have a look at the server's Tables tab.</p><button class="primary" data-ex="1">Load the exercise</button></div>` },
+<div class="tryit"><b>🎯 Exercise</b><p>Three laptops in DHCP mode are waiting for an address, but nobody answers them. Enable the DHCP service on the server with range 192.168.1.100 → 192.168.1.150, mask 255.255.255.0 and gateway 192.168.1.1. Go to Simulation, watch the four orange messages, then check with <code>ipconfig /all</code> on a laptop: <code>DHCP Enabled</code> should be <code>Yes</code>, and <code>DHCP Server</code> should show the server's address. Also have a look at the server's Tables tab.</p><button class="primary" data-ex="1">Load the exercise</button></div>` },
     {
       id: 'relay', title: 'When the server is far away: relay and 169.254', html: () => `
 <p>In a small network, the DHCP server sits next to the clients. But in a company with ten networks (one per floor, say), you won't install ten DHCP servers. You put a single one in the server room and want it to serve everyone. Problem: the DISCOVER is a <b>broadcast</b>, and a router never lets a broadcast through from one network to another.</p>
@@ -410,8 +452,8 @@ ${diagRelay({ client: 'Laptop', noIp: 'no IP yet', server: 'DHCP server', bc: 'D
 <li>It checks with ARP that nobody else is already using it.</li>
 <li>It keeps it, <b>with no gateway and no DNS</b>, and keeps looking for a DHCP server in the background.</li></ol>
 <p>With that, it can talk to other machines on the same cable that are in the same situation, but to nobody else. That's why <code>169.254</code> is a <b>warning sign</b>: it doesn't mean “network configured”, it means “DHCP didn't answer”.</p>
-<p><b>Diagnosis example.</b> <code>ipconfig</code> shows “IPv4 address: 169.254.83.17, Mask: 255.255.0.0, Gateway: (empty)”. Check in order: the cable or Wi‑Fi (is the machine really connected?), then the DHCP server (on? service enabled? range full?), then, if the server is on another network, the relay.</p>
-<p class="small">The simulator doesn't handle 169.254 addresses: a DHCP device that gets no answer simply stays without an IP, and the <code>dhcp</code> command shows “No DHCP server answered”.</p>
+<p><b>Diagnosis example.</b> <code>ipconfig</code> shows <code>IPv4 Address. . . . . . . . . . . . : 169.254.83.17</code>, <code>Subnet Mask . . . . . . . . . . . . : 255.255.0.0</code> and an empty <code>Default Gateway</code> line. (On a real Windows machine, the address is even labelled <code>Autoconfiguration</code>.) Check in order: the cable or Wi‑Fi (is the machine really connected?), then the DHCP server (on? service enabled? range full?), then, if the server is on another network, the relay.</p>
+<p class="small">The simulator doesn't handle 169.254 addresses: a DHCP device that gets no answer simply stays without an IP. <code>ipconfig /renew</code> (or <code>dhcp</code>) then shows the real Windows message: <code>An error occurred while renewing interface eth0 : unable to contact your DHCP server. Request has timed out.</code></p>
 <div class="keypoint"><b>Key points</b><ul>
 <li>Routers don't forward broadcasts: without help, DHCP doesn't leave the local network.</li>
 <li>The <b>relay agent</b> (<code>ip helper-address</code>) turns the broadcast into unicast towards a remote server.</li>
@@ -456,7 +498,7 @@ export default {
   exercises: {
     2: {
       title: { fr: 'Exercice : voir le DORA', en: 'Exercise: watching DORA' },
-      text: { fr: 'Le serveur DHCP est prêt. Ouvre le terminal du portable et tape « dhcp » pour redemander une adresse, puis ouvre son onglet Échanges : retrouve Discover, Offer, Request et Ack, et note qui parle en broadcast. Regarde enfin le bail dans l\'onglet Tables du serveur.', en: 'The DHCP server is ready. Open the laptop\'s terminal and type "dhcp" to ask for an address again, then open its Exchanges tab: find Discover, Offer, Request and Ack, and note who talks in broadcast. Finally, look at the lease in the server\'s Tables tab.' },
+      text: { fr: 'Le serveur DHCP est prêt. Ouvre le terminal du portable et tape « dhcp » pour redemander une adresse en voyant chaque étape du DORA (« ipconfig /renew » fait la même chose, sans le détail), puis ouvre son onglet Échanges : retrouve Discover, Offer, Request et Ack, et note qui parle en broadcast. Regarde enfin le bail dans l\'onglet Tables du serveur.', en: 'The DHCP server is ready. Open the laptop\'s terminal and type "dhcp" to ask for an address again while seeing each DORA step ("ipconfig /renew" does the same, without the detail), then open its Exchanges tab: find Discover, Offer, Request and Ack, and note who talks in broadcast. Finally, look at the lease in the server\'s Tables tab.' },
       build: (topo, t) => {
         const en = t('ex.router') === 'Router';
         const sw = topo.addNode('switch', 450, 280); sw.name = 'Switch1';
@@ -468,7 +510,7 @@ export default {
     },
     1: {
       title: { fr: 'Exercice : l\'accueil des portables', en: 'Exercise: welcoming the laptops' },
-      text: { fr: 'Les 3 portables sont en mode DHCP mais personne ne leur répond. Sur le serveur (192.168.1.2), active le service DHCP avec la plage 192.168.1.100 → 192.168.1.150, masque 255.255.255.0, passerelle 192.168.1.1. Passe en Simulation : observe les échanges orange, puis vérifie avec « ipconfig » sur un portable.', en: 'The 3 laptops are in DHCP mode but nobody answers them. On the server (192.168.1.2), enable the DHCP service with range 192.168.1.100 → 192.168.1.150, mask 255.255.255.0, gateway 192.168.1.1. Go to Simulation: watch the orange exchanges, then check with “ipconfig” on a laptop.' },
+      text: { fr: 'Les 3 portables sont en mode DHCP mais personne ne leur répond. Sur le serveur (192.168.1.2), active le service DHCP avec la plage 192.168.1.100 → 192.168.1.150, masque 255.255.255.0, passerelle 192.168.1.1. Passe en Simulation : observe les échanges orange, puis vérifie avec « ipconfig /all » sur un portable (DHCP Enabled, DHCP Server).', en: 'The 3 laptops are in DHCP mode but nobody answers them. On the server (192.168.1.2), enable the DHCP service with range 192.168.1.100 → 192.168.1.150, mask 255.255.255.0, gateway 192.168.1.1. Go to Simulation: watch the orange exchanges, then check with “ipconfig /all” on a laptop (DHCP Enabled, DHCP Server).' },
       build: (topo, t) => {
         const en = t('ex.router') === 'Router';
         const sw = topo.addNode('switch', 450, 280); sw.name = 'Switch1';

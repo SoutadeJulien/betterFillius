@@ -4,6 +4,18 @@ import { svg, txt, box, cable, arrow, dev, bubble, zone, C } from './kit.js';
 // Adresses MAC fictives utilisées dans tout le chapitre (faciles à lire)
 const MAC = { a: '02:00:00:00:00:0a', b: '02:00:00:00:00:0b', c: '02:00:00:00:00:0c', r0: '02:00:00:00:01:01', r1: '02:00:00:00:01:02', evil: '02:00:00:00:06:66' };
 
+/** lignes de terminal en monospace (espaces conservés) */
+const termBlock = lines => '<p>' + lines.map(l => '<code>' + l.replace(/ /g, '&nbsp;') + '</code>').join('<br>') + '</p>';
+// Sortie de « arp -a » d'Alice, au format Windows du simulateur (MAC avec des tirets)
+const arpRow = (ip, mac, type) => '  ' + ip.padEnd(22) + mac.replace(/:/g, '-').padEnd(22) + type;
+const ARP_OUT = () => termBlock([
+  'C:\\Users\\Alice&gt;arp -a',
+  'Interface: 192.168.1.10 --- 0x2',
+  '  Internet Address      Physical Address      Type',
+  arpRow('192.168.1.20', MAC.b, 'dynamic'),
+  arpRow('192.168.1.1', MAC.r0, 'dynamic'),
+]);
+
 /** fiche d'en-têtes : rows = [libellé, valeur, couleur?] ou ['§', titre de section] */
 const card = (x, y, w, title, rows, col) => {
   let out = box(x, y, w, 38 + rows.length * 20, '#fff', col, 10) + txt(x + w / 2, y + 21, title, { weight: 700, size: 12, fill: col });
@@ -49,9 +61,9 @@ const diagFields = L => svg(680, 250, `
 const diagTable = L => svg(680, 250, `
   ${box(14, 20, 330, 132, '#fff', '#cbd5e1', 12)}${txt(179, 44, L.table, { weight: 700 })}
   ${box(28, 56, 302, 26, '#f1f5f9', null, 4)}
-  ${txt(38, 74, L.ip, { anchor: 'start', size: 11, weight: 700, fill: C.muted })}${txt(150, 74, 'MAC', { anchor: 'start', size: 11, weight: 700, fill: C.muted })}${txt(320, 74, L.age, { anchor: 'end', size: 11, weight: 700, fill: C.muted })}
-  ${txt(38, 104, '192.168.1.20', { anchor: 'start', mono: true, size: 10.5 })}${txt(150, 104, MAC.b, { anchor: 'start', mono: true, size: 10.5 })}${txt(320, 104, '12.4 s', { anchor: 'end', mono: true, size: 10.5 })}
-  ${txt(38, 132, '192.168.1.1', { anchor: 'start', mono: true, size: 10.5 })}${txt(150, 132, MAC.r0, { anchor: 'start', mono: true, size: 10.5 })}${txt(320, 132, '3.1 s', { anchor: 'end', mono: true, size: 10.5 })}
+  ${txt(38, 74, L.ip, { anchor: 'start', size: 11, weight: 700, fill: C.muted })}${txt(150, 74, 'MAC', { anchor: 'start', size: 11, weight: 700, fill: C.muted })}${txt(320, 74, L.type, { anchor: 'end', size: 11, weight: 700, fill: C.muted })}
+  ${txt(38, 104, '192.168.1.20', { anchor: 'start', mono: true, size: 10.5 })}${txt(150, 104, MAC.b, { anchor: 'start', mono: true, size: 10.5 })}${txt(320, 104, L.dyn, { anchor: 'end', size: 10.5 })}
+  ${txt(38, 132, '192.168.1.1', { anchor: 'start', mono: true, size: 10.5 })}${txt(150, 132, MAC.r0, { anchor: 'start', mono: true, size: 10.5 })}${txt(320, 132, L.dyn, { anchor: 'end', size: 10.5 })}
   ${txt(370, 40, L.first, { anchor: 'start', size: 11.5, weight: 700, fill: C.slate })}
   ${box(370, 50, 80, 24, C.orange, null, 5)}${txt(410, 66, L.arpReq, { size: 10.5, weight: 700, fill: '#fff' })}
   ${box(452, 50, 80, 24, C.green, null, 5)}${txt(492, 66, L.arpRep, { size: 10.5, weight: 700, fill: '#fff' })}
@@ -131,7 +143,7 @@ ${diagFields({ req: 'Requête (Alice → tous)', rep: 'Réponse (Bob → Alice)'
 </ul>
 <p>Un petit bonus d'efficacité : en recevant la requête, Bob voit qu'elle vient de <code>192.168.1.10</code> avec la MAC <code>02:00:00:00:00:0a</code>. Il note cette association dans sa propre table. Et c'est bien vu, parce que dans une seconde il devra répondre au ping d'Alice : il n'aura pas besoin de faire sa propre requête ARP. Charlie, lui, n'étant pas concerné, n'ajoute rien.</p>
 <h3>Et si personne ne répond ?</h3>
-<p>Si l'IP demandée n'existe pas sur le réseau (machine éteinte, faute de frappe, câble débranché), aucune réponse n'arrive. Alice réessaie un peu, puis abandonne : le paquet n'est jamais envoyé. Dans le simulateur, le terminal affiche alors <code>Échec : pas de réponse ARP pour 192.168.1.20</code>. C'est un indice précieux en dépannage : le problème n'est pas une route ou un pare-feu, c'est que personne dans ta rue n'a cette adresse.</p>
+<p>Si l'IP demandée n'existe pas sur le réseau (machine éteinte, faute de frappe, câble débranché), aucune réponse n'arrive. Alice réessaie un peu, puis abandonne : le paquet n'est jamais envoyé. Dans le simulateur, comme sur un PC Windows, le ping d'Alice affiche alors <code>Reply from 192.168.1.10: Destination host unreachable.</code>, c'est-à-dire « réponse de 192.168.1.10 : hôte de destination injoignable ». Surprise : l'IP qui « répond », c'est celle d'Alice elle-même ! C'est son propre système qui signale qu'il n'a pas trouvé la MAC. Et méfie-toi des statistiques en fin de ping : Windows compte ces lignes comme des réponses reçues (<code>Received = 4, Lost = 0 (0% loss)</code>), alors que Bob n'a jamais répondu. C'est un indice précieux en dépannage : le problème n'est pas une route ou un pare-feu, c'est que personne dans ta rue n'a cette adresse.</p>
 <div class="tryit"><b>🔎 Observer dans le simulateur</b><p>Les messages ARP sont les petites enveloppes <b style="color:#ca8a04">jaunes</b>. Ouvre l'onglet <b>Échanges</b> d'un PC : la requête apparaît comme « ARP : Qui a 192.168.1.20 ? Répondre à 192.168.1.10 » et la réponse comme « ARP : 192.168.1.20 est à … ». Clique sur une ligne pour voir le détail des champs.</p></div>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Requête ARP : en <b>broadcast</b> (<code>ff:ff:ff:ff:ff:ff</code>), tout le réseau local la reçoit.</li>
@@ -141,7 +153,7 @@ ${diagFields({ req: 'Requête (Alice → tous)', rep: 'Réponse (Bob → Alice)'
     {
       id: 'table', title: 'La table ARP : un cache', html: () => `
 <p>Imagine qu'Alice envoie 4 pings à Bob. Si elle devait refaire une requête ARP avant chacun, elle ferait 4 broadcasts qui dérangent tout le réseau, pour obtenir 4 fois la même réponse. Ce serait absurde. Alors chaque appareil garde les réponses qu'il obtient dans une <b>table ARP</b>, qu'on appelle aussi le <b>cache ARP</b>.</p>
-${diagTable({ table: 'Table ARP d\'Alice', ip: 'IP', age: 'Âge', first: '1er ping vers Bob', arpReq: 'requête', arpRep: 'réponse', next: 'Pings suivants', direct: 'MAC déjà en cache', cache: 'Le 1er ping doit attendre l\'échange ARP ;', cache2: 'les suivants trouvent la MAC dans la table et partent tout de suite.' })}
+${diagTable({ table: 'Table ARP d\'Alice', ip: 'IP', type: 'Type', dyn: 'dynamique', first: '1er ping vers Bob', arpReq: 'requête', arpRep: 'réponse', next: 'Pings suivants', direct: 'MAC déjà en cache', cache: 'Le 1er ping doit attendre l\'échange ARP ;', cache2: 'les suivants trouvent la MAC dans la table et partent tout de suite.' })}
 <h3>Comment Alice utilise sa table</h3>
 <p>Avant d'envoyer une trame, Alice regarde dans sa table : « Est-ce que je connais déjà la MAC de <code>192.168.1.20</code> ? ». Si oui, elle s'en sert immédiatement. Sinon seulement, elle lance une requête ARP et met son paquet en attente le temps d'avoir la réponse.</p>
 <h3>Pourquoi le premier ping est plus lent</h3>
@@ -150,15 +162,13 @@ ${diagTable({ table: 'Table ARP d\'Alice', ip: 'IP', age: 'Âge', first: '1er pi
 <p>Sur un vrai système, chaque entrée a une <b>durée de vie</b> limitée : de quelques dizaines de secondes (Windows, Linux) à une vingtaine de minutes (macOS) selon le système d'exploitation, et souvent plusieurs heures sur les routeurs. Passé ce délai, si l'entrée n'a pas été confirmée, elle disparaît (ou, sur certains systèmes, elle est revérifiée), et la prochaine communication refera une requête ARP.</p>
 <p>Pourquoi oublier une information qui marchait ? Parce que le réseau change. Si Bob remplace sa carte réseau, ou si l'adresse <code>192.168.1.20</code> est attribuée demain à un autre appareil, la vieille association IP ↔ MAC devient fausse. Avec un cache éternel, Alice enverrait ses trames à une MAC qui n'existe plus, sans comprendre pourquoi plus rien ne passe. La durée de vie limitée est un compromis : assez longue pour éviter les broadcasts inutiles, assez courte pour se corriger seule.</p>
 <h3>Les commandes : arp -a et arp -d</h3>
-<p>Dans le terminal du simulateur (et aussi sur ton propre ordinateur, avec quelques différences d'affichage) :</p>
+<p>Dans le terminal du simulateur, qui imite l'invite de commandes de Windows (tu retrouveras donc le même affichage, en anglais, sur un PC Windows) :</p>
 <ul>
-<li><code>arp -a</code> affiche la table ARP : pour chaque entrée, l'adresse IP, l'adresse MAC, et dans le simulateur l'<b>âge</b> de l'entrée (depuis quand elle a été apprise).</li>
-<li><code>arp -d</code> vide la table. C'est très pratique pour revoir un échange ARP depuis le début : vide la table, relance un ping, et observe les enveloppes jaunes repasser.</li>
+<li><code>arp -a</code> affiche la table ARP. Les entrées sont regroupées sous une ligne <code>Interface:</code> qui donne l'IP de la carte réseau concernée (un routeur affiche un bloc par interface). Pour chaque entrée : l'adresse IP (colonne <code>Internet Address</code>), l'adresse MAC (colonne <code>Physical Address</code>, « adresse physique », écrite avec des tirets comme sous Windows) et le type (<code>dynamic</code> : apprise par ARP). Si la table est vide, tu lis <code>No ARP Entries Found.</code> (« aucune entrée ARP trouvée »).</li>
+<li><code>arp -d</code> vide la table. Comme sous Windows, elle n'affiche rien quand tout s'est bien passé : vérifie avec <code>arp -a</code>. C'est très pratique pour revoir un échange ARP depuis le début : vide la table, relance un ping, et observe les enveloppes jaunes repasser.</li>
 </ul>
 <p>Voilà à quoi peut ressembler la sortie dans le simulateur après avoir pingé Bob puis la passerelle :</p>
-<p><code>Adresse IP&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Adresse MAC&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Âge</code><br>
-<code>192.168.1.20&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;02:00:00:00:00:0b&nbsp;&nbsp;&nbsp;12.4 s</code><br>
-<code>192.168.1.1&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;02:00:00:00:01:01&nbsp;&nbsp;&nbsp;3.1 s</code></p>
+${ARP_OUT()}
 <p class="small">Les MAC exactes changent d'une topologie à l'autre : le simulateur en attribue une à chaque interface.</p>
 <div class="warn"><b>Piège classique</b><br>Une table ARP ne contient <b>que des appareils du réseau local</b>. Tu n'y verras jamais l'IP d'un site web ou d'une machine située derrière un routeur. Si tu cherches l'IP de google.com dans ton <code>arp -a</code>, tu ne la trouveras pas, et c'est normal : la leçon suivante explique pourquoi.</div>
 <div class="reallife"><b>🏡 Chez toi</b><br>Ouvre une invite de commandes sur ton ordinateur et tape <code>arp -a</code>. Tu verras presque toujours l'adresse de ta box (souvent <code>192.168.1.1</code> ou <code>192.168.1.254</code>), puisque tout ton trafic vers Internet passe par elle, et peut-être celles d'autres appareils de la maison (imprimante, téléphone…). Windows y ajoute aussi quelques adresses spéciales de multicast et de broadcast : ignore-les pour l'instant.</div>
@@ -189,7 +199,7 @@ ${diagJourney({ router: 'Routeur', hop1: 'Saut 1 : Alice → routeur', hop2: 'Sa
 <li>Les <b>adresses IP</b> source et destination restent les mêmes <b>de bout en bout</b> : elles désignent l'expéditeur et le destinataire final.</li>
 <li>Les <b>adresses MAC</b> changent <b>à chaque saut</b> : elles désignent seulement l'appareil d'avant et l'appareil d'après, sur le câble actuel.</li>
 <li>Destination dans ma rue : ARP pour la destination. Destination ailleurs : ARP pour la <b>passerelle</b>.</li></ul></div>
-<p>Conséquence pratique : dans la table ARP d'Alice, tu trouveras la MAC du routeur, mais jamais celle de Charlie. Et si la passerelle configurée sur Alice est fausse (une IP où personne ne répond), l'ARP échoue et rien ne sort du réseau, même si tout le reste est parfait.</p>
+<p>Conséquence pratique : dans la table ARP d'Alice, tu trouveras la MAC du routeur, mais jamais celle de Charlie. Et si la passerelle configurée sur Alice est fausse (une IP où personne ne répond), l'ARP échoue (le ping affiche <code>Reply from 192.168.1.10: Destination host unreachable.</code>) et rien ne sort du réseau, même si tout le reste est parfait.</p>
 <div class="tryit"><b>🎯 Exercice</b><p>Alice pingue Bob (même rue), puis Charlie (autre rue), et tu regardes avec <code>arp -a</code> quelles IP elle a apprises. Avant de lancer, essaie de prédire le résultat.</p><button class="primary" data-ex="1">Charger l'exercice</button></div>` },
     {
       id: 'security', title: 'ARP gratuit, usurpation ARP et bilan', html: () => `
@@ -280,7 +290,7 @@ ${diagFields({ req: 'Request (Alice → everyone)', rep: 'Reply (Bob → Alice)'
 </ul>
 <p>A small efficiency bonus: when Bob receives the request, he sees it comes from <code>192.168.1.10</code> with MAC <code>02:00:00:00:00:0a</code>. He writes that pairing into his own table. Smart move, because in a second he'll have to answer Alice's ping: he won't need his own ARP request. Charlie, who isn't concerned, adds nothing.</p>
 <h3>What if nobody answers?</h3>
-<p>If the requested IP doesn't exist on the network (machine off, typo, unplugged cable), no reply arrives. Alice retries a little, then gives up: the packet is never sent. In the simulator, the terminal then shows <code>Failed: no ARP reply for 192.168.1.20</code>. It's a precious clue when troubleshooting: the problem isn't a route or a firewall, it's that nobody on your street has that address.</p>
+<p>If the requested IP doesn't exist on the network (machine off, typo, unplugged cable), no reply arrives. Alice retries a little, then gives up: the packet is never sent. In the simulator, just like on a Windows PC, Alice's ping then shows <code>Reply from 192.168.1.10: Destination host unreachable.</code> Surprise: the IP that “replies” is Alice's own! It's her own system reporting that it couldn't find the MAC. And beware of the statistics at the end of the ping: Windows counts these lines as received replies (<code>Received = 4, Lost = 0 (0% loss)</code>), even though Bob never answered. It's a precious clue when troubleshooting: the problem isn't a route or a firewall, it's that nobody on your street has that address.</p>
 <div class="tryit"><b>🔎 Watch it in the simulator</b><p>ARP messages are the small <b style="color:#ca8a04">yellow</b> envelopes. Open a PC's <b>Exchanges</b> tab: the request shows up as “ARP: Who has 192.168.1.20? Tell 192.168.1.10” and the reply as “ARP: 192.168.1.20 is at …”. Click a line to see the fields in detail.</p></div>
 <div class="keypoint"><b>Key points</b><ul>
 <li>ARP request: <b>broadcast</b> (<code>ff:ff:ff:ff:ff:ff</code>), the whole local network receives it.</li>
@@ -290,7 +300,7 @@ ${diagFields({ req: 'Request (Alice → everyone)', rep: 'Reply (Bob → Alice)'
     {
       id: 'table', title: 'The ARP table: a cache', html: () => `
 <p>Imagine Alice sends 4 pings to Bob. If she had to redo an ARP request before each one, she'd send 4 broadcasts disturbing the whole network, to get the same answer 4 times. That would be absurd. So every device keeps the answers it gets in an <b>ARP table</b>, also called the <b>ARP cache</b>.</p>
-${diagTable({ table: 'Alice\'s ARP table', ip: 'IP', age: 'Age', first: '1st ping to Bob', arpReq: 'request', arpRep: 'reply', next: 'Following pings', direct: 'MAC already cached', cache: 'The 1st ping has to wait for the ARP exchange;', cache2: 'the next ones find the MAC in the table and leave right away.' })}
+${diagTable({ table: 'Alice\'s ARP table', ip: 'IP', type: 'Type', dyn: 'dynamic', first: '1st ping to Bob', arpReq: 'request', arpRep: 'reply', next: 'Following pings', direct: 'MAC already cached', cache: 'The 1st ping has to wait for the ARP exchange;', cache2: 'the next ones find the MAC in the table and leave right away.' })}
 <h3>How Alice uses her table</h3>
 <p>Before sending a frame, Alice looks in her table: “Do I already know the MAC of <code>192.168.1.20</code>?”. If so, she uses it straight away. Only if not does she send an ARP request, holding her packet while she waits for the answer.</p>
 <h3>Why the first ping is slower</h3>
@@ -299,15 +309,13 @@ ${diagTable({ table: 'Alice\'s ARP table', ip: 'IP', age: 'Age', first: '1st pin
 <p>On a real system, each entry has a limited <b>lifetime</b>: from a few tens of seconds (Windows, Linux) to around twenty minutes (macOS) depending on the operating system, and often several hours on routers. After that, if the entry hasn't been confirmed, it disappears (or, on some systems, gets re-checked), and the next communication will do a new ARP request.</p>
 <p>Why forget something that worked? Because networks change. If Bob replaces his network card, or if the address <code>192.168.1.20</code> is given to another device tomorrow, the old IP ↔ MAC pairing becomes wrong. With an eternal cache, Alice would keep sending her frames to a MAC that no longer exists, without understanding why nothing gets through. The limited lifetime is a compromise: long enough to avoid needless broadcasts, short enough to fix itself.</p>
 <h3>The commands: arp -a and arp -d</h3>
-<p>In the simulator's terminal (and on your own computer too, with a slightly different display):</p>
+<p>In the simulator's terminal, which mimics the Windows command prompt (so you'll see the same display on a Windows PC):</p>
 <ul>
-<li><code>arp -a</code> shows the ARP table: for each entry, the IP address, the MAC address, and in the simulator the entry's <b>age</b> (how long ago it was learned).</li>
-<li><code>arp -d</code> clears the table. It's very handy for watching an ARP exchange from the start again: clear the table, ping again, and watch the yellow envelopes go by.</li>
+<li><code>arp -a</code> shows the ARP table. Entries are grouped under an <code>Interface:</code> line giving the IP of the network card concerned (a router shows one block per interface). For each entry: the IP address (<code>Internet Address</code> column), the MAC address (<code>Physical Address</code> column, written with dashes as on Windows) and the type (<code>dynamic</code>: learned through ARP). If the table is empty, you get <code>No ARP Entries Found.</code></li>
+<li><code>arp -d</code> clears the table. As on Windows, it prints nothing when it succeeds: check with <code>arp -a</code>. It's very handy for watching an ARP exchange from the start again: clear the table, ping again, and watch the yellow envelopes go by.</li>
 </ul>
 <p>Here's what the output can look like in the simulator after pinging Bob and then the gateway:</p>
-<p><code>IP address&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;MAC address&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Age</code><br>
-<code>192.168.1.20&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;02:00:00:00:00:0b&nbsp;&nbsp;&nbsp;12.4 s</code><br>
-<code>192.168.1.1&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;02:00:00:00:01:01&nbsp;&nbsp;&nbsp;3.1 s</code></p>
+${ARP_OUT()}
 <p class="small">The exact MACs change from one topology to another: the simulator assigns one to each interface.</p>
 <div class="warn"><b>Classic trap</b><br>An ARP table <b>only contains devices on the local network</b>. You'll never see the IP of a website or of a machine behind a router in it. If you look for google.com's IP in your <code>arp -a</code>, you won't find it, and that's normal: the next lesson explains why.</div>
 <div class="reallife"><b>🏡 At home</b><br>Open a command prompt on your computer and type <code>arp -a</code>. You'll almost always see your home router's address (often <code>192.168.1.1</code> or <code>192.168.1.254</code>), since all your Internet traffic goes through it, and maybe those of other devices in the house (printer, phone…). Windows also adds a few special multicast and broadcast addresses: ignore them for now.</div>
@@ -338,7 +346,7 @@ ${diagJourney({ router: 'Router', hop1: 'Hop 1: Alice → router', hop2: 'Hop 2:
 <li>The source and destination <b>IP addresses</b> stay the same <b>end to end</b>: they identify the original sender and the final recipient.</li>
 <li>The <b>MAC addresses</b> change <b>at every hop</b>: they only identify the device before and the device after, on the current cable.</li>
 <li>Destination on my street: ARP for the destination. Destination elsewhere: ARP for the <b>gateway</b>.</li></ul></div>
-<p>Practical consequence: in Alice's ARP table you'll find the router's MAC, but never Charlie's. And if the gateway configured on Alice is wrong (an IP where nobody answers), ARP fails and nothing leaves the network, even if everything else is perfect.</p>
+<p>Practical consequence: in Alice's ARP table you'll find the router's MAC, but never Charlie's. And if the gateway configured on Alice is wrong (an IP where nobody answers), ARP fails (the ping shows <code>Reply from 192.168.1.10: Destination host unreachable.</code>) and nothing leaves the network, even if everything else is perfect.</p>
 <div class="tryit"><b>🎯 Exercise</b><p>Alice pings Bob (same street), then Charlie (another street), and you check with <code>arp -a</code> which IPs she has learned. Before running it, try to predict the result.</p><button class="primary" data-ex="1">Load the exercise</button></div>` },
     {
       id: 'security', title: 'Gratuitous ARP, ARP spoofing and wrap-up', html: () => `

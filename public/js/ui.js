@@ -451,16 +451,21 @@ export class DeviceWindow {
 // [syntaxe affichée, clé de description, texte placé dans la ligne de commande]
 const CHEATS = [
   ['ipconfig', 'ipconfig', 'ipconfig'],
+  ['ipconfig /all', 'ipconfigAll', 'ipconfig /all'],
   ['ping <ip|nom>', 'ping', 'ping '],
   ['ping -n 10 <ip|nom>', 'pingN', 'ping -n 10 '],
-  ['traceroute <ip|nom>', 'traceroute', 'traceroute '],
+  ['ping -t <ip|nom>', 'pingT', 'ping -t '],
+  ['tracert <ip|nom>', 'traceroute', 'tracert '],
   ['arp -a', 'arp', 'arp -a'],
   ['arp -d', 'arpd', 'arp -d'],
-  ['route', 'route', 'route'],
+  ['route print', 'route', 'route print'],
   ['nslookup <nom>', 'nslookup', 'nslookup '],
+  ['ipconfig /renew', 'renew', 'ipconfig /renew'],
+  ['ipconfig /release', 'release', 'ipconfig /release'],
   ['dhcp', 'dhcp', 'dhcp'],
   ['hostname', 'hostname', 'hostname'],
-  ['clear', 'clear', 'clear'],
+  ['cls', 'clear', 'cls'],
+  ['↑ / ↓', 'history', ''],
   ['Ctrl+C', 'ctrlc', ''],
 ];
 

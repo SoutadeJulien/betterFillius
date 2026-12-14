@@ -181,7 +181,7 @@ ${diagMacStruct({ oui: 'OUI : le constructeur (attribué par l\'IEEE)', nic: 'nu
 <li>L'IP sert à trouver le chemin entre réseaux (<b>couche 3</b>) ; la MAC sert à livrer <b>dans le réseau local</b> (<b>couche 2</b>).</li>
 <li>Une MAC = <b>48 bits</b> = 6 octets, écrits en hexadécimal.</li>
 <li>3 premiers octets = <b>OUI</b> du constructeur ; 3 derniers = numéro unique de la carte.</li>
-<li>Dans le simulateur, tu vois la MAC de chaque appareil dans son panneau de configuration et avec la commande <code>ipconfig</code>.</li></ul></div>` },
+<li>Dans le simulateur, tu vois la MAC de chaque appareil dans son panneau de configuration et avec la commande <code>ipconfig /all</code> (le <code>/all</code> est indispensable : sans lui, <code>ipconfig</code> n'affiche pas la MAC).</li></ul></div>` },
     {
       id: 'mactypes', title: 'Unicast, broadcast et multicast', html: () => `
 <p>Une trame Ethernet porte une adresse MAC de destination. Mais cette destination n'est pas forcément une seule carte réseau : on peut aussi s'adresser à tout le monde, ou à un groupe. Il existe donc trois sortes d'adresses de destination.</p>
@@ -318,7 +318,7 @@ ${diagBcastDomain({ d1: 'Domaine de broadcast 1', d2: 'Domaine de broadcast 2', 
 
 <h3>Où regarder</h3>
 <ul>
-<li><b>La MAC d'un appareil</b> : dans son panneau de configuration en mode Conception, ou avec la commande <code>ipconfig</code> dans son terminal (ligne « Adresse physique (MAC) », juste au-dessus de l'IP).</li>
+<li><b>La MAC d'un appareil</b> : dans son panneau de configuration en mode Conception, ou avec la commande <code>ipconfig /all</code> dans son terminal : c'est la ligne <code>Physical Address</code> (« adresse physique », le nom que Windows donne à la MAC), quelques lignes au-dessus de l'IP. Windows l'écrit avec des tirets, par exemple <code>02-15-12-e6-14-4c</code>. Un simple <code>ipconfig</code>, sans <code>/all</code>, ne la montre pas.</li>
 <li><b>La table MAC d'un switch</b> : en mode Simulation, ouvre la fenêtre du switch. Elle n'a qu'un onglet, <b>Table MAC</b>, avec quatre colonnes : l'adresse MAC, le port où elle a été vue, l'appareil correspondant et l'âge de l'entrée.</li>
 <li><b>Les trames reçues et envoyées</b> : dans la fenêtre d'un PC, l'onglet <b>Échanges</b> liste chaque trame. Clique sur une ligne pour voir le détail par couche : la partie Ethernet montre la MAC source, la MAC de destination (avec la mention broadcast le cas échéant) et le type, <code>0x0806</code> pour ARP ou <code>0x0800</code> pour IPv4.</li>
 <li>Pour un PC ou un routeur, l'onglet <b>Tables</b> montre d'autres tables (ARP, routage…), qu'on étudiera aux chapitres suivants.</li></ul>
@@ -372,7 +372,7 @@ ${diagMacStruct({ oui: 'OUI: the manufacturer (assigned by the IEEE)', nic: 'uni
 <li>The IP finds the way between networks (<b>layer 3</b>); the MAC delivers <b>inside the local network</b> (<b>layer 2</b>).</li>
 <li>A MAC = <b>48 bits</b> = 6 bytes, written in hexadecimal.</li>
 <li>First 3 bytes = the manufacturer's <b>OUI</b>; last 3 = the card's unique number.</li>
-<li>In the simulator, you can see each device's MAC in its settings panel and with the <code>ipconfig</code> command.</li></ul></div>` },
+<li>In the simulator, you can see each device's MAC in its settings panel and with the <code>ipconfig /all</code> command (the <code>/all</code> matters: without it, <code>ipconfig</code> doesn't show the MAC).</li></ul></div>` },
     {
       id: 'mactypes', title: 'Unicast, broadcast and multicast', html: () => `
 <p>An Ethernet frame carries a destination MAC address. But that destination is not necessarily a single network card: you can also address everyone, or a group. So there are three kinds of destination addresses.</p>
@@ -509,7 +509,7 @@ ${diagBcastDomain({ d1: 'Broadcast domain 1', d2: 'Broadcast domain 2', caption:
 
 <h3>Where to look</h3>
 <ul>
-<li><b>A device's MAC</b>: in its settings panel in Design mode, or with the <code>ipconfig</code> command in its terminal (the “Physical address (MAC)” line, just above the IP).</li>
+<li><b>A device's MAC</b>: in its settings panel in Design mode, or with the <code>ipconfig /all</code> command in its terminal: it's the <code>Physical Address</code> line (Windows' name for the MAC), a few lines above the IP. Windows writes it with dashes, for example <code>02-15-12-e6-14-4c</code>. A plain <code>ipconfig</code>, without <code>/all</code>, doesn't show it.</li>
 <li><b>A switch's MAC table</b>: in Simulation mode, open the switch's window. It has a single tab, <b>MAC table</b>, with four columns: the MAC address, the port it was seen on, the matching device and the age of the entry.</li>
 <li><b>Frames received and sent</b>: in a PC's window, the <b>Exchanges</b> tab lists every frame. Click a line to see the details layer by layer: the Ethernet part shows the source MAC, the destination MAC (marked broadcast where relevant) and the type, <code>0x0806</code> for ARP or <code>0x0800</code> for IPv4.</li>
 <li>For a PC or a router, the <b>Tables</b> tab shows other tables (ARP, routing…), which we'll study in the next chapters.</li></ul>

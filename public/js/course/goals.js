@@ -53,7 +53,7 @@ export const GOALS = {
     G('Ouvrir le site par son nom dans le navigateur d\'Alice', 'Open the site by name in Alice\'s browser', httpOk('Alice', byName)),
   ],
   'dhcp/2': [
-    G('Taper « dhcp » dans le terminal du portable', 'Type "dhcp" in the laptop\'s terminal', ev => ev.type === 'cmd' && ev.cmd === 'dhcp' && ev.from?.type === 'laptop'),
+    G('Redemander une adresse (dhcp ou ipconfig /renew) sur le portable', 'Ask for an address again (dhcp or ipconfig /renew) on the laptop', ev => ev.type === 'cmd' && ev.from?.type === 'laptop' && (ev.cmd === 'dhcp' || (ev.cmd === 'ipconfig' && ev.args.some(a => a.toLowerCase() === '/renew')))),
     G('Ouvrir l\'onglet Échanges du portable', 'Open the laptop\'s Exchanges tab', (ev, c) => ev.type === 'tab' && ev.tab === 'exchanges' && ev.node?.type === 'laptop'),
     G('Voir le bail dans l\'onglet Tables du serveur', 'See the lease in the server\'s Tables tab', (ev, c) => ev.type === 'tab' && ev.tab === 'tables' && c.is(ev.node, loc(c, 'Serveur', 'Server'))),
   ],
@@ -81,11 +81,11 @@ export const GOALS = {
   'arp/1': [
     G('Pinger Bob depuis Alice', 'Ping Bob from Alice', pingTo('Alice', '192.168.1.20')),
     G('Pinger Charlie depuis Alice', 'Ping Charlie from Alice', pingTo('Alice', '192.168.2.20')),
-    G('Afficher la table ARP d\'Alice (arp -a)', 'Show Alice\'s ARP table (arp -a)', (ev, c) => ev.type === 'cmd' && ev.cmd === 'arp' && ev.args[0] !== '-d' && c.is(ev.from, 'Alice')),
+    G('Afficher la table ARP d\'Alice (arp -a)', 'Show Alice\'s ARP table (arp -a)', (ev, c) => ev.type === 'cmd' && ev.cmd === 'arp' && ['-a', '/a', '-g'].includes((ev.args[0] || '').toLowerCase()) && c.is(ev.from, 'Alice')),
   ],
   'icmp/1': [
     G('Pinger 192.168.3.10 depuis PC-A', 'Ping 192.168.3.10 from PC-A', pingTo('PC-A', '192.168.3.10')),
-    G('Lancer un traceroute jusqu\'à 192.168.3.10', 'Run a traceroute to 192.168.3.10', (ev, c) => ev.type === 'traceroute' && ev.ok && c.is(ev.from, 'PC-A') && ev.target === '192.168.3.10'),
+    G('Lancer tracert 192.168.3.10', 'Run tracert 192.168.3.10', (ev, c) => ev.type === 'traceroute' && ev.ok && c.is(ev.from, 'PC-A') && ev.target === '192.168.3.10'),
   ],
   'routing/1': [G('Réussir un ping entre PC-A et PC-C', 'Get a ping through between PC-A and PC-C', pingBetween('PC-A', 'PC-C'))],
   'dns/1': [G('Ouvrir le site par son nom dans le navigateur d\'Alice', 'Open the site by its name in Alice\'s browser', httpOk('Alice', byName))],

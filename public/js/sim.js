@@ -262,15 +262,15 @@ export class Sim {
       bcast = true;
     } else {
       const r = this.lookup(node, pkt.dst);
-      if (!r) { onFail?.(t('e.noRoute', { ip: pkt.dst })); return false; }
+      if (!r) { onFail?.(t('e.noRoute', { ip: pkt.dst }), 'noRoute'); return false; }
       iface = r.iface; nextHop = r.nextHop;
       if (pkt.dst === broadcastOf(iface.ip, iface.mask)) bcast = true;
     }
-    if (!iface) { onFail?.(t('e.noIface')); return false; }
+    if (!iface) { onFail?.(t('e.noIface'), 'noIface'); return false; }
     pkt.src ||= (isValidIp(iface.ip) ? iface.ip : '0.0.0.0');
     const send = mac => this.transmit(node, iface, { type: 'IPv4', src: iface.mac, dst: mac, payload: pkt });
     if (bcast) send(BROADCAST_MAC);
-    else this.resolve(node, iface, nextHop, send, () => onFail?.(t('e.noArp', { ip: nextHop })));
+    else this.resolve(node, iface, nextHop, send, () => onFail?.(t('e.noArp', { ip: nextHop }), 'noArp'));
     return true;
   }
 
@@ -408,18 +408,18 @@ export class Sim {
     name = String(name || '').trim();
     if (isValidIp(name)) return cb(name);
     if (name.toLowerCase() === 'localhost') return cb('127.0.0.1');
-    if (!isValidIp(node.dns)) return cb(null, t('e.noDns', { name }));
+    if (!isValidIp(node.dns)) return cb(null, t('e.noDns', { name }), 'noDns');
     const rt = this.runtime(node);
     const port = this.ephemeralPort(node), qid = Math.floor(Math.random() * 65535);
     let done = false;
-    const finish = (ip, err) => { if (done) return; done = true; rt.udp.delete(port); this.cancel(timer); cb(ip, err); };
-    const timer = this.schedule(6000, () => finish(null, t('e.dnsTimeout', { ip: node.dns })));
+    const finish = (ip, err, code) => { if (done) return; done = true; rt.udp.delete(port); this.cancel(timer); cb(ip, err, code); };
+    const timer = this.schedule(6000, () => finish(null, t('e.dnsTimeout', { ip: node.dns }), 'timeout'));
     rt.udp.set(port, pkt => {
       const d = pkt.payload.data;
       if (d.qid !== qid) return;
-      finish(d.answer, d.answer ? null : t('e.dnsNx', { name, ip: node.dns }));
+      finish(d.answer, d.answer ? null : t('e.dnsNx', { name, ip: node.dns }), d.answer ? null : 'nx');
     });
-    this.sendIp(node, { dst: node.dns, proto: 'UDP', payload: { srcPort: port, dstPort: 53, data: { qid, qname: name, qtype: 'A' } } }, err => finish(null, t('e.dnsFail', { err })));
+    this.sendIp(node, { dst: node.dns, proto: 'UDP', payload: { srcPort: port, dstPort: 53, data: { qid, qname: name, qtype: 'A' } } }, err => finish(null, t('e.dnsFail', { err }), 'timeout'));
   }
 
   // ---------- DHCP ----------
@@ -458,20 +458,20 @@ export class Sim {
     iface.ip = '';
     let finished = false;
     const finish = ok => { if (finished) return; finished = true; rt.udp.delete(68); this.cancel(timer); this.topo.changed(); this.report({ type: 'dhcp', from: node, ok, ip: iface.ip }); done(ok); };
-    const timer = this.schedule(8000, () => { log(t('dhcp.none')); finish(false); });
+    const timer = this.schedule(8000, () => { log(t('dhcp.none'), { k: 'none' }); finish(false); });
     const bcast = data => this.sendIp(node, { src: '0.0.0.0', dst: '255.255.255.255', proto: 'UDP', payload: { srcPort: 68, dstPort: 67, data: { xid, chaddr: iface.mac, ...data } } });
     rt.udp.set(68, pkt => {
       const d = pkt.payload.data;
       if (d.xid !== xid || d.chaddr !== iface.mac) return;
-      if (d.op === 'OFFER') { log(t('dhcp.offer', { server: d.server, ip: d.yiaddr })); bcast({ op: 'REQUEST', yiaddr: d.yiaddr, server: d.server }); }
+      if (d.op === 'OFFER') { log(t('dhcp.offer', { server: d.server, ip: d.yiaddr }), { k: 'offer', server: d.server, ip: d.yiaddr }); bcast({ op: 'REQUEST', yiaddr: d.yiaddr, server: d.server }); }
       if (d.op === 'ACK') {
         iface.ip = d.yiaddr; iface.mask = d.mask || iface.mask;
         node.gateway = d.gateway || ''; node.dns = d.dns || '';
-        log(t('dhcp.lease', { ip: d.yiaddr, mask: iface.mask, gw: node.gateway || '—', dns: node.dns || '—' }));
+        log(t('dhcp.lease', { ip: d.yiaddr, mask: iface.mask, gw: node.gateway || '—', dns: node.dns || '—' }), { k: 'ack', server: d.server, ip: d.yiaddr });
         finish(true);
       }
     });
-    log(t('dhcp.discover'));
+    log(t('dhcp.discover'), { k: 'discover' });
     bcast({ op: 'DISCOVER' });
   }
 

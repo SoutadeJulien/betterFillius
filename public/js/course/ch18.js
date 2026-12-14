@@ -239,7 +239,7 @@ ${diagLoop({ a1: 'R2 → R3 : « X ? Je l\'ai à 1 saut ! »', a2: 'R3 → R2 : 
 <li>R3 constate la panne : X n'est plus joignable pour lui.</li>
 <li>Mais avant que R3 n'ait prévenu qui que ce soit, R2 envoie sa mise à jour habituelle : « X, je l'atteins à 1 saut ». R2 ne sait pas que ce chemin passait justement par R3.</li>
 <li>R3 se dit : « Tiens, R2 a trouvé un chemin ! » Il inscrit X à 2 sauts, via R2.</li>
-<li>Maintenant, R2 envoie ses paquets vers X à R3, et R3 les renvoie à R2. C'est une <b>boucle de routage</b>. Les paquets tournent jusqu'à ce que leur TTL tombe à 0 (tu as vu ce mécanisme avec <code>traceroute</code>).</li>
+<li>Maintenant, R2 envoie ses paquets vers X à R3, et R3 les renvoie à R2. C'est une <b>boucle de routage</b>. Les paquets tournent jusqu'à ce que leur TTL tombe à 0 (tu as vu ce mécanisme avec <code>tracert</code>).</li>
 <li>Pire : à chaque échange, la métrique augmente. R3 annonce 2, R2 passe à 3, R3 à 4… C'est le <b>comptage à l'infini</b>.</li>
 </ol>
 <p>Voilà à quoi sert la limite de 15 : sans elle, le comptage ne s'arrêterait jamais. Avec elle, dès qu'on atteint 16, tout le monde considère X comme injoignable, et la boucle cesse.</p>
@@ -443,7 +443,7 @@ ${diagLoop({ a1: 'R2 → R3: “X? I have it at 1 hop!”', a2: 'R3 → R2: “T
 <li>R3 notices the failure: X is no longer reachable for it.</li>
 <li>But before R3 has warned anyone, R2 sends its usual update: “X, I reach it at 1 hop”. R2 doesn't know that this path went precisely through R3.</li>
 <li>R3 thinks: “Oh, R2 found a path!” It records X at 2 hops, via R2.</li>
-<li>Now R2 sends its packets for X to R3, and R3 sends them back to R2. This is a <b>routing loop</b>. Packets go round until their TTL drops to 0 (you saw this mechanism with <code>traceroute</code>).</li>
+<li>Now R2 sends its packets for X to R3, and R3 sends them back to R2. This is a <b>routing loop</b>. Packets go round until their TTL drops to 0 (you saw this mechanism with <code>tracert</code>).</li>
 <li>Worse: with each exchange, the metric grows. R3 announces 2, R2 goes to 3, R3 to 4… This is <b>counting to infinity</b>.</li>
 </ol>
 <p>That's what the 15 limit is for: without it, the counting would never stop. With it, as soon as 16 is reached, everyone considers X unreachable, and the loop ends.</p>
