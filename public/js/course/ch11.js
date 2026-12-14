@@ -157,7 +157,7 @@ ${diagHex({ head: 'hexa · décimal · binaire', byte: 'Un octet = 2 chiffres he
 <p>Pour éviter de confondre « 10 » en décimal et « 10 » en hexa (qui vaut 16), on écrit souvent les nombres hexa avec le préfixe <code>0x</code> : <code>0x10</code> = 16, <code>0xFF</code> = 255.</p>
 <h3>Où le rencontre-t-on en réseau ?</h3>
 <ul>
-<li><b>Les adresses MAC</b> (chapitre 2) : 48 bits, écrits en 6 octets hexa, par exemple <code>00:1A:2B:3C:4D:5E</code>. Les trois premiers octets identifient le fabricant de la carte. Et la MAC de broadcast, <code>FF:FF:FF:FF:FF:FF</code>, c'est tout simplement « les 48 bits à 1 ».</li>
+<li><b>Les adresses MAC</b> (chapitre 2) : 48 bits, écrits en 6 octets hexa, par exemple <code>00:1A:2B:3C:4D:5E</code>. Les trois premiers octets identifient en général le fabricant de la carte. Et la MAC de broadcast, <code>FF:FF:FF:FF:FF:FF</code>, c'est tout simplement « les 48 bits à 1 ».</li>
 <li><b>Les adresses IPv6</b> (chapitre 19) : 128 bits, écrits en 8 groupes de 4 chiffres hexa séparés par des deux-points, par exemple <code>2001:0db8:0000:0000:0000:0000:0000:0001</code>, qu'on a le droit d'abréger en <code>2001:db8::1</code>. Sans l'hexa, une adresse IPv6 ferait 128 chiffres binaires !</li>
 <li><b>Le détail des trames</b> dans les outils d'analyse : le champ « type » d'une trame Ethernet vaut <code>0x0800</code> pour IPv4 et <code>0x0806</code> pour ARP.</li>
 </ul>
@@ -184,7 +184,7 @@ ${diagMaskBits({ note: 'Chaque bit de plus pour le réseau, c\'est deux fois moi
 <h3>Le tableau des masques courants</h3>
 <p>Pas besoin d'apprendre ce tableau par cœur : il se reconstruit avec la méthode. Mais les lignes en gras sont à connaître, et le reste deviendra familier à force de pratique.</p>
 ${maskTable(['Préfixe', 'Masque', 'Bits hôte', 'Adresses', 'Hôtes utilisables'], 'fr')}
-<p class="small">Au-delà de /30 : un /32 désigne une seule machine (on l'utilise par exemple pour une route vers un hôte précis), et un /31 est un cas spécial réservé aux liaisons point à point entre deux routeurs, sans adresse de réseau ni de broadcast.</p>
+<p class="small">Au-delà de /30 : un /32 désigne une seule machine (on l'utilise par exemple pour une route vers un hôte précis), et un /31 est un cas spécial prévu pour les liaisons point à point entre deux routeurs (RFC 3021, en 2000) : ses deux adresses sont utilisables, sans adresse de réseau ni de broadcast.</p>
 <div class="tryit"><b>🧮 Calculateur</b><p>Change le préfixe et regarde la frontière bleu/vert se déplacer : les bits bleus sont la partie réseau, les verts la partie hôte. Observe comment l'adresse du réseau (bits verts à 0) et le broadcast (bits verts à 1) changent.</p><div data-calc data-ip="192.168.1.130" data-prefix="26"></div></div>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Masque = des 1 (réseau) puis des 0 (hôte). /n = nombre de 1.</li>
@@ -260,7 +260,7 @@ ${diagSplit({ h: ['254 hôtes', '2 × 126', '4 × 62', '8 × 30'], foot: 'Chaque
 <li><b>Selon le nombre de sous-réseaux</b> : on cherche le plus petit nombre de bits empruntés <i>b</i> tel que 2<sup>b</sup> ≥ besoin. Pour 5 sous-réseaux : 2<sup>2</sup> = 4, trop peu ; 2<sup>3</sup> = 8 → 3 bits → à partir d'un /24, <b>/27</b>.</li>
 </ul>
 <p class="small">Pense aussi à l'avenir : un service de 28 personnes tient dans un /27 (30 hôtes), mais il n'y a presque plus de marge. Un /26 serait plus prudent s'il doit grandir. Et n'oublie pas que le routeur lui-même prend une adresse dans chaque sous-réseau (la passerelle).</p>
-<div class="warn"><b>L'erreur classique</b> : découper le réseau sur le routeur mais oublier de changer le masque sur les PC. Un PC resté en /24 croit que toute la plage <code>192.168.10.0</code> à <code>.255</code> est dans sa rue. Pour joindre une machine de l'autre moitié, il fait directement un ARP… que personne n'entend de l'autre côté du routeur. Il n'utilise jamais sa passerelle.</div>
+<div class="warn"><b>L'erreur classique</b> : découper le réseau sur le routeur mais oublier de changer le masque sur les PC. Un PC resté en /24 croit que toute la plage <code>192.168.10.0</code> à <code>.255</code> est dans sa rue. Pour joindre une machine de l'autre moitié, il fait directement un ARP… que personne n'entend de l'autre côté du routeur. Il n'utilise jamais sa passerelle. (Certains vrais routeurs ont une option, le « proxy ARP », qui répond à la place de la machine lointaine et masque la panne ; le simulateur ne le fait pas.)</div>
 ${diagEx({ compta: 'Compta 192.168.10.0/25', atelier: 'Atelier 192.168.10.128/25', router: 'Routeur' })}
 <div class="tryit"><b>🎯 Exercice</b><p>C'est exactement la panne de ce schéma : le routeur est découpé en deux /25, mais les PC ont gardé un masque /24. À toi de la trouver et de la corriger.</p><button class="primary" data-ex="1">Charger l'exercice</button></div>
 <div class="keypoint"><b>À retenir</b><ul>
@@ -289,7 +289,7 @@ ${diagEx({ compta: 'Compta 192.168.10.0/25', atelier: 'Atelier 192.168.10.128/25
 <tr><td>Liaison 2 (2)</td><td>/30</td><td>4</td><td>192.168.10.228</td><td>.229 – .230</td><td>.231</td></tr>
 <tr><td class="ok">Libre</td><td colspan="5">de .232 à .255, réutilisable plus tard (par exemple un /29 et un /28)</td></tr></table>
 ${diagVlsm({ n: ['Atelier', 'Compta', 'Direction', 'libre'], links: '2 liaisons /30', foot: 'Un seul /24, cinq sous-réseaux de tailles différentes, aucun chevauchement.' })}
-<p>Regarde comme les blocs s'alignent naturellement : le /26 commence à 128 (multiple de 64), le /27 à 192 (multiple de 32), les /30 à 224 et 228 (multiples de 4). C'est grâce au tri : si on avait placé les liaisons en premier, à .0 et .4, l'atelier n'aurait plus pu commencer à .0, et on aurait gaspillé tout un bloc.</p>
+<p>Regarde comme les blocs s'alignent naturellement : le /26 commence à 128 (multiple de 64), le /27 à 192 (multiple de 32), les /30 à 224 et 228 (multiples de 4). C'est grâce au tri : si on avait placé les liaisons en premier, à .0 et .4, l'atelier n'aurait plus pu commencer à .0 : il aurait fallu le repousser à .128, et en continuant « à la suite », la compta n'aurait plus trouvé de place après lui.</p>
 <div class="warn"><b>Le piège du chevauchement</b> : deux sous-réseaux ne doivent jamais partager d'adresses. Si tu attribues <code>192.168.10.128/26</code> à la compta puis <code>192.168.10.160/27</code> à la direction, ce dernier est <i>à l'intérieur</i> du premier (128 à 191). Les routeurs ne sauraient plus où envoyer les paquets. Vérifie toujours que chaque nouveau bloc commence après le broadcast du précédent.</div>
 <p>Le VLSM est la façon normale de concevoir un plan d'adressage aujourd'hui. Il demande juste un peu de rigueur, et un tableau comme celui ci-dessus. Il a aussi une conséquence pour le routage : chaque sous-réseau apparaît dans les tables de routage avec <b>son propre masque</b>. Le simulateur accepte n'importe quel masque valide, sur les interfaces comme dans les routes statiques.</p>
 <div class="keypoint"><b>À retenir</b><ul>
@@ -312,7 +312,7 @@ ${diagClasses({ head: 'valeur du premier octet', foot: 'La classe se lisait dire
 <p class="small">Le premier octet 0 est réservé, et 127 est réservé à la boucle locale : <code>127.0.0.1</code> désigne toujours « moi-même ». C'est pour ça que la classe A s'arrête à 126.</p>
 <h3>Pourquoi on a abandonné les classes</h3>
 <p>Le problème, c'est le <b>gaspillage</b>. Avec les classes, il n'y avait que trois tailles possibles : 254, 65 534 ou 16 millions d'hôtes. Une entreprise de 300 machines ? Une classe C était trop petite. On lui donnait donc une classe B… et plus de 65 000 adresses restaient inutilisées. À ce rythme, les adresses IPv4 s'épuisaient à toute vitesse, et les tables de routage d'Internet explosaient.</p>
-<p>En 1993, le <b>CIDR</b> (Classless Inter-Domain Routing, « routage inter-domaines <b>sans classes</b> ») a remplacé ce système : le masque est désormais <b>explicite</b>, et il peut avoir n'importe quelle longueur. On peut donner un /23 (510 hôtes) à l'entreprise de 300 machines. C'est exactement la notation /n que tu utilises depuis le début de ce chapitre, et c'est aussi ce qui rend possible le découpage en sous-réseaux et le VLSM.</p>
+<p>En 1993, le <b>CIDR</b> (Classless Inter-Domain Routing, « routage inter-domaines <b>sans classes</b> ») a remplacé ce système : le masque est désormais <b>explicite</b>, et il peut avoir n'importe quelle longueur. On peut donner un /23 (510 hôtes) à l'entreprise de 300 machines. C'est exactement la notation /n que tu utilises depuis le début de ce chapitre. Le découpage en sous-réseaux (1985) et le VLSM (1987) existaient déjà, mais seulement à l'intérieur d'un réseau de classe : le CIDR a étendu cette liberté à tout Internet.</p>
 <div class="warn"><b>Ne te fie plus aux classes</b> : <code>10.1.2.3/24</code> est un réseau parfaitement normal, même si 10 était « de classe A ». Seul le masque compte. Quand quelqu'un dit « une classe C » aujourd'hui, il veut presque toujours dire « un /24 ».</div>
 <p>Un reste visible des classes : les plages d'adresses <b>privées</b> (chapitre suivant) ont été choisies une par ancienne classe : <code>10.0.0.0/8</code> (dans la A), <code>172.16.0.0/12</code> (dans la B), <code>192.168.0.0/16</code> (dans la C).</p>
 <h3>Le bilan du chapitre</h3>
@@ -379,7 +379,7 @@ ${diagHex({ head: 'hex · decimal · binary', byte: 'One byte = 2 hex digits: 10
 <p>To avoid mixing up “10” in decimal and “10” in hex (which is 16), hex numbers are often written with the <code>0x</code> prefix: <code>0x10</code> = 16, <code>0xFF</code> = 255.</p>
 <h3>Where do you meet it in networking?</h3>
 <ul>
-<li><b>MAC addresses</b> (chapter 2): 48 bits, written as 6 hex bytes, for example <code>00:1A:2B:3C:4D:5E</code>. The first three bytes identify the card's manufacturer. And the broadcast MAC, <code>FF:FF:FF:FF:FF:FF</code>, is simply “all 48 bits at 1”.</li>
+<li><b>MAC addresses</b> (chapter 2): 48 bits, written as 6 hex bytes, for example <code>00:1A:2B:3C:4D:5E</code>. The first three bytes usually identify the card's manufacturer. And the broadcast MAC, <code>FF:FF:FF:FF:FF:FF</code>, is simply “all 48 bits at 1”.</li>
 <li><b>IPv6 addresses</b> (chapter 19): 128 bits, written as 8 groups of 4 hex digits separated by colons, for example <code>2001:0db8:0000:0000:0000:0000:0000:0001</code>, which you're allowed to shorten to <code>2001:db8::1</code>. Without hex, an IPv6 address would be 128 binary digits!</li>
 <li><b>Frame details</b> in analysis tools: the “type” field of an Ethernet frame is <code>0x0800</code> for IPv4 and <code>0x0806</code> for ARP.</li>
 </ul>
@@ -406,7 +406,7 @@ ${diagMaskBits({ note: 'Each extra bit for the network halves the room left for 
 <h3>The table of common masks</h3>
 <p>No need to learn this table by heart: it can be rebuilt with the method. But the lines in bold are worth knowing, and the rest will become familiar with practice.</p>
 ${maskTable(['Prefix', 'Mask', 'Host bits', 'Addresses', 'Usable hosts'], 'en')}
-<p class="small">Beyond /30: a /32 means a single machine (used for example for a route to one specific host), and a /31 is a special case reserved for point-to-point links between two routers, with no network or broadcast address.</p>
+<p class="small">Beyond /30: a /32 means a single machine (used for example for a route to one specific host), and a /31 is a special case meant for point-to-point links between two routers (RFC 3021, in 2000): both of its addresses are usable, with no network or broadcast address.</p>
 <div class="tryit"><b>🧮 Calculator</b><p>Change the prefix and watch the blue/green boundary move: blue bits are the network part, green bits the host part. See how the network address (green bits at 0) and the broadcast (green bits at 1) change.</p><div data-calc data-ip="192.168.1.130" data-prefix="26"></div></div>
 <div class="keypoint"><b>Key points</b><ul>
 <li>Mask = 1s (network) then 0s (host). /n = number of 1s.</li>
@@ -482,7 +482,7 @@ ${diagSplit({ h: ['254 hosts', '2 × 126', '4 × 62', '8 × 30'], foot: 'Each bo
 <li><b>By number of subnets</b>: find the smallest number of borrowed bits <i>b</i> such that 2<sup>b</sup> ≥ the need. For 5 subnets: 2<sup>2</sup> = 4, too few; 2<sup>3</sup> = 8 → 3 bits → starting from a /24, <b>/27</b>.</li>
 </ul>
 <p class="small">Think ahead too: a 28-person department fits in a /27 (30 hosts), but there's hardly any room left. A /26 would be safer if it's going to grow. And don't forget the router itself takes one address in each subnet (the gateway).</p>
-<div class="warn"><b>The classic mistake</b>: splitting the network on the router but forgetting to change the mask on the PCs. A PC left at /24 believes the whole <code>192.168.10.0</code> to <code>.255</code> range is on its street. To reach a machine in the other half, it does an ARP directly… which nobody on the other side of the router hears. It never uses its gateway.</div>
+<div class="warn"><b>The classic mistake</b>: splitting the network on the router but forgetting to change the mask on the PCs. A PC left at /24 believes the whole <code>192.168.10.0</code> to <code>.255</code> range is on its street. To reach a machine in the other half, it does an ARP directly… which nobody on the other side of the router hears. It never uses its gateway. (Some real routers have an option, “proxy ARP”, that answers on behalf of the distant machine and hides the fault; the simulator doesn't do it.)</div>
 ${diagEx({ compta: 'Accounting 192.168.10.0/25', atelier: 'Workshop 192.168.10.128/25', router: 'Router' })}
 <div class="tryit"><b>🎯 Exercise</b><p>That's exactly the fault in this diagram: the router is split into two /25s, but the PCs kept a /24 mask. Find it and fix it.</p><button class="primary" data-ex="1">Load the exercise</button></div>
 <div class="keypoint"><b>Key points</b><ul>
@@ -511,7 +511,7 @@ ${diagEx({ compta: 'Accounting 192.168.10.0/25', atelier: 'Workshop 192.168.10.1
 <tr><td>Link 2 (2)</td><td>/30</td><td>4</td><td>192.168.10.228</td><td>.229 – .230</td><td>.231</td></tr>
 <tr><td class="ok">Free</td><td colspan="5">from .232 to .255, reusable later (for example a /29 and a /28)</td></tr></table>
 ${diagVlsm({ n: ['Workshop', 'Accounting', 'Mgmt', 'free'], links: '2 links /30', foot: 'One single /24, five subnets of different sizes, no overlap.' })}
-<p>Look how naturally the blocks line up: the /26 starts at 128 (a multiple of 64), the /27 at 192 (a multiple of 32), the /30s at 224 and 228 (multiples of 4). That's thanks to the sorting: had we placed the links first, at .0 and .4, the workshop could no longer start at .0, and a whole block would have been wasted.</p>
+<p>Look how naturally the blocks line up: the /26 starts at 128 (a multiple of 64), the /27 at 192 (a multiple of 32), the /30s at 224 and 228 (multiples of 4). That's thanks to the sorting: had we placed the links first, at .0 and .4, the workshop could no longer start at .0: it would have had to move to .128, and carrying on “right after”, accounting would have found no room left after it.</p>
 <div class="warn"><b>The overlap trap</b>: two subnets must never share addresses. If you assign <code>192.168.10.128/26</code> to accounting and then <code>192.168.10.160/27</code> to management, the latter is <i>inside</i> the former (128 to 191). Routers would no longer know where to send packets. Always check that each new block starts after the previous one's broadcast.</div>
 <p>VLSM is the normal way to design an addressing plan today. It just takes a bit of rigour, and a table like the one above. It also has a consequence for routing: each subnet appears in routing tables with <b>its own mask</b>. The simulator accepts any valid mask, on interfaces as well as in static routes.</p>
 <div class="keypoint"><b>Key points</b><ul>
@@ -534,7 +534,7 @@ ${diagClasses({ head: 'value of the first byte', foot: 'The class could be read 
 <p class="small">First byte 0 is reserved, and 127 is reserved for the loopback: <code>127.0.0.1</code> always means “myself”. That's why class A stops at 126.</p>
 <h3>Why classes were abandoned</h3>
 <p>The problem is <b>waste</b>. With classes, there were only three possible sizes: 254, 65,534 or 16 million hosts. A company with 300 machines? A class C was too small. So it got a class B… and over 65,000 addresses went unused. At that rate, IPv4 addresses were running out fast, and the Internet's routing tables were exploding.</p>
-<p>In 1993, <b>CIDR</b> (Classless Inter-Domain Routing) replaced that system: the mask is now <b>explicit</b>, and it can be any length. The 300-machine company can be given a /23 (510 hosts). That's exactly the /n notation you've been using since the start of this chapter, and it's also what makes subnetting and VLSM possible.</p>
+<p>In 1993, <b>CIDR</b> (Classless Inter-Domain Routing) replaced that system: the mask is now <b>explicit</b>, and it can be any length. The 300-machine company can be given a /23 (510 hosts). That's exactly the /n notation you've been using since the start of this chapter. Subnetting (1985) and VLSM (1987) already existed, but only inside a classful network: CIDR extended that freedom to the whole Internet.</p>
 <div class="warn"><b>Don't rely on classes any more</b>: <code>10.1.2.3/24</code> is a perfectly normal network, even though 10 was “class A”. Only the mask counts. When someone says “a class C” today, they almost always mean “a /24”.</div>
 <p>One visible leftover of classes: the <b>private</b> address ranges (next chapter) were chosen one per former class: <code>10.0.0.0/8</code> (in A), <code>172.16.0.0/12</code> (in B), <code>192.168.0.0/16</code> (in C).</p>
 <h3>Chapter summary</h3>

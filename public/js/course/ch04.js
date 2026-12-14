@@ -31,7 +31,7 @@ const diagPing = L => svg(680, 250, `
   ${term(14, 14, 470, [
     ['PC-A> ping 192.168.1.20', '#ffffff'],
     [L.start, '#cbd5e1'],
-    [L.r(1, 1610), '#86efac'], [L.r(2, 805), '#86efac'], [L.r(3, 805), '#86efac'], [L.r(4, 805), '#86efac'],
+    [L.r(1, 3200), '#86efac'], [L.r(2, 2200), '#86efac'], [L.r(3, 1600), '#86efac'], [L.r(4, 1600), '#86efac'],
     ['', ''], [L.stats, '#bfdbfe'], [L.rtt, '#bfdbfe'],
   ])}
   ${step(500, 32, '1')}${step(500, 49, '2')}${step(500, 66, '3')}${step(500, 151, '4')}${step(500, 168, '5')}
@@ -74,7 +74,7 @@ const diagTrace = L => {
 
 // Sortie de traceroute dans le simulateur
 const diagTraceOut = L => svg(680, 150, `
-  ${term(14, 14, 400, [['PC-A> traceroute 192.168.3.10', '#ffffff'], [L.start, '#cbd5e1'], ['1   1200 ms   192.168.1.1', '#e2e8f0'], ['2   2400 ms   10.0.0.2', '#e2e8f0'], ['3   3600 ms   192.168.3.10', '#86efac'], [L.done, '#cbd5e1']])}
+  ${term(14, 14, 400, [['PC-A> traceroute 192.168.3.10', '#ffffff'], [L.start, '#cbd5e1'], ['1   1600 ms   192.168.1.1', '#e2e8f0'], ['2   2400 ms   10.0.0.2', '#e2e8f0'], ['3   4000 ms   192.168.3.10', '#86efac'], [L.done, '#cbd5e1']])}
   ${txt(430, 70, L.l1, { anchor: 'start', size: 11, fill: C.slate })}${txt(430, 87, L.l2, { anchor: 'start', size: 11, fill: C.slate })}${txt(430, 104, L.l3, { anchor: 'start', size: 11, fill: C.green, weight: 600 })}
 `);
 
@@ -121,30 +121,30 @@ ${diagWho({ req: 'echo request (type 8)', rep: 'echo reply (type 0)', unreach: '
     {
       id: 'ping', title: 'Ping : lire un résultat ligne par ligne', html: () => `
 <p>Quand « Internet ne marche pas », le premier réflexe de n'importe quel technicien, c'est un <b>ping</b>. Le nom vient du « ping » sonore des sonars : on envoie un son, on attend l'écho. Ici, la commande envoie des <b>echo request</b> ICMP à une adresse et attend les <b>echo reply</b>. Simple. Mais le résultat contient bien plus d'informations qu'un simple « oui / non », à condition de savoir le lire.</p>
-${diagPing({ start: 'Envoi de 4 requête(s) ping vers 192.168.1.20 :', r: (s, t) => 'Réponse de 192.168.1.20 : seq=' + s + ' TTL=64 temps=' + t + ' ms', stats: 'Statistiques : envoyés = 4, reçus = 4, perdus = 0 (0 % de perte)', rtt: 'Temps aller-retour : min 805 ms, max 1610 ms, moyenne 1006 ms', a1: 'la commande', a2: 'ce qui va être fait', a3: 'une ligne par réponse', a4: 'le bilan', a5: 'les temps', note: 'Le premier temps est plus long : c\'est l\'échange ARP du chapitre 3 !' })}
+${diagPing({ start: 'Envoi de 4 requête(s) ping vers 192.168.1.20 :', r: (s, t) => 'Réponse de 192.168.1.20 : seq=' + s + ' TTL=64 temps=' + t + ' ms', stats: 'Statistiques : envoyés = 4, reçus = 4, perdus = 0 (0 % de perte)', rtt: 'Temps aller-retour : min 1600 ms, max 3200 ms, moyenne 2150 ms', a1: 'la commande', a2: 'ce qui va être fait', a3: 'une ligne par réponse', a4: 'le bilan', a5: 'les temps', note: 'Le premier temps est plus long : c\'est l\'échange ARP du chapitre 3 !' })}
 <h3>Ligne par ligne</h3>
 <ol class="steps">
 <li><b>La commande</b> : <code>ping 192.168.1.20</code>. Tu peux aussi donner un nom (<code>ping serveur.lan</code>), il sera alors traduit en IP par le DNS avant l'envoi. L'option <code>-n 10</code> demande 10 pings au lieu de 4.</li>
 <li><b>L'annonce</b> : combien de requêtes vont partir, et vers quelle adresse. Si tu as donné un nom, l'IP trouvée s'affiche entre crochets : c'est déjà une information utile (le DNS marche, et voici l'adresse qu'il a donnée).</li>
-<li><b>Une ligne par réponse</b>. Décortiquons <code>Réponse de 192.168.1.20 : seq=1 TTL=64 temps=1610 ms</code> :
+<li><b>Une ligne par réponse</b>. Décortiquons <code>Réponse de 192.168.1.20 : seq=1 TTL=64 temps=3200 ms</code> :
 <ul>
 <li><code>Réponse de 192.168.1.20</code> : <b>qui</b> a répondu. Ici c'est bien la machine visée : succès. Attention, si c'est une autre adresse avec un message d'erreur (par exemple un routeur qui dit « réseau injoignable »), ce n'est <b>pas</b> un succès !</li>
 <li><code>seq=1</code> : le numéro de séquence. Chaque requête a son numéro, et la réponse le reprend. Ça permet de savoir quelles requêtes ont eu une réponse, et de repérer celles qui manquent.</li>
 <li><code>TTL=64</code> : le TTL du paquet de <b>réponse</b> au moment où il est arrivé. On va voir dans la leçon suivante qu'on peut en déduire le nombre de routeurs traversés.</li>
-<li><code>temps=1610 ms</code> : le <b>temps aller-retour</b> (RTT, <i>round-trip time</i>), entre l'envoi de la requête et l'arrivée de la réponse. Pas l'aller seul : l'aller <b>et</b> le retour.</li>
+<li><code>temps=3200 ms</code> : le <b>temps aller-retour</b> (RTT, <i>round-trip time</i>), entre l'envoi de la requête et l'arrivée de la réponse. Pas l'aller seul : l'aller <b>et</b> le retour.</li>
 </ul></li>
 <li><b>Les statistiques</b> : combien envoyés, combien reçus, combien perdus, et le pourcentage de perte. 0 % : tout va bien. 100 % : rien ne passe. Entre les deux (par exemple 25 %), la liaison est instable : câble abîmé, Wi‑Fi faible, équipement saturé.</li>
 <li><b>Les temps</b> : le minimum, le maximum et la moyenne des temps aller-retour. Un maximum très supérieur à la moyenne signale des à-coups.</li>
 </ol>
-<p>Remarque le premier temps, deux fois plus long que les autres. Tu sais pourquoi : avant le tout premier echo, PC-A a dû faire son échange ARP. Les suivants profitent du cache.</p>
+<p>Remarque le premier temps, deux fois plus long que les deux derniers. Tu sais pourquoi : avant le tout premier echo, PC-A a dû faire son échange ARP. Le deuxième, parti pendant que l'ARP était encore en cours, a lui aussi un peu attendu. Les suivants profitent du cache.</p>
 <div class="warn"><b>Les temps du simulateur ne sont pas réalistes</b><br>Le simulateur ralentit volontairement tout pour que tu puisses voir les paquets circuler. Sur un vrai réseau local, un ping fait généralement moins d'une milliseconde ; vers un serveur en France depuis une connexion fibre, quelques millisecondes à quelques dizaines ; vers l'autre bout du monde, une à quelques centaines. Retiens les ordres de grandeur, pas les chiffres du simulateur.</div>
 <h3>Quand ça ne répond pas</h3>
 <p>Les messages d'échec sont tout aussi parlants, et ils ne veulent pas dire la même chose :</p>
 <table class="cmp">
 <tr><th>Message</th><th>Ce que ça veut dire</th></tr>
 <tr><td><code>Délai d'attente de la demande dépassé.</code></td><td>Aucune réponse n'est revenue à temps. Le problème peut être à l'aller <b>ou</b> au retour (une route manquante, une machine éteinte, un pare-feu). C'est le message le moins précis.</td></tr>
-<tr><td><code>Réponse de 10.0.0.1 : Réseau de destination injoignable</code></td><td>Un routeur (ici 10.0.0.1) n'a pas de route vers la destination. Va regarder sa table de routage.</td></tr>
-<tr><td><code>Réponse de 192.168.3.1 : Hôte de destination injoignable</code></td><td>Le dernier routeur connaît le réseau, mais la machine ne répond pas à son ARP : éteinte, mauvaise IP, câble débranché.</td></tr>
+<tr><td><code>Réponse de 192.168.1.1 : Réseau de destination injoignable</code></td><td>Un routeur (ici 192.168.1.1) n'a pas de route vers la destination. Va regarder sa table de routage.</td></tr>
+<tr><td><code>Réponse de 10.0.0.2 : Hôte de destination injoignable</code></td><td>Le dernier routeur connaît le réseau, mais la machine ne répond pas à son ARP : éteinte, mauvaise IP, câble débranché.</td></tr>
 <tr><td><code>Échec : aucune route vers …</code></td><td>Le paquet n'est même pas parti : ta propre machine ne sait pas par où l'envoyer. Très souvent : pas de passerelle configurée.</td></tr>
 <tr><td><code>Échec : pas de réponse ARP pour …</code></td><td>Ta machine n'a pas trouvé la MAC du prochain saut (la destination si elle est dans ta rue, sinon la passerelle).</td></tr>
 </table>
@@ -177,7 +177,7 @@ ${diagLoop({ toR2: 'R1 : « c\'est par R2 »', toR1: 'R2 : « c\'est par R1 »',
 <p><b>nombre de routeurs ≈ valeur de départ − TTL reçu</b></p>
 <p>Mais quelle valeur de départ ? On ne la connaît pas, on la <b>devine</b> : c'est presque toujours la valeur courante (64, 128 ou 255) juste au-dessus du TTL reçu, parce qu'un chemin sur Internet dépasse rarement une trentaine de routeurs. Trois exemples :</p>
 <ul>
-<li>Tu reçois <code>TTL=117</code>. La valeur juste au-dessus est 128 : la machine est probablement sous Windows, et il y a <b>128 − 117 = 11</b> routeurs entre vous.</li>
+<li>Tu reçois <code>TTL=117</code>. La valeur juste au-dessus est 128 : la machine est peut-être sous Windows (mais certains serveurs et équipements partent aussi de 128), et il y a <b>128 − 117 = 11</b> routeurs entre vous.</li>
 <li>Tu reçois <code>TTL=53</code>. Valeur juste au-dessus : 64. C'est probablement un Linux (beaucoup de serveurs web le sont), à <b>64 − 53 = 11</b> routeurs.</li>
 <li>Tu reçois <code>TTL=64</code>. Personne n'a décrémenté : la machine est <b>dans ton réseau local</b>, aucun routeur entre vous.</li>
 </ul>
@@ -289,30 +289,30 @@ ${diagWho({ req: 'echo request (type 8)', rep: 'echo reply (type 0)', unreach: '
     {
       id: 'ping', title: 'Ping: reading a result line by line', html: () => `
 <p>When “the Internet doesn't work”, any technician's first reflex is a <b>ping</b>. The name comes from the “ping” of sonar: send a sound, wait for the echo. Here, the command sends ICMP <b>echo requests</b> to an address and waits for the <b>echo replies</b>. Simple. But the result holds much more information than a plain “yes / no”, as long as you know how to read it.</p>
-${diagPing({ start: 'Sending 4 ping request(s) to 192.168.1.20:', r: (s, t) => 'Reply from 192.168.1.20: seq=' + s + ' TTL=64 time=' + t + ' ms', stats: 'Statistics: sent = 4, received = 4, lost = 0 (0% loss)', rtt: 'Round-trip time: min 805 ms, max 1610 ms, average 1006 ms', a1: 'the command', a2: 'what will be done', a3: 'one line per reply', a4: 'the summary', a5: 'the times', note: 'The first time is longer: that\'s the ARP exchange from chapter 3!' })}
+${diagPing({ start: 'Sending 4 ping request(s) to 192.168.1.20:', r: (s, t) => 'Reply from 192.168.1.20: seq=' + s + ' TTL=64 time=' + t + ' ms', stats: 'Statistics: sent = 4, received = 4, lost = 0 (0% loss)', rtt: 'Round-trip time: min 1600 ms, max 3200 ms, average 2150 ms', a1: 'the command', a2: 'what will be done', a3: 'one line per reply', a4: 'the summary', a5: 'the times', note: 'The first time is longer: that\'s the ARP exchange from chapter 3!' })}
 <h3>Line by line</h3>
 <ol class="steps">
 <li><b>The command</b>: <code>ping 192.168.1.20</code>. You can also give a name (<code>ping server.lan</code>); it will then be translated into an IP by DNS before sending. The <code>-n 10</code> option asks for 10 pings instead of 4.</li>
 <li><b>The announcement</b>: how many requests will be sent, and to which address. If you gave a name, the IP found is shown in brackets: that's already useful information (DNS works, and here's the address it gave).</li>
-<li><b>One line per reply</b>. Let's take apart <code>Reply from 192.168.1.20: seq=1 TTL=64 time=1610 ms</code>:
+<li><b>One line per reply</b>. Let's take apart <code>Reply from 192.168.1.20: seq=1 TTL=64 time=3200 ms</code>:
 <ul>
 <li><code>Reply from 192.168.1.20</code>: <b>who</b> answered. Here it's the targeted machine: success. Careful, if it's a different address with an error message (for example a router saying “network unreachable”), it's <b>not</b> a success!</li>
 <li><code>seq=1</code>: the sequence number. Each request has its number, and the reply repeats it. That tells you which requests got an answer, and spots the missing ones.</li>
 <li><code>TTL=64</code>: the TTL of the <b>reply</b> packet when it arrived. We'll see in the next lesson that you can work out the number of routers crossed from it.</li>
-<li><code>time=1610 ms</code>: the <b>round-trip time</b> (RTT), between sending the request and receiving the reply. Not just the way there: there <b>and</b> back.</li>
+<li><code>time=3200 ms</code>: the <b>round-trip time</b> (RTT), between sending the request and receiving the reply. Not just the way there: there <b>and</b> back.</li>
 </ul></li>
 <li><b>The statistics</b>: how many sent, how many received, how many lost, and the loss percentage. 0 %: all is well. 100 %: nothing gets through. In between (say 25 %), the link is unstable: damaged cable, weak Wi‑Fi, overloaded device.</li>
 <li><b>The times</b>: the minimum, maximum and average round-trip times. A maximum far above the average signals hiccups.</li>
 </ol>
-<p>Notice the first time, twice as long as the others. You know why: before the very first echo, PC-A had to do its ARP exchange. The following ones benefit from the cache.</p>
+<p>Notice the first time, twice as long as the last two. You know why: before the very first echo, PC-A had to do its ARP exchange. The second one, sent while ARP was still in progress, also waited a little. The following ones benefit from the cache.</p>
 <div class="warn"><b>The simulator's times are not realistic</b><br>The simulator deliberately slows everything down so you can watch packets move. On a real local network, a ping usually takes less than a millisecond; to a server in your own country over fibre, a few milliseconds to a few tens; to the other side of the world, one to a few hundred. Remember the orders of magnitude, not the simulator's figures.</div>
 <h3>When it doesn't answer</h3>
 <p>Failure messages are just as telling, and they don't mean the same thing:</p>
 <table class="cmp">
 <tr><th>Message</th><th>What it means</th></tr>
 <tr><td><code>Request timed out.</code></td><td>No reply came back in time. The problem can be on the way there <b>or</b> back (a missing route, a machine that's off, a firewall). It's the least precise message.</td></tr>
-<tr><td><code>Reply from 10.0.0.1: Destination network unreachable</code></td><td>A router (here 10.0.0.1) has no route to the destination. Go and look at its routing table.</td></tr>
-<tr><td><code>Reply from 192.168.3.1: Destination host unreachable</code></td><td>The last router knows the network, but the machine doesn't answer its ARP: off, wrong IP, unplugged cable.</td></tr>
+<tr><td><code>Reply from 192.168.1.1: Destination network unreachable</code></td><td>A router (here 192.168.1.1) has no route to the destination. Go and look at its routing table.</td></tr>
+<tr><td><code>Reply from 10.0.0.2: Destination host unreachable</code></td><td>The last router knows the network, but the machine doesn't answer its ARP: off, wrong IP, unplugged cable.</td></tr>
 <tr><td><code>Failed: no route to …</code></td><td>The packet didn't even leave: your own machine doesn't know where to send it. Very often: no gateway configured.</td></tr>
 <tr><td><code>Failed: no ARP reply for …</code></td><td>Your machine couldn't find the next hop's MAC (the destination if it's on your street, otherwise the gateway).</td></tr>
 </table>
@@ -345,7 +345,7 @@ ${diagLoop({ toR2: 'R1: “it\'s via R2”', toR1: 'R2: “it\'s via R1”', dro
 <p><b>number of routers ≈ starting value − TTL received</b></p>
 <p>But which starting value? We don't know it, we <b>guess</b> it: it's almost always the common value (64, 128 or 255) just above the TTL received, because a path across the Internet rarely goes beyond thirty or so routers. Three examples:</p>
 <ul>
-<li>You receive <code>TTL=117</code>. The value just above is 128: the machine is probably running Windows, and there are <b>128 − 117 = 11</b> routers between you.</li>
+<li>You receive <code>TTL=117</code>. The value just above is 128: the machine may be running Windows (though some servers and devices also start at 128), and there are <b>128 − 117 = 11</b> routers between you.</li>
 <li>You receive <code>TTL=53</code>. Value just above: 64. Probably a Linux machine (many web servers are), <b>64 − 53 = 11</b> routers away.</li>
 <li>You receive <code>TTL=64</code>. Nobody decremented it: the machine is <b>on your local network</b>, no router between you.</li>
 </ul>

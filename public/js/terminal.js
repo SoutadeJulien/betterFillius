@@ -150,7 +150,7 @@ const COMMANDS = {
       const sendOne = () => {
         if (cancelled) return;
         const s = ++seq; sent++;
-        pending.set(s, { t: sim.time, timer: sim.schedule(8000, () => settle(s, t('ping.timeout'), 'err')) });
+        pending.set(s, { t: sim.time, timer: sim.schedule(12000, () => settle(s, t('ping.timeout'), 'err')) });
         sim.sendIp(node, { dst: ip, proto: 'ICMP', payload: { type: 'echo-request', id, seq: s } }, e => settle(s, t('fail', { msg: e }), 'err'));
         if (seq < count) sim.schedule(1000, sendOne);
       };
@@ -187,7 +187,7 @@ const COMMANDS = {
         if (ttl >= 15) return end(t('tr.max'));
         ttl++;
         const probe = { seq: ttl, t: sim.time };
-        probe.timer = sim.schedule(8000, () => { if (cur !== probe) return; this.print(`${pad(ttl, 4)}*         ${t('tr.timeout')}`, 'err'); cur = null; next(); });
+        probe.timer = sim.schedule(12000, () => { if (cur !== probe) return; this.print(`${pad(ttl, 4)}*         ${t('tr.timeout')}`, 'err'); cur = null; next(); });
         cur = probe;
         sim.sendIp(node, { dst: ip, proto: 'ICMP', ttl, payload: { type: 'echo-request', id, seq: ttl } }, e => { if (cur !== probe) return; sim.cancel(probe.timer); cur = null; end(t('fail', { msg: e })); });
       };

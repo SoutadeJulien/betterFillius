@@ -205,7 +205,7 @@ ${diagCast({ uni: 'Unicast : une carte', bc: 'Broadcast : tout le monde', multi:
 <li>si c'est le <b>broadcast</b>, elle la garde aussi ;</li>
 <li>si c'est un <b>multicast</b> d'un groupe auquel l'appareil est abonné, elle la garde ;</li>
 <li>sinon, elle l'<b>ignore</b> purement et simplement, sans même la regarder plus loin.</li></ol>
-<p>Ce dernier point compte pour la suite : même si une trame arrive par erreur sur ta prise (on verra que le switch le fait parfois), ta carte la jette si elle ne t'est pas destinée. C'est aussi ce que fait le simulateur : l'onglet <b>Échanges</b> d'un PC ne montre que les trames qui lui étaient adressées, directement ou en broadcast.</p>
+<p>Ce dernier point compte pour la suite : même si une trame arrive par erreur sur ta prise (on verra que le switch le fait parfois), ta carte la jette si elle ne t'est pas destinée. C'est aussi ce que fait le simulateur : l'onglet <b>Échanges</b> d'un PC montre les trames qu'il envoie et, parmi celles qui arrivent, seulement celles qui lui étaient adressées, directement ou en broadcast.</p>
 <div class="keypoint"><b>À retenir</b><ul>
 <li><b>Unicast</b> : une seule carte (premier octet pair).</li>
 <li><b>Broadcast</b> : <code>ff:ff:ff:ff:ff:ff</code>, toutes les cartes du réseau local.</li>
@@ -235,7 +235,7 @@ ${diagFields({ pre: 'Préambule', dst: 'MAC dest.', src: 'MAC source', data: 'Do
 <p class="small">Le simulateur ne perd ni n'abîme jamais de trame : l'onglet Échanges affiche donc les adresses MAC et le type, mais pas le préambule ni le FCS, qui n'auraient rien d'intéressant à montrer.</p>
 
 <h3>On change d'enveloppe à chaque routeur</h3>
-<p>Voici le point qui surprend le plus au début. Une trame Ethernet ne voyage que <b>dans un seul réseau local</b>, d'une carte à une autre. Quand un paquet doit traverser un routeur, celui-ci <b>retire la trame</b> qui l'a apporté, lit le paquet IP, puis le met dans une <b>nouvelle trame</b>, avec de nouvelles adresses MAC (la sienne comme source, celle du prochain appareil comme destination). Le paquet IP, lui, garde ses adresses IP source et destination d'un bout à l'autre du trajet.</p>
+<p>Voici le point qui surprend le plus au début. Une trame Ethernet ne voyage que <b>dans un seul réseau local</b>, d'une carte à une autre. Quand un paquet doit traverser un routeur, celui-ci <b>retire la trame</b> qui l'a apporté, lit le paquet IP, puis le met dans une <b>nouvelle trame</b>, avec de nouvelles adresses MAC (la sienne comme source, celle du prochain appareil comme destination). Le paquet IP, lui, garde ses adresses IP source et destination d'un bout à l'autre du trajet (sauf NAT, qu'on verra au chapitre 12).</p>
 <div class="analogy"><b>✉️ Une enveloppe dans une enveloppe</b><br>Le paquet IP, c'est la lettre avec l'adresse finale. La trame, c'est une <b>enveloppe extérieure</b> qui dit seulement « de la maison n°10 à la maison n°20 de cette rue ». À chaque fois que le courrier change de rue (passage par un routeur), on <b>change l'enveloppe extérieure</b>, mais la lettre à l'intérieur reste la même.</div>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Trame = <b>destination</b>, <b>source</b>, <b>type</b>, <b>données</b>, <b>FCS</b> (précédée d'un préambule).</li>
@@ -268,7 +268,7 @@ ${diagSwitch({ before: '1re fois : il ne connaît pas B → il envoie partout', 
 
 <h3>Le vieillissement des entrées</h3>
 <p>Les appareils bougent : on débranche un portable, on le rebranche ailleurs, on remplace un PC. Une table qui garderait tout éternellement finirait remplie d'informations fausses. Les switchs réels oublient donc une entrée quand ils n'ont plus vu passer de trame venant de cette adresse depuis un certain temps : c'est le <b>vieillissement</b> (<i>aging</i>). Sur beaucoup de switchs, ce délai est de 300 secondes par défaut. Chaque nouvelle trame de l'appareil remet son compteur à zéro. Si l'entrée a expiré, rien de grave : la prochaine trame vers cet appareil sera inondée, il répondra, et le switch le réapprendra.</p>
-<p>Dans le simulateur, la colonne <b>Âge</b> de la table MAC indique depuis combien de temps chaque adresse a été vue pour la dernière fois : tu peux la voir repartir de zéro à chaque nouvelle trame.</p>
+<p>Dans le simulateur, la colonne <b>Âge</b> de la table MAC indique depuis combien de temps chaque adresse a été vue pour la dernière fois : tu peux la voir repartir de zéro à chaque nouvelle trame. Pour rester simple, le simulateur, lui, n'efface jamais les entrées.</p>
 
 <h3>Un switch n'a pas besoin d'adresse IP</h3>
 <p>Tout ce travail se fait avec les adresses MAC, en couche 2. Le switch n'ouvre jamais le paquet IP, et il n'a pas besoin d'adresse IP pour fonctionner : c'est pour ça qu'il n'y a pas de case IP sur un switch dans le simulateur. (Les switchs professionnels « administrables » ont parfois une IP, mais uniquement pour qu'un administrateur puisse s'y connecter et les configurer, pas pour faire circuler les trames.)</p>
@@ -288,13 +288,13 @@ ${diagSwitch({ before: '1re fois : il ne connaît pas B → il envoie partout', 
 ${diagHubSwitch({ hubT: 'Hub : un seul domaine de collision', swT: 'Switch : un domaine de collision par port', hubB: 'half duplex : chacun son tour', swB: 'full duplex : plus de collision' })}
 
 <h3>Le switch découpe les domaines de collision</h3>
-<p>Le switch, lui, reçoit chaque trame en entier, la garde un instant en mémoire et ne la renvoie que sur le bon port. Deux PC peuvent donc envoyer en même temps sur deux ports différents : leurs trames ne se croisent jamais sur le même fil. Chaque port du switch forme son propre domaine de collision.</p>
+<p>Le switch, lui, reçoit en général chaque trame en entier, la garde un instant en mémoire et ne la renvoie que sur le bon port. Deux PC peuvent donc envoyer en même temps sur deux ports différents : leurs trames ne se croisent jamais sur le même fil. Chaque port du switch forme son propre domaine de collision.</p>
 
 <h3>Half duplex et full duplex</h3>
 <ul>
 <li>En <b>half duplex</b> (semi-duplex), un appareil peut envoyer <b>ou</b> recevoir, mais pas les deux en même temps, comme avec un talkie-walkie. C'est obligatoire avec un hub, où le fil est partagé.</li>
-<li>En <b>full duplex</b> (duplex intégral), il peut envoyer <b>et</b> recevoir en même temps, comme au téléphone. C'est possible entre un appareil et un port de switch, car un câble Ethernet moderne utilise des paires de fils séparées pour chaque sens. Il n'y a alors plus aucune collision possible, et CSMA/CD ne sert plus.</li></ul>
-<p>Aujourd'hui, les hubs ont pratiquement disparu et tous les liens vers un switch fonctionnent en full duplex : les collisions sont devenues une notion surtout historique, mais elle reste au programme parce qu'elle explique pourquoi le switch a remplacé le hub. Le simulateur ne propose d'ailleurs pas de hub.</p>
+<li>En <b>full duplex</b> (duplex intégral), il peut envoyer <b>et</b> recevoir en même temps, comme au téléphone. C'est possible entre un appareil et un port de switch, car le câble relie seulement ces deux appareils et peut transporter les deux sens à la fois : en 10 et 100 Mb/s, une paire de fils est dédiée à chaque sens ; en gigabit, les deux sens circulent en même temps sur les mêmes paires, et l'électronique sait les séparer. Il n'y a alors plus aucune collision possible, et CSMA/CD ne sert plus.</li></ul>
+<p>Aujourd'hui, les hubs ont pratiquement disparu et pratiquement tous les liens vers un switch fonctionnent en full duplex : les collisions sont devenues une notion surtout historique, mais elle reste au programme parce qu'elle explique pourquoi le switch a remplacé le hub. Le simulateur ne propose d'ailleurs pas de hub.</p>
 <p class="small">Les deux extrémités d'un câble doivent être d'accord sur le mode. Si l'une est en full duplex et l'autre en half duplex (on parle de « duplex mismatch »), le lien fonctionne, mais lentement et avec beaucoup d'erreurs : un classique du dépannage sur du vrai matériel.</p>
 
 <h3>Le domaine de broadcast</h3>
@@ -307,7 +307,7 @@ ${diagBcastDomain({ d1: 'Domaine de broadcast 1', d2: 'Domaine de broadcast 2', 
 <table class="cmp"><tr><th>Situation</th><th>Domaines de collision</th><th>Domaines de broadcast</th></tr>
 <tr><td>4 PC sur un hub</td><td>1</td><td>1</td></tr>
 <tr><td>4 PC sur un switch</td><td>4 (un par port utilisé)</td><td>1</td></tr>
-<tr><td>2 switchs de 3 PC chacun, reliés par un routeur</td><td>8 (6 liens PC-switch + 2 liens switch-routeur)</td><td>2 (une par interface du routeur)</td></tr></table>
+<tr><td>2 switchs de 3 PC chacun, reliés par un routeur</td><td>8 (6 liens PC-switch + 2 liens switch-routeur)</td><td>2 (un par interface du routeur)</td></tr></table>
 <div class="keypoint"><b>À retenir</b><ul>
 <li><b>Hub</b> : recopie tout partout, un seul domaine de collision, half duplex.</li>
 <li><b>Switch</b> : un domaine de collision par port, full duplex, mais un seul domaine de broadcast.</li>
@@ -396,7 +396,7 @@ ${diagCast({ uni: 'Unicast: one card', bc: 'Broadcast: everyone', multi: 'Multic
 <li>if it is the <b>broadcast</b>, it keeps it too;</li>
 <li>if it is a <b>multicast</b> for a group the device has joined, it keeps it;</li>
 <li>otherwise, it simply <b>ignores</b> it, without looking any further.</li></ol>
-<p>That last point matters for what follows: even if a frame reaches your port by mistake (we'll see the switch sometimes does this), your card throws it away if it isn't meant for you. The simulator does the same: a PC's <b>Exchanges</b> tab only shows frames that were addressed to it, directly or by broadcast.</p>
+<p>That last point matters for what follows: even if a frame reaches your port by mistake (we'll see the switch sometimes does this), your card throws it away if it isn't meant for you. The simulator does the same: a PC's <b>Exchanges</b> tab shows the frames it sends and, among those that arrive, only the ones addressed to it, directly or by broadcast.</p>
 <div class="keypoint"><b>Key points</b><ul>
 <li><b>Unicast</b>: a single card (even first byte).</li>
 <li><b>Broadcast</b>: <code>ff:ff:ff:ff:ff:ff</code>, every card on the local network.</li>
@@ -426,7 +426,7 @@ ${diagFields({ pre: 'Preamble', dst: 'Dest. MAC', src: 'Source MAC', data: 'Data
 <p class="small">The simulator never loses or damages a frame: the Exchanges tab therefore shows the MAC addresses and the type, but not the preamble or the FCS, which would have nothing interesting to show.</p>
 
 <h3>A new envelope at every router</h3>
-<p>Here is the point that surprises people most at first. An Ethernet frame only travels <b>within a single local network</b>, from one card to another. When a packet has to cross a router, the router <b>removes the frame</b> that brought it, reads the IP packet, then puts it into a <b>new frame</b>, with new MAC addresses (its own as the source, the next device's as the destination). The IP packet, meanwhile, keeps its source and destination IP addresses from one end of the journey to the other.</p>
+<p>Here is the point that surprises people most at first. An Ethernet frame only travels <b>within a single local network</b>, from one card to another. When a packet has to cross a router, the router <b>removes the frame</b> that brought it, reads the IP packet, then puts it into a <b>new frame</b>, with new MAC addresses (its own as the source, the next device's as the destination). The IP packet, meanwhile, keeps its source and destination IP addresses from one end of the journey to the other (except with NAT, which we'll see in chapter 12).</p>
 <div class="analogy"><b>✉️ An envelope inside an envelope</b><br>The IP packet is the letter with the final address. The frame is an <b>outer envelope</b> that only says “from house no. 10 to house no. 20 on this street”. Each time the mail changes street (through a router), the <b>outer envelope is replaced</b>, but the letter inside stays the same.</div>
 <div class="keypoint"><b>Key points</b><ul>
 <li>Frame = <b>destination</b>, <b>source</b>, <b>type</b>, <b>data</b>, <b>FCS</b> (preceded by a preamble).</li>
@@ -459,7 +459,7 @@ ${diagSwitch({ before: 'First time: B unknown → sends everywhere', after: 'The
 
 <h3>Ageing of entries</h3>
 <p>Devices move: you unplug a laptop, plug it in elsewhere, replace a PC. A table that kept everything forever would end up full of wrong information. Real switches therefore forget an entry when they haven't seen a frame from that address for a certain time: this is <b>ageing</b>. On many switches the default is 300 seconds. Each new frame from the device resets its timer. If the entry has expired, no harm done: the next frame to that device will be flooded, it will reply, and the switch will learn it again.</p>
-<p>In the simulator, the <b>Age</b> column of the MAC table shows how long ago each address was last seen: you can watch it reset to zero with every new frame.</p>
+<p>In the simulator, the <b>Age</b> column of the MAC table shows how long ago each address was last seen: you can watch it reset to zero with every new frame. To keep things simple, the simulator itself never removes entries.</p>
 
 <h3>A switch doesn't need an IP address</h3>
 <p>All this work is done with MAC addresses, at layer 2. The switch never opens the IP packet, and it needs no IP address to work: that's why there is no IP box on a switch in the simulator. (Professional “managed” switches sometimes have an IP, but only so an administrator can connect to them and configure them, not to move frames along.)</p>
@@ -479,13 +479,13 @@ ${diagSwitch({ before: 'First time: B unknown → sends everywhere', after: 'The
 ${diagHubSwitch({ hubT: 'Hub: a single collision domain', swT: 'Switch: one collision domain per port', hubB: 'half duplex: one at a time', swB: 'full duplex: no more collisions' })}
 
 <h3>The switch splits collision domains</h3>
-<p>The switch, on the other hand, receives each frame in full, holds it in memory for a moment and sends it out of the right port only. Two PCs can therefore send at the same time on two different ports: their frames never meet on the same wire. Each switch port forms its own collision domain.</p>
+<p>The switch, on the other hand, usually receives each frame in full, holds it in memory for a moment and sends it out of the right port only. Two PCs can therefore send at the same time on two different ports: their frames never meet on the same wire. Each switch port forms its own collision domain.</p>
 
 <h3>Half duplex and full duplex</h3>
 <ul>
 <li>In <b>half duplex</b>, a device can send <b>or</b> receive, but not both at once, like with a walkie-talkie. It's mandatory with a hub, where the wire is shared.</li>
-<li>In <b>full duplex</b>, it can send <b>and</b> receive at the same time, like on the phone. That's possible between a device and a switch port, because a modern Ethernet cable uses separate pairs of wires for each direction. There can then be no collision at all, and CSMA/CD is no longer needed.</li></ul>
-<p>Today, hubs have practically disappeared and all links to a switch run in full duplex: collisions have become mostly a historical notion, but they're still on the syllabus because they explain why the switch replaced the hub. The simulator doesn't offer a hub, by the way.</p>
+<li>In <b>full duplex</b>, it can send <b>and</b> receive at the same time, like on the phone. That's possible between a device and a switch port, because the cable joins only those two devices and can carry both directions at once: at 10 and 100 Mb/s, one pair of wires is dedicated to each direction; at gigabit speed, both directions travel at the same time over the same pairs, and the electronics can tell them apart. There can then be no collision at all, and CSMA/CD is no longer needed.</li></ul>
+<p>Today, hubs have practically disappeared and practically all links to a switch run in full duplex: collisions have become mostly a historical notion, but they're still on the syllabus because they explain why the switch replaced the hub. The simulator doesn't offer a hub, by the way.</p>
 <p class="small">Both ends of a cable must agree on the mode. If one is in full duplex and the other in half duplex (a “duplex mismatch”), the link works, but slowly and with lots of errors: a troubleshooting classic on real equipment.</p>
 
 <h3>The broadcast domain</h3>

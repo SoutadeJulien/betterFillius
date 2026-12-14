@@ -232,7 +232,7 @@ ${diagTag({ data: 'Données', bytes: 'o', frame: 'Trame Ethernet étiquetée (ta
 <table class="cmp">
 <tr><th>Commande (Cisco)</th><th>Ce qu'elle fait</th></tr>
 <tr><td><code>interface gi0/1</code></td><td>sélectionne le port qui relie les deux switchs</td></tr>
-<tr><td><code>switchport mode trunk</code></td><td>en fait un trunk 802.1Q</td></tr>
+<tr><td><code>switchport mode trunk</code></td><td>en fait un trunk 802.1Q (sur certains modèles qui connaissent aussi l'ancien ISL, il faut d'abord taper <code>switchport trunk encapsulation dot1q</code>)</td></tr>
 <tr><td><code>switchport trunk native vlan 999</code></td><td>change le VLAN natif</td></tr>
 <tr><td><code>switchport trunk allowed vlan 10,20,30</code></td><td>limite les VLAN autorisés à passer</td></tr>
 </table>
@@ -469,7 +469,7 @@ ${diagTag({ data: 'Data', bytes: 'B', frame: 'Tagged Ethernet frame (sizes in by
 <table class="cmp">
 <tr><th>Command (Cisco)</th><th>What it does</th></tr>
 <tr><td><code>interface gi0/1</code></td><td>selects the port linking the two switches</td></tr>
-<tr><td><code>switchport mode trunk</code></td><td>makes it an 802.1Q trunk</td></tr>
+<tr><td><code>switchport mode trunk</code></td><td>makes it an 802.1Q trunk (on some models that also support the old ISL, you must first enter <code>switchport trunk encapsulation dot1q</code>)</td></tr>
 <tr><td><code>switchport trunk native vlan 999</code></td><td>changes the native VLAN</td></tr>
 <tr><td><code>switchport trunk allowed vlan 10,20,30</code></td><td>limits which VLANs may cross</td></tr>
 </table>

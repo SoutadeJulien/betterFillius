@@ -124,7 +124,7 @@ ${diagUrl([['https://', C.purple, 'schéma'], ['www.ecole.fr', C.blue, 'hôte'],
     {
       id: 'journey', title: 'Le voyage complet d\'une page web', html: () => `
 <p>Tu tapes <code>http://www.ecole.fr</code>, tu appuies sur Entrée, et une page s'affiche. Derrière ce geste anodin, tout ce que tu as appris dans les chapitres précédents travaille ensemble. Déroulons le film image par image, du point de vue d'Alice (<code>192.168.1.10/24</code>, passerelle <code>192.168.1.1</code>, DNS <code>192.168.1.2</code>).</p>
-${diagTimeline({ s0: 'Le navigateur découpe l\'URL : schéma http, hôte www.ecole.fr, port 80, chemin /', s1: 'Résolution du nom : « quelle est l\'IP de www.ecole.fr ? » → 192.168.2.10', s2: 'Trouver la MAC du prochain appareil : le serveur, ou la passerelle', s3: 'Ouvrir la connexion vers le port 80 : SYN, SYN-ACK, ACK', s4: 'Envoyer la requête : « GET / HTTP/1.1 »', s5: 'Recevoir la réponse : « 200 OK » + le code HTML de la page', s6: 'Afficher, et demander les fichiers annexes (CSS, images…)', s7: 'Fermer la connexion : FIN, puis FIN-ACK' })}
+${diagTimeline({ s0: 'Le navigateur découpe l\'URL : schéma http, hôte www.ecole.fr, port 80, chemin /', s1: 'Résolution du nom : « quelle est l\'IP de www.ecole.fr ? » → 192.168.2.10', s2: 'Trouver la MAC du prochain appareil : le serveur, ou la passerelle', s3: 'Ouvrir la connexion vers le port 80 : SYN, SYN-ACK, ACK', s4: 'Envoyer la requête : « GET / HTTP/1.1 »', s5: 'Recevoir la réponse : « 200 OK » + le code HTML de la page', s6: 'Afficher, et demander les fichiers annexes (CSS, images…)', s7: 'Fermer la connexion : un FIN de chaque côté, puis un dernier ACK' })}
 <h3>Étape par étape</h3>
 <ol class="steps">
 <li><b>Lire l'URL.</b> Le navigateur en déduit tout ce qu'il doit faire : parler HTTP, au port 80 (pas de port écrit), à la machine nommée <code>www.ecole.fr</code>, pour obtenir <code>/</code>.</li>
@@ -134,7 +134,7 @@ ${diagTimeline({ s0: 'Le navigateur découpe l\'URL : schéma http, hôte www.ec
 <li><b>La requête HTTP.</b> Dans cette connexion, le navigateur envoie un petit texte : <code>GET / HTTP/1.1</code>, suivi d'en-têtes comme <code>Host: www.ecole.fr</code>. On la détaille dans la leçon suivante.</li>
 <li><b>La réponse.</b> Le serveur web renvoie <code>HTTP/1.1 200 OK</code>, quelques en-têtes, puis le contenu : le code HTML de la page.</li>
 <li><b>Affichage.</b> Le navigateur lit le HTML et le dessine. S'il y trouve des images, une feuille de style, des scripts, il les demande à leur tour : une page, c'est en réalité plusieurs requêtes.</li>
-<li><b>Fermeture.</b> Quand tout est reçu, la connexion TCP est fermée proprement par un échange de FIN.</li>
+<li><b>Fermeture.</b> Quand tout est reçu, la connexion TCP est fermée proprement par un échange de FIN. Le simulateur ferme tout de suite ; un vrai navigateur garde souvent la connexion ouverte quelques instants, pour la réutiliser.</li>
 </ol>
 <h3>Et quand le serveur est dans un autre réseau ?</h3>
 <p>C'est justement notre cas : Alice est dans <code>192.168.1.0/24</code>, le serveur dans <code>192.168.2.0/24</code>. Pour la page, rien ne change. Mais pour le paquet, le trajet se fait en deux tronçons, et quelque chose de très important se passe au milieu :</p>
@@ -160,7 +160,7 @@ ${diagHttp({ req: 'Requête (navigateur → serveur)', res: 'Réponse (serveur �
 <h3>Les méthodes : ce qu'on veut faire</h3>
 <p>La méthode, c'est le verbe de la phrase. Les plus courantes :</p>
 <table class="cmp"><tr><th>Méthode</th><th>Signification</th><th>Exemple</th></tr>
-<tr><td><code>GET</code></td><td>« Donne-moi cette ressource. » Ne modifie rien sur le serveur.</td><td>afficher une page, une image</td></tr>
+<tr><td><code>GET</code></td><td>« Donne-moi cette ressource. » Ne doit rien modifier sur le serveur (on dit que c'est une méthode « sûre »).</td><td>afficher une page, une image</td></tr>
 <tr><td><code>POST</code></td><td>« Voici des données, traite-les. » Les données sont dans le corps.</td><td>envoyer un formulaire, se connecter</td></tr>
 <tr><td><code>PUT</code></td><td>« Range ceci à cet endroit » (créer ou remplacer).</td><td>téléverser un fichier via une API</td></tr>
 <tr><td><code>DELETE</code></td><td>« Supprime cette ressource. »</td><td>effacer un message via une API</td></tr>
@@ -185,7 +185,7 @@ ${diagHttp({ req: 'Requête (navigateur → serveur)', res: 'Réponse (serveur �
 <li>Requête = méthode + chemin + version, puis en-têtes, ligne vide, corps éventuel.</li>
 <li>Réponse = version + code d'état, puis en-têtes, ligne vide, corps (la page).</li>
 <li>GET lit, POST envoie des données. <code>Host</code> dit quel site on veut.</li>
-<li>HTTP s'appuie sur TCP, port 80 par défaut.</li></ul></div>
+<li>HTTP s'appuie sur TCP (jusqu'à HTTP/2), port 80 par défaut.</li></ul></div>
 <p class="small">Dans le simulateur, le navigateur envoie un GET avec un en-tête <code>Host</code>, et le serveur web répond avec <code>Content-Type</code> et <code>Content-Length</code>. Tu peux lire ce texte brut dans le détail d'un échange.</p>` },
     {
       id: 'codes', title: 'Les codes d\'état HTTP', html: () => `
@@ -200,27 +200,27 @@ ${diagCodes({ n: ['Information', 'Succès', 'Redirection', 'Erreur client', 'Err
 <tr><td class="ok"><code>204</code></td><td>No Content</td><td>c'est fait, mais il n'y a rien à renvoyer</td></tr>
 <tr><td><code>301</code></td><td>Moved Permanently</td><td>la page a déménagé définitivement ; la nouvelle adresse est dans l'en-tête <code>Location</code></td></tr>
 <tr><td><code>302</code></td><td>Found</td><td>redirection temporaire (après une connexion, par exemple)</td></tr>
-<tr><td><code>304</code></td><td>Not Modified</td><td>« ta copie en cache est encore bonne » : rien n'est retransmis</td></tr>
+<tr><td><code>304</code></td><td>Not Modified</td><td>« ta copie en cache est encore bonne » : le navigateur avait demandé si la ressource avait changé, et le contenu n'est pas renvoyé</td></tr>
 <tr><td class="ko"><code>400</code></td><td>Bad Request</td><td>la requête est mal formée</td></tr>
 <tr><td class="ko"><code>401</code></td><td>Unauthorized</td><td>il faut s'identifier d'abord</td></tr>
-<tr><td class="ko"><code>403</code></td><td>Forbidden</td><td>le serveur sait qui tu es, mais tu n'as pas le droit</td></tr>
+<tr><td class="ko"><code>403</code></td><td>Forbidden</td><td>le serveur refuse : tu n'as pas le droit (s'identifier, ou s'identifier autrement, n'y changerait rien)</td></tr>
 <tr><td class="ko"><code>404</code></td><td>Not Found</td><td>cette ressource n'existe pas (ou plus) sur ce serveur</td></tr>
-<tr><td class="ko"><code>500</code></td><td>Internal Server Error</td><td>le programme du serveur a planté</td></tr>
-<tr><td class="ko"><code>502</code></td><td>Bad Gateway</td><td>un serveur intermédiaire n'a pas obtenu de réponse valable du serveur derrière lui</td></tr>
+<tr><td class="ko"><code>500</code></td><td>Internal Server Error</td><td>le programme du serveur a rencontré une erreur inattendue (souvent un bug)</td></tr>
+<tr><td class="ko"><code>502</code></td><td>Bad Gateway</td><td>un serveur intermédiaire (passerelle, proxy) a reçu une réponse invalide du serveur derrière lui (s'il n'en reçoit aucune à temps, c'est un <code>504</code>)</td></tr>
 <tr><td class="ko"><code>503</code></td><td>Service Unavailable</td><td>serveur surchargé ou en maintenance</td></tr></table>
 <h3>Lire un code comme un technicien</h3>
 <p>Le code d'état est un outil de diagnostic précieux, parce qu'il te dit <b>jusqu'où ça a marché</b>. Prends une page « 404 » : pour que tu la voies, il a fallu que le DNS réponde, que le routage fonctionne dans les deux sens, que la connexion TCP s'ouvre, que la requête arrive et que le serveur web réponde. <b>Le réseau va donc très bien</b> ! C'est juste le chemin demandé qui n'existe pas.</p>
 <p>À l'inverse, si ton navigateur affiche « impossible de joindre le serveur » ou « délai dépassé », il n'y a <b>aucun code HTTP</b> : la panne est plus bas (DNS, routage, pare-feu, serveur éteint…). C'est une distinction que tu utiliseras sans cesse en dépannage.</p>
 <table class="cmp"><tr><th>Ce que tu vois</th><th>Ce que ça veut dire</th></tr>
-<tr><td>Un code 4xx ou 5xx</td><td class="ok">le réseau fonctionne ; le problème est dans la demande ou sur le serveur web</td></tr>
+<tr><td>Un code 4xx ou 5xx</td><td class="ok">le réseau fonctionne jusqu'au serveur ; le problème est dans la demande ou côté serveur (un 502 ou un 504 venant d'un proxy peut toutefois cacher une panne derrière lui)</td></tr>
 <tr><td>« Nom introuvable »</td><td class="ko">la résolution DNS a échoué : aucune connexion n'a pu commencer</td></tr>
 <tr><td>« Connexion refusée »</td><td class="ko">la machine répond mais aucun service n'écoute sur ce port (TCP RST)</td></tr>
 <tr><td>« Délai dépassé »</td><td class="ko">pas de réponse du tout : routage, pare-feu, machine éteinte…</td></tr></table>
-<div class="warn"><b>401 ou 403 ?</b> On les confond souvent. 401 : « je ne sais pas qui tu es, identifie-toi ». 403 : « je sais qui tu es, et c'est non ».</div>
+<div class="warn"><b>401 ou 403 ?</b> On les confond souvent. 401 : « je ne sais pas qui tu es, identifie-toi ». 403 : « je sais qui tu es (ou peu importe qui tu es), et c'est non ».</div>
 <div class="tryit"><b>🧪 À essayer</b><p>Dans le réseau d'exemple, ouvre le navigateur d'Alice et va sur <code>http://www.ecole.fr/</code> : réponse 200. Puis essaie <code>http://www.ecole.fr/secret</code> : le serveur web du simulateur ne connaît que la page d'accueil, il répond donc 404. Regarde dans les Échanges : la poignée de main TCP a bien eu lieu dans les deux cas.</p></div>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>1xx information, 2xx succès, 3xx redirection, 4xx erreur du client, 5xx erreur du serveur.</li>
-<li>Un code d'état, quel qu'il soit, prouve que tout le chemin réseau fonctionne.</li></ul></div><div class="tryit"><b>🛠️ À toi de jouer : trois issues, trois diagnostics</b><p>Rien de tel pour retenir la différence entre « le serveur répond mais n'a pas la page », « personne n'écoute sur ce port » et « tout va bien » que de les provoquer toi-même. Regarde à chaque fois l'onglet Échanges : on voit qui a répondu, et comment.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
+<li>Un code d'état, quel qu'il soit, prouve que le chemin réseau fonctionne jusqu'au serveur qui a répondu.</li></ul></div><div class="tryit"><b>🛠️ À toi de jouer : trois issues, trois diagnostics</b><p>Rien de tel pour retenir la différence entre « le serveur répond mais n'a pas la page », « personne n'écoute sur ce port » et « tout va bien » que de les provoquer toi-même. Regarde à chaque fois l'onglet Échanges : on voit qui a répondu, et comment.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
 ` },
     {
       id: 'state', title: 'Sans état, cookies et page à requêtes multiples', html: () => `
@@ -248,7 +248,7 @@ ${diagWaterfall({ time: 'temps →', note: 'D\'abord le HTML, puis tout ce qu\'i
 <li>Les fichiers peuvent venir d'<b>autres serveurs</b> : une police de caractères, une vidéo, une publicité… Chacun demande alors sa propre résolution DNS et sa propre connexion.</li>
 <li>Grâce à l'en-tête <code>Cache-Control</code> et au code <code>304</code>, le navigateur évite de retélécharger ce qu'il a déjà : c'est pour ça qu'un site se charge plus vite la deuxième fois.</li>
 </ul>
-<p class="small">Les versions récentes, HTTP/2 et HTTP/3, font passer toutes ces requêtes en même temps dans une seule connexion. Le principe requête/réponse, les méthodes, les en-têtes et les codes restent les mêmes.</p>
+<p class="small">Les versions récentes, HTTP/2 et HTTP/3, font passer toutes ces requêtes en même temps dans une seule connexion. Elles n'envoient plus du texte lisible mais un format binaire compressé, et HTTP/3 ne roule même plus sur TCP : il utilise QUIC, qui passe par UDP. Le principe requête/réponse, les méthodes, les en-têtes et les codes restent les mêmes.</p>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>HTTP est sans état : chaque requête est indépendante.</li>
 <li>Le cookie (<code>Set-Cookie</code> puis <code>Cookie</code>) permet au serveur de reconnaître un client d'une requête à l'autre.</li>
@@ -271,11 +271,11 @@ ${diagTls({ server: 'Serveur', tunnel: '🔒 GET /profil, cookies, page… tout 
 <li>Le navigateur dit bonjour au serveur en TLS et annonce les méthodes de chiffrement qu'il connaît.</li>
 <li>Le serveur répond en présentant son <b>certificat</b> : une sorte de carte d'identité numérique qui contient son nom de domaine et sa clé publique, signée par une <b>autorité de certification</b>, un organisme que ton système et ton navigateur connaissent et à qui ils font confiance.</li>
 <li>Le navigateur vérifie le certificat : signature valable, date pas dépassée, et surtout <b>le nom correspond au site demandé</b>. Si un test échoue, il affiche un gros avertissement.</li>
-<li>Les deux côtés se mettent d'accord sur une <b>clé de session</b> secrète, sans jamais la faire passer en clair sur le réseau (c'est la partie mathématique, on ne la détaille pas ici).</li>
+<li>Les deux côtés se mettent d'accord sur une <b>clé de session</b> secrète, sans jamais la faire passer en clair sur le réseau (c'est la partie mathématique, on ne la détaille pas ici). En TLS 1.3, la version actuelle, cet accord se fait en réalité dès le premier aller-retour, et le certificat voyage déjà chiffré.</li>
 <li>Toute la suite (le dialogue HTTP) est chiffrée avec cette clé.</li>
 </ol>
 <div class="warn"><b>Le cadenas ne veut pas dire « site honnête »</b>. Il garantit que la connexion est chiffrée et que tu parles bien au propriétaire du nom affiché. Un site d'arnaque peut parfaitement avoir un certificat valide pour <code>banque-securite-connexion.com</code>. Regarde toujours le nom de domaine, pas seulement le cadenas.</div>
-<p>Ce que HTTPS ne cache pas : les adresses IP (le routage en a besoin), et en général le nom du site visité, qui reste visible au début de la connexion et dans les requêtes DNS. Ce qui est caché : le chemin, les paramètres, les cookies, le contenu.</p>
+<p>Ce que HTTPS ne cache pas : les adresses IP (le routage en a besoin), et en général le nom du site visité, qui reste visible au début de la connexion (dans le « bonjour » TLS, un champ appelé SNI) et dans les requêtes DNS. Des techniques récentes (ECH, DNS chiffré) commencent à le masquer, mais elles ne sont pas encore partout. Ce qui est caché : le chemin, les paramètres, les cookies, le contenu.</p>
 <div class="reallife"><b>🏡 Chez toi</b><br>Clique sur le cadenas à gauche de l'adresse dans ton navigateur : tu peux afficher le certificat du site, son nom, l'autorité qui l'a signé et sa date d'expiration. Aujourd'hui, la quasi-totalité du web est en HTTPS, et certains navigateurs signalent même les sites restés en HTTP comme « non sécurisés ».</div>
 <p class="small">Le simulateur reste volontairement en HTTP simple, pour que tu puisses lire chaque requête et chaque réponse en clair dans les Échanges.</p>
 <h3>Le bilan du chapitre</h3>
@@ -321,7 +321,7 @@ ${diagUrl([['https://', C.purple, 'scheme'], ['www.school.edu', C.blue, 'host'],
     {
       id: 'journey', title: 'The full journey of a web page', html: () => `
 <p>You type <code>http://www.school.edu</code>, press Enter, and a page appears. Behind that simple gesture, everything you've learned in the previous chapters works together. Let's run the film frame by frame, from Alice's point of view (<code>192.168.1.10/24</code>, gateway <code>192.168.1.1</code>, DNS <code>192.168.1.2</code>).</p>
-${diagTimeline({ s0: 'The browser splits the URL: scheme http, host www.school.edu, port 80, path /', s1: 'Name resolution: “what is the IP of www.school.edu?” → 192.168.2.10', s2: 'Find the MAC of the next device: the server, or the gateway', s3: 'Open the connection to port 80: SYN, SYN-ACK, ACK', s4: 'Send the request: “GET / HTTP/1.1”', s5: 'Receive the response: “200 OK” + the page\'s HTML code', s6: 'Display it, and ask for the extra files (CSS, images…)', s7: 'Close the connection: FIN, then FIN-ACK' })}
+${diagTimeline({ s0: 'The browser splits the URL: scheme http, host www.school.edu, port 80, path /', s1: 'Name resolution: “what is the IP of www.school.edu?” → 192.168.2.10', s2: 'Find the MAC of the next device: the server, or the gateway', s3: 'Open the connection to port 80: SYN, SYN-ACK, ACK', s4: 'Send the request: “GET / HTTP/1.1”', s5: 'Receive the response: “200 OK” + the page\'s HTML code', s6: 'Display it, and ask for the extra files (CSS, images…)', s7: 'Close the connection: a FIN from each side, then a final ACK' })}
 <h3>Step by step</h3>
 <ol class="steps">
 <li><b>Read the URL.</b> From it the browser works out everything it must do: speak HTTP, on port 80 (no port written), to the machine named <code>www.school.edu</code>, to get <code>/</code>.</li>
@@ -331,7 +331,7 @@ ${diagTimeline({ s0: 'The browser splits the URL: scheme http, host www.school.e
 <li><b>The HTTP request.</b> Through that connection, the browser sends a short text: <code>GET / HTTP/1.1</code>, followed by headers such as <code>Host: www.school.edu</code>. We'll look at it in detail in the next lesson.</li>
 <li><b>The response.</b> The web server sends back <code>HTTP/1.1 200 OK</code>, a few headers, then the content: the page's HTML code.</li>
 <li><b>Display.</b> The browser reads the HTML and draws it. If it finds images, a style sheet or scripts in it, it asks for them in turn: a page is actually several requests.</li>
-<li><b>Closing.</b> Once everything has arrived, the TCP connection is closed cleanly with an exchange of FINs.</li>
+<li><b>Closing.</b> Once everything has arrived, the TCP connection is closed cleanly with an exchange of FINs. The simulator closes it right away; a real browser often keeps the connection open for a little while, to reuse it.</li>
 </ol>
 <h3>And when the server is on another network?</h3>
 <p>That's exactly our case: Alice is in <code>192.168.1.0/24</code>, the server in <code>192.168.2.0/24</code>. For the page, nothing changes. But for the packet, the trip happens in two legs, and something very important happens in the middle:</p>
@@ -357,7 +357,7 @@ ${diagHttp({ req: 'Request (browser → server)', res: 'Response (server → bro
 <h3>Methods: what you want to do</h3>
 <p>The method is the verb of the sentence. The most common ones:</p>
 <table class="cmp"><tr><th>Method</th><th>Meaning</th><th>Example</th></tr>
-<tr><td><code>GET</code></td><td>“Give me this resource.” Changes nothing on the server.</td><td>showing a page, an image</td></tr>
+<tr><td><code>GET</code></td><td>“Give me this resource.” Isn't supposed to change anything on the server (it's called a “safe” method).</td><td>showing a page, an image</td></tr>
 <tr><td><code>POST</code></td><td>“Here is some data, process it.” The data is in the body.</td><td>sending a form, logging in</td></tr>
 <tr><td><code>PUT</code></td><td>“Store this at this location” (create or replace).</td><td>uploading a file through an API</td></tr>
 <tr><td><code>DELETE</code></td><td>“Delete this resource.”</td><td>removing a message through an API</td></tr>
@@ -382,7 +382,7 @@ ${diagHttp({ req: 'Request (browser → server)', res: 'Response (server → bro
 <li>Request = method + path + version, then headers, empty line, optional body.</li>
 <li>Response = version + status code, then headers, empty line, body (the page).</li>
 <li>GET reads, POST sends data. <code>Host</code> says which site you want.</li>
-<li>HTTP relies on TCP, port 80 by default.</li></ul></div>
+<li>HTTP relies on TCP (up to HTTP/2), port 80 by default.</li></ul></div>
 <p class="small">In the simulator, the browser sends a GET with a <code>Host</code> header, and the web server answers with <code>Content-Type</code> and <code>Content-Length</code>. You can read that raw text in an exchange's details.</p>` },
     {
       id: 'codes', title: 'HTTP status codes', html: () => `
@@ -397,27 +397,27 @@ ${diagCodes({ n: ['Information', 'Success', 'Redirection', 'Client error', 'Serv
 <tr><td class="ok"><code>204</code></td><td>No Content</td><td>done, but there's nothing to send back</td></tr>
 <tr><td><code>301</code></td><td>Moved Permanently</td><td>the page has moved for good; the new address is in the <code>Location</code> header</td></tr>
 <tr><td><code>302</code></td><td>Found</td><td>temporary redirect (after logging in, for example)</td></tr>
-<tr><td><code>304</code></td><td>Not Modified</td><td>“your cached copy is still good”: nothing is sent again</td></tr>
+<tr><td><code>304</code></td><td>Not Modified</td><td>“your cached copy is still good”: the browser had asked whether the resource had changed, and the content isn't sent again</td></tr>
 <tr><td class="ko"><code>400</code></td><td>Bad Request</td><td>the request is malformed</td></tr>
 <tr><td class="ko"><code>401</code></td><td>Unauthorized</td><td>you must identify yourself first</td></tr>
-<tr><td class="ko"><code>403</code></td><td>Forbidden</td><td>the server knows who you are, but you're not allowed</td></tr>
+<tr><td class="ko"><code>403</code></td><td>Forbidden</td><td>the server refuses: you're not allowed (logging in, or logging in again, wouldn't change anything)</td></tr>
 <tr><td class="ko"><code>404</code></td><td>Not Found</td><td>this resource doesn't exist (or no longer does) on this server</td></tr>
-<tr><td class="ko"><code>500</code></td><td>Internal Server Error</td><td>the server's program crashed</td></tr>
-<tr><td class="ko"><code>502</code></td><td>Bad Gateway</td><td>an intermediate server didn't get a valid answer from the server behind it</td></tr>
+<tr><td class="ko"><code>500</code></td><td>Internal Server Error</td><td>the server's program hit an unexpected error (often a bug)</td></tr>
+<tr><td class="ko"><code>502</code></td><td>Bad Gateway</td><td>an intermediate server (gateway, proxy) got an invalid answer from the server behind it (if it gets none in time, that's a <code>504</code>)</td></tr>
 <tr><td class="ko"><code>503</code></td><td>Service Unavailable</td><td>server overloaded or under maintenance</td></tr></table>
 <h3>Reading a code like a technician</h3>
 <p>The status code is a precious troubleshooting tool, because it tells you <b>how far things worked</b>. Take a “404” page: for you to see it, DNS had to answer, routing had to work both ways, the TCP connection had to open, the request had to arrive and the web server had to reply. <b>So the network is perfectly fine!</b> It's just the requested path that doesn't exist.</p>
 <p>On the other hand, if your browser shows “can't reach the server” or “timed out”, there is <b>no HTTP code at all</b>: the fault is lower down (DNS, routing, firewall, server switched off…). You'll use this distinction all the time when troubleshooting.</p>
 <table class="cmp"><tr><th>What you see</th><th>What it means</th></tr>
-<tr><td>A 4xx or 5xx code</td><td class="ok">the network works; the problem is in the request or on the web server</td></tr>
+<tr><td>A 4xx or 5xx code</td><td class="ok">the network works up to the server; the problem is in the request or on the server side (a 502 or 504 from a proxy may still hide a fault behind it)</td></tr>
 <tr><td>“Name not found”</td><td class="ko">DNS resolution failed: no connection could even start</td></tr>
 <tr><td>“Connection refused”</td><td class="ko">the machine answers but no service listens on that port (TCP RST)</td></tr>
 <tr><td>“Timed out”</td><td class="ko">no answer at all: routing, firewall, machine off…</td></tr></table>
-<div class="warn"><b>401 or 403?</b> They're often mixed up. 401: “I don't know who you are, identify yourself”. 403: “I know who you are, and the answer is no”.</div>
+<div class="warn"><b>401 or 403?</b> They're often mixed up. 401: “I don't know who you are, identify yourself”. 403: “I know who you are (or it doesn't matter who you are), and the answer is no”.</div>
 <div class="tryit"><b>🧪 Try it</b><p>In the example network, open Alice's browser and go to <code>http://www.school.edu/</code>: response 200. Then try <code>http://www.school.edu/secret</code>: the simulator's web server only knows the home page, so it answers 404. Look in the Exchanges: the TCP handshake did happen in both cases.</p></div>
 <div class="keypoint"><b>Key points</b><ul>
 <li>1xx information, 2xx success, 3xx redirection, 4xx client error, 5xx server error.</li>
-<li>Any status code at all proves the whole network path works.</li></ul></div><div class="tryit"><b>🛠️ Your turn: three outcomes, three diagnoses</b><p>The best way to remember the difference between "the server answers but doesn't have the page", "nobody listens on that port" and "all good" is to trigger them yourself. Each time, look at the Exchanges tab: you'll see who answered, and how.</p><button class="primary" data-ex="2">Load the exercise</button></div>
+<li>Any status code at all proves the network path works up to the server that answered.</li></ul></div><div class="tryit"><b>🛠️ Your turn: three outcomes, three diagnoses</b><p>The best way to remember the difference between "the server answers but doesn't have the page", "nobody listens on that port" and "all good" is to trigger them yourself. Each time, look at the Exchanges tab: you'll see who answered, and how.</p><button class="primary" data-ex="2">Load the exercise</button></div>
 ` },
     {
       id: 'state', title: 'Stateless, cookies and many-request pages', html: () => `
@@ -445,7 +445,7 @@ ${diagWaterfall({ time: 'time →', note: 'First the HTML, then everything it as
 <li>Files can come from <b>other servers</b>: a font, a video, an ad… Each then needs its own DNS resolution and its own connection.</li>
 <li>Thanks to the <code>Cache-Control</code> header and the <code>304</code> code, the browser avoids downloading again what it already has: that's why a site loads faster the second time.</li>
 </ul>
-<p class="small">The recent versions, HTTP/2 and HTTP/3, carry all these requests at the same time over a single connection. The request/response principle, the methods, the headers and the codes stay the same.</p>
+<p class="small">The recent versions, HTTP/2 and HTTP/3, carry all these requests at the same time over a single connection. They no longer send readable text but a compressed binary format, and HTTP/3 doesn't even run over TCP: it uses QUIC, which goes over UDP. The request/response principle, the methods, the headers and the codes stay the same.</p>
 <div class="keypoint"><b>Key points</b><ul>
 <li>HTTP is stateless: each request is independent.</li>
 <li>The cookie (<code>Set-Cookie</code> then <code>Cookie</code>) lets the server recognise a client from one request to the next.</li>
@@ -468,11 +468,11 @@ ${diagTls({ server: 'Server', tunnel: '🔒 GET /profile, cookies, page… all e
 <li>The browser says hello to the server in TLS and lists the encryption methods it knows.</li>
 <li>The server answers by presenting its <b>certificate</b>: a kind of digital ID card holding its domain name and its public key, signed by a <b>certificate authority</b>, an organisation your system and browser know and trust.</li>
 <li>The browser checks the certificate: valid signature, not expired, and above all <b>the name matches the requested site</b>. If a check fails, it shows a big warning.</li>
-<li>Both sides agree on a secret <b>session key</b>, without ever sending it in plain text over the network (that's the mathematical part, we won't detail it here).</li>
+<li>Both sides agree on a secret <b>session key</b>, without ever sending it in plain text over the network (that's the mathematical part, we won't detail it here). In TLS 1.3, the current version, this agreement actually happens in the very first round trip, and the certificate already travels encrypted.</li>
 <li>Everything that follows (the HTTP dialogue) is encrypted with that key.</li>
 </ol>
 <div class="warn"><b>The padlock doesn't mean “honest site”</b>. It guarantees that the connection is encrypted and that you're talking to the owner of the displayed name. A scam site can perfectly well have a valid certificate for <code>bank-secure-login.com</code>. Always look at the domain name, not just the padlock.</div>
-<p>What HTTPS doesn't hide: the IP addresses (routing needs them), and usually the name of the site visited, which remains visible at the start of the connection and in DNS queries. What it does hide: the path, the parameters, the cookies, the content.</p>
+<p>What HTTPS doesn't hide: the IP addresses (routing needs them), and usually the name of the site visited, which remains visible at the start of the connection (in the TLS “hello”, a field called SNI) and in DNS queries. Recent techniques (ECH, encrypted DNS) are starting to hide it, but they aren't everywhere yet. What it does hide: the path, the parameters, the cookies, the content.</p>
 <div class="reallife"><b>🏡 At home</b><br>Click the padlock to the left of the address in your browser: you can display the site's certificate, its name, the authority that signed it and its expiry date. Today almost the whole web runs on HTTPS, and some browsers even flag sites still on HTTP as “not secure”.</div>
 <p class="small">The simulator deliberately sticks to plain HTTP, so you can read every request and every response in clear text in the Exchanges.</p>
 <h3>Chapter summary</h3>

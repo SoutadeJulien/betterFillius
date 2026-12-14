@@ -205,13 +205,13 @@ ${diagElection({ prio: 'Priorité', caption: 'SW1 a la plus petite priorité : i
 <h3>Étape 2 : calculer le coût vers la racine</h3>
 <p>Chaque switch cherche ensuite son <b>meilleur chemin vers la racine</b>. « Meilleur » ne veut pas dire « le moins de sauts », mais « le plus petit <b>coût</b> total ». Chaque lien a un coût qui dépend de sa vitesse : plus il est rapide, moins il coûte.</p>
 <table class="cmp">
-<tr><th>Vitesse du lien</th><th>Coût STP (valeurs classiques)</th></tr>
+<tr><th>Vitesse du lien</th><th>Coût STP (échelle courte, 802.1D-1998)</th></tr>
 <tr><td>10 Mbit/s</td><td>100</td></tr>
 <tr><td>100 Mbit/s</td><td>19</td></tr>
 <tr><td>1 Gbit/s</td><td>4</td></tr>
 <tr><td>10 Gbit/s</td><td>2</td></tr>
 </table>
-<p class="small">Il existe aussi une échelle plus récente, avec des valeurs bien plus grandes, pour distinguer les liens très rapides. Le principe est le même.</p>
+<p class="small">Il existe aussi une échelle « longue », introduite par 802.1t (2001) et reprise par RSTP, avec des valeurs bien plus grandes (par exemple 20 000 pour 1 Gbit/s, 2 000 pour 10 Gbit/s) pour distinguer les liens très rapides. Les switchs Cisco gardent en général l'échelle courte par défaut. Le principe est le même.</p>
 <p>Le coût se propage grâce aux BPDU. La racine annonce un coût de 0. Chaque switch qui reçoit un BPDU ajoute le coût du port par lequel il l'a reçu, et annonce ce nouveau total à ses voisins.</p>
 ${diagBpdu({ b1a: 'racine = SW1', b1b: 'coût annoncé : 0', b2a: 'racine = SW1', b2b: 'coût annoncé : 0 + 4 = 4', c: 'lien 1 Gbit/s : coût 4' })}
 <p>Ici, SW2 reçoit « coût 0 » sur un lien à 1 Gbit/s : son coût vers la racine est 0 + 4 = 4. Il annonce 4 à SW3, qui calcule 4 + 4 = 8. Si un switch reçoit des BPDU par plusieurs ports, il les compare et garde celui qui donne le plus petit total. On voit cela en détail dans la leçon suivante.</p>
@@ -236,7 +236,7 @@ ${diagBpdu({ b1a: 'racine = SW1', b1b: 'coût annoncé : 0', b2a: 'racine = SW1'
 ${diagCost({ cost: 'coût', c2: 'SW3 passe par SW2 :', c3: '4 + 4 = 8 &lt; 19', legend: 'R = port racine · D = port désigné · B = port bloqué (alterné)' }, false)}
 <ol class="steps">
 <li><b>La racine.</b> SW1 est racine : ses deux ports sont <b>désignés</b> (D).</li>
-<li><b>Port racine de SW2.</b> Par le lien direct : 0 + 4 = <b>4</b>. Par SW3 : il faudrait d'abord que SW3 joigne la racine, ce qui coûte au mieux 8, plus 4 = 12. Le port vers SW1 est son <b>port racine</b> (R).</li>
+<li><b>Port racine de SW2.</b> Par le lien direct : 0 + 4 = <b>4</b>. Par SW3 : 4 (lien SW2–SW3) + 19 (lien SW3–SW1) = 23. (Le coût 8 de SW3 ne compte pas ici : il passe justement par SW2.) Le port vers SW1 est son <b>port racine</b> (R).</li>
 <li><b>Port racine de SW3.</b> Par le lien direct à 100 Mbit/s : 0 + 19 = <b>19</b>. Par SW2 : 4 (coût de SW2) + 4 = <b>8</b>. 8 &lt; 19 : son port racine est celui vers <b>SW2</b>, même si ça fait un saut de plus. Le chemin le plus rapide gagne.</li>
 <li><b>Segment SW2–SW3.</b> Qui est désigné ? Celui des deux qui a le plus petit coût vers la racine : SW2 (4) contre SW3 (8). Le port de SW2 est <b>désigné</b>. (Côté SW3, c'est son port racine.)</li>
 <li><b>Segment SW1–SW3.</b> Côté SW1, port désigné (c'est la racine). Côté SW3, le port n'est ni racine ni désigné : il est <b>bloqué</b> (B).</li>
@@ -388,13 +388,13 @@ ${diagElection({ prio: 'Priority', caption: 'SW1 has the lowest priority: it win
 <h3>Step 2: calculating the cost to the root</h3>
 <p>Each switch then looks for its <b>best path to the root</b>. “Best” doesn't mean “fewest hops”, but “lowest total <b>cost</b>”. Each link has a cost that depends on its speed: the faster it is, the less it costs.</p>
 <table class="cmp">
-<tr><th>Link speed</th><th>STP cost (classic values)</th></tr>
+<tr><th>Link speed</th><th>STP cost (short scale, 802.1D-1998)</th></tr>
 <tr><td>10 Mbit/s</td><td>100</td></tr>
 <tr><td>100 Mbit/s</td><td>19</td></tr>
 <tr><td>1 Gbit/s</td><td>4</td></tr>
 <tr><td>10 Gbit/s</td><td>2</td></tr>
 </table>
-<p class="small">There's also a newer scale, with much larger values, to tell very fast links apart. The principle is the same.</p>
+<p class="small">There's also a “long” scale, introduced by 802.1t (2001) and adopted by RSTP, with much larger values (for example 20,000 for 1 Gbit/s, 2,000 for 10 Gbit/s) to tell very fast links apart. Cisco switches generally keep the short scale by default. The principle is the same.</p>
 <p>Cost spreads through BPDUs. The root announces a cost of 0. Each switch receiving a BPDU adds the cost of the port it arrived on, and announces this new total to its neighbours.</p>
 ${diagBpdu({ b1a: 'root = SW1', b1b: 'announced cost: 0', b2a: 'root = SW1', b2b: 'announced cost: 0 + 4 = 4', c: '1 Gbit/s link: cost 4' })}
 <p>Here, SW2 receives “cost 0” on a 1 Gbit/s link: its cost to the root is 0 + 4 = 4. It announces 4 to SW3, which computes 4 + 4 = 8. If a switch receives BPDUs on several ports, it compares them and keeps the one giving the lowest total. We'll look at this in detail in the next lesson.</p>
@@ -419,7 +419,7 @@ ${diagBpdu({ b1a: 'root = SW1', b1b: 'announced cost: 0', b2a: 'root = SW1', b2b
 ${diagCost({ cost: 'cost', c2: 'SW3 goes via SW2:', c3: '4 + 4 = 8 &lt; 19', legend: 'R = root port · D = designated port · B = blocked (alternate) port' }, false)}
 <ol class="steps">
 <li><b>The root.</b> SW1 is root: both its ports are <b>designated</b> (D).</li>
-<li><b>SW2's root port.</b> Via the direct link: 0 + 4 = <b>4</b>. Via SW3: SW3 would first have to reach the root, which costs 8 at best, plus 4 = 12. The port towards SW1 is its <b>root port</b> (R).</li>
+<li><b>SW2's root port.</b> Via the direct link: 0 + 4 = <b>4</b>. Via SW3: 4 (SW2–SW3 link) + 19 (SW3–SW1 link) = 23. (SW3's cost of 8 doesn't count here: it goes through SW2 itself.) The port towards SW1 is its <b>root port</b> (R).</li>
 <li><b>SW3's root port.</b> Via the direct 100 Mbit/s link: 0 + 19 = <b>19</b>. Via SW2: 4 (SW2's cost) + 4 = <b>8</b>. 8 &lt; 19: its root port is the one towards <b>SW2</b>, even though it's one hop more. The fastest path wins.</li>
 <li><b>Segment SW2–SW3.</b> Which is designated? Whichever of the two has the lower cost to the root: SW2 (4) versus SW3 (8). SW2's port is <b>designated</b>. (On SW3's side, it's its root port.)</li>
 <li><b>Segment SW1–SW3.</b> On SW1's side, designated port (it's the root). On SW3's side, the port is neither root nor designated: it's <b>blocked</b> (B).</li>

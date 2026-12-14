@@ -169,7 +169,7 @@ const LESSONS = {
   fr: [
     {
       id: 'why', title: 'Pourquoi IPv6, et à quoi ressemble une adresse', html: () => `
-<p class="lead">Une adresse IPv4 fait 32 bits. Ça donne 2³², soit environ 4,3 milliards d'adresses. Dans les années 1980, quand IPv4 a été conçu, ça paraissait inépuisable : il y avait quelques milliers d'ordinateurs connectés. Aujourd'hui, il y a plus de téléphones que d'humains, sans compter les ordinateurs, les télés, les montres et les caméras connectées.</p>
+<p class="lead">Une adresse IPv4 fait 32 bits. Ça donne 2³², soit environ 4,3 milliards d'adresses. Au début des années 1980, quand IPv4 a été normalisé, ça paraissait inépuisable : il n'y avait que quelques centaines d'ordinateurs connectés. Aujourd'hui, il y a plus de téléphones que d'humains, sans compter les ordinateurs, les télés, les montres et les caméras connectées.</p>
 <h3>L'épuisement d'IPv4</h3>
 <p>Et encore, les 4,3 milliards ne sont pas tous utilisables : des plages entières sont réservées (les adresses privées, le multicast, 127.0.0.0/8…). Les adresses publiques sont distribuées par l'IANA à cinq registres régionaux, qui les distribuent aux opérateurs. L'IANA a donné ses derniers blocs en <b>2011</b>. Le registre européen, le RIPE NCC, a distribué son tout dernier bloc en <b>2019</b>. Aujourd'hui, une adresse IPv4 publique s'achète sur un marché, à plusieurs dizaines de dollars pièce.</p>
 <p>Comment Internet a-t-il tenu ? Avec des rustines :</p>
@@ -177,7 +177,7 @@ const LESSONS = {
 <li><b>Les adresses privées et le NAT</b> (chapitre 12) : toute ta maison partage une seule adresse publique.</li>
 <li><b>Le CGNAT</b> : certains opérateurs vont plus loin et partagent une même adresse publique entre <b>plusieurs clients</b>. Ça marche, mais ça complique les jeux en ligne, l'hébergement d'un serveur chez soi, et l'identification des abus.</li>
 </ul>
-<p>Ces rustines cassent un principe d'origine d'Internet : que n'importe quel appareil puisse en joindre un autre directement. <b>IPv6</b>, normalisé à la fin des années 1990, règle le problème à la racine.</p>
+<p>Ces rustines cassent un principe d'origine d'Internet : que n'importe quel appareil puisse en joindre un autre directement. <b>IPv6</b>, normalisé dans les années 1990 (première version en 1995), règle le problème à la racine.</p>
 <h3>128 bits : un nombre qui donne le vertige</h3>
 <p>Une adresse IPv6 fait <b>128 bits</b> au lieu de 32. Attention, ça ne fait pas 4 fois plus d'adresses : chaque bit ajouté <b>double</b> le nombre de possibilités. On passe de 2³² à 2¹²⁸, soit environ 3,4 × 10³⁸ adresses, c'est-à-dire 340 milliards de milliards de milliards de milliards. Assez pour donner des milliards d'adresses à chaque être humain sans jamais en manquer.</p>
 <h3>Le format : 8 hextets en hexadécimal</h3>
@@ -206,7 +206,7 @@ ${diagAddr({ groups: '8 groupes de 4 chiffres hexadécimaux, séparés par « : 
 <ul>
 <li>on met le <code>::</code> sur la <b>plus longue</b> suite de groupes nuls ;</li>
 <li>en cas d'égalité, sur la <b>première</b> ;</li>
-<li>on ne l'utilise pas pour un seul groupe nul (c'est toléré, mais déconseillé) ;</li>
+<li>on ne l'utilise pas pour un seul groupe nul : la forme serait comprise, mais la RFC 5952 l'interdit dans l'écriture recommandée ;</li>
 <li>on écrit les lettres en minuscules.</li>
 </ul>
 <h3>Exemples : de la forme complète à la forme courte</h3>
@@ -294,7 +294,7 @@ ${diagStruct({ p1: 'Préfixe de routage global', p2: 'Sous-réseau', p3: 'Identi
 </ul>
 <p class="small">Il existe aussi l'<b>anycast</b> : la même adresse est donnée à plusieurs serveurs, et le réseau t'envoie vers le plus proche. C'est très utilisé par les grands serveurs DNS publics.</p>
 <h3>Toutes ces adresses sur une seule carte réseau</h3>
-${diagAddrs({ pc: 'Portable', rows: [['Lien-local', 'fe80::9c4f:2e1a:77b0:51d3', C.teal], ['Globale (stable)', '2001:db8:acad:1:9c4f:2e1a:77b0:51d3', C.blue], ['Globale (temporaire)', '2001:db8:acad:1:5e21:a07c:3b9d:e842', C.blue], ['Locale unique', 'fd12:3456:789a:1::25', C.purple], ['Groupes écoutés', 'ff02::1 · ff02::1:ffb0:51d3', C.orange]], note: 'Une seule interface, cinq lignes : c\'est tout à fait normal en IPv6.' })}
+${diagAddrs({ pc: 'Portable', rows: [['Lien-local', 'fe80::9c4f:2e1a:77b0:51d3', C.teal], ['Globale (stable)', '2001:db8:acad:1:9c4f:2e1a:77b0:51d3', C.blue], ['Globale (temporaire)', '2001:db8:acad:1:5e21:a07c:3b9d:e842', C.blue], ['Locale unique', 'fd12:3456:789a:1::25', C.purple], ['Groupes écoutés', 'ff02::1 · ff02::1:ffb0:51d3 · …', C.orange]], note: 'Une seule interface, cinq lignes : c\'est tout à fait normal en IPv6.' })}
 <div class="keypoint"><b>À retenir</b><ul>
 <li>2 ou 3 au début : globale. fe80 : lien-local. fd : locale unique. ff : multicast. ::1 : bouclage. :: : non spécifiée.</li>
 <li>Toute interface IPv6 a une adresse lien-local, et c'est normal d'en avoir plusieurs autres.</li>
@@ -316,9 +316,9 @@ ${diagSlaac({ r: 'Routeur', rs: '① RS vers ff02::2 : « Il y a un routeur ici 
 <p>Comment le PC choisit-il ses 64 bits ? Historiquement, avec la méthode <b>EUI-64</b>, qui part de l'adresse MAC (48 bits) pour en faire 64 bits. Voyons-la sur la MAC <code>00:1a:2b:3c:4d:5e</code> :</p>
 ${diagEui({ rows: [['Adresse MAC (48 bits)', '00:1a:2b : 3c:4d:5e'], ['① On la coupe en deux', '001a2b | 3c4d5e'], ['② On insère fffe au milieu', '001a2b fffe 3c4d5e', C.purple], ['③ On inverse le 7e bit : 00 → 02', '021a2b fffe 3c4d5e', C.orange]], res: 'Identifiant : 021a:2bff:fe3c:4d5e → s\'écrit 21a:2bff:fe3c:4d5e', note: 'Pourquoi 00 → 02 ? 00 = 0000 0000, et le 7e bit en partant de la gauche passe à 1 : 0000 0010 = 02.' })}
 <p>Résultat : <code>2001:db8:acad:1:21a:2bff:fe3c:4d5e</code>. Astuce : un <code>ff:fe</code> au milieu de l'identifiant trahit presque toujours une adresse EUI-64.</p>
-<p>Problème : la MAC ne change jamais. Ton téléphone aurait le même identifiant dans chaque café, chaque hôtel, chaque réseau, et les sites pourraient te suivre à la trace. C'est pourquoi les systèmes modernes (Windows, macOS, iOS, Android, la plupart des Linux) utilisent par défaut des identifiants <b>aléatoires</b> : une adresse stable mais différente sur chaque réseau, plus des <b>adresses temporaires</b> qui changent régulièrement et servent pour les connexions sortantes. EUI-64 reste courant sur les routeurs et pour l'adresse lien-local de certains équipements.</p>
+<p>Problème : la MAC d'une carte ne change en principe jamais. Ton téléphone aurait le même identifiant dans chaque café, chaque hôtel, chaque réseau, et les sites pourraient te suivre à la trace. C'est pourquoi les systèmes modernes (Windows, macOS, iOS, Android, la plupart des Linux) utilisent par défaut des identifiants <b>aléatoires</b> : une adresse stable mais différente sur chaque réseau, plus des <b>adresses temporaires</b> qui changent régulièrement et servent pour les connexions sortantes. EUI-64 reste courant sur les routeurs et pour l'adresse lien-local de certains équipements.</p>
 <h3>DHCPv6, avec ou sans état</h3>
-<p>SLAAC ne donne qu'une adresse et une passerelle. Et le serveur DNS ? Et si l'administrateur veut contrôler précisément qui a quelle adresse ? C'est là qu'intervient <b>DHCPv6</b>. Des indicateurs (drapeaux) dans le RA disent aux appareils quelle méthode utiliser :</p>
+<p>SLAAC donne une adresse et une passerelle, et le RA peut aussi annoncer un serveur DNS (option RDNSS, ajoutée plus tard). Mais s'il faut d'autres options, ou si l'administrateur veut contrôler précisément qui a quelle adresse ? C'est là qu'intervient <b>DHCPv6</b>. Des indicateurs (drapeaux) dans le RA disent aux appareils quelle méthode utiliser :</p>
 <table class="cmp">
 <tr><th>Méthode</th><th>Adresse</th><th>DNS et autres options</th><th>Passerelle</th></tr>
 <tr><td><b>SLAAC seul</b></td><td>fabriquée par l'appareil</td><td>annoncés dans le RA (option RDNSS)</td><td>le RA</td></tr>
@@ -376,7 +376,7 @@ ${diagNdp({ ns: 'NS vers ff02::1:ff00:20 : « Ta MAC ? »', ignore: 'PC3 n\'est 
 <h3>1. La double pile : parler les deux langues</h3>
 <p>C'est la solution la plus répandue, et sans doute celle de ta box. Chaque appareil a <b>une adresse IPv4 et une adresse IPv6</b>, et utilise l'une ou l'autre selon la destination.</p>
 ${diagDual({ app: 'Navigateur', dns: 'Réponse DNS pour www.exemple.fr', pref: 'les deux existent : IPv6 est essayé en premier', note1: 'Le DNS a deux types d\'enregistrement : A pour IPv4, AAAA pour IPv6.', note2: 'Si IPv6 échoue ou traîne, le navigateur bascule en IPv4.' })}
-<p>Comment l'appareil choisit-il ? Grâce au DNS. Tu connais les enregistrements <b>A</b> (chapitre 6), qui donnent une adresse IPv4. Il existe aussi les enregistrements <b>AAAA</b> (« quad A »), qui donnent une adresse IPv6. Si un nom a les deux, les systèmes modernes préfèrent IPv6, mais lancent aussi IPv4 en parallèle à quelques dizaines de millisecondes d'écart, et gardent la connexion qui répond la première. Cette technique s'appelle <b>Happy Eyeballs</b> : elle évite qu'un IPv6 mal configuré rende un site lent.</p>
+<p>Comment l'appareil choisit-il ? Grâce au DNS. Tu connais les enregistrements <b>A</b> (chapitre 6), qui donnent une adresse IPv4. Il existe aussi les enregistrements <b>AAAA</b> (« quad A »), qui donnent une adresse IPv6. Si un nom a les deux, les systèmes modernes essaient IPv6 en premier. Si la connexion n'a pas abouti après un court délai (250 ms recommandées par la RFC 8305), ils lancent aussi IPv4 en parallèle, et gardent la connexion qui s'établit la première. Cette technique s'appelle <b>Happy Eyeballs</b> : elle évite qu'un IPv6 mal configuré rende un site lent.</p>
 <p>Avantage : simple et robuste. Inconvénient : il faut tout gérer deux fois (adressage, routage, pare-feu), et on ne libère aucune adresse IPv4.</p>
 <h3>2. Les tunnels : traverser un réseau qui ne connaît pas IPv6</h3>
 <p>Imagine deux sites en IPv6, reliés par un réseau qui ne parle qu'IPv4. On peut <b>encapsuler</b> chaque paquet IPv6 dans un paquet IPv4 : le paquet IPv6 voyage comme une simple donnée, et il est déballé à l'autre bout. C'est le même principe que l'encapsulation des couches que tu connais. Il en existe plusieurs variantes (6in4, 6rd, que certains opérateurs ont utilisé pour offrir IPv6 rapidement à leurs abonnés…). Les tunnels sont pratiques pour démarrer, mais ajoutent un en-tête, donc réduisent un peu la taille utile des paquets, et compliquent le dépannage.</p>
@@ -439,7 +439,7 @@ ${diagFw({ lan: 'Réseau local IPv6', fw: 'Pare-feu', in: 'connexion entrante no
   en: [
     {
       id: 'why', title: 'Why IPv6, and what an address looks like', html: () => `
-<p class="lead">An IPv4 address is 32 bits long. That gives 2³², about 4.3 billion addresses. In the 1980s, when IPv4 was designed, it seemed endless: a few thousand computers were connected. Today there are more phones than people, not counting computers, TVs, watches and connected cameras.</p>
+<p class="lead">An IPv4 address is 32 bits long. That gives 2³², about 4.3 billion addresses. In the early 1980s, when IPv4 was standardised, it seemed endless: only a few hundred computers were connected. Today there are more phones than people, not counting computers, TVs, watches and connected cameras.</p>
 <h3>IPv4 exhaustion</h3>
 <p>And not all 4.3 billion are usable: whole ranges are reserved (private addresses, multicast, 127.0.0.0/8…). Public addresses are handed out by IANA to five regional registries, which hand them to operators. IANA gave out its last blocks in <b>2011</b>. The European registry, RIPE NCC, handed out its very last block in <b>2019</b>. Today a public IPv4 address is bought on a market, for tens of dollars each.</p>
 <p>How did the Internet keep going? With patches:</p>
@@ -447,7 +447,7 @@ ${diagFw({ lan: 'Réseau local IPv6', fw: 'Pare-feu', in: 'connexion entrante no
 <li><b>Private addresses and NAT</b> (chapter 12): your whole home shares a single public address.</li>
 <li><b>CGNAT</b>: some operators go further and share one public address between <b>several customers</b>. It works, but it complicates online gaming, hosting a server at home, and tracing abuse.</li>
 </ul>
-<p>These patches break one of the Internet's original principles: that any device can reach any other directly. <b>IPv6</b>, standardised in the late 1990s, fixes the problem at its root.</p>
+<p>These patches break one of the Internet's original principles: that any device can reach any other directly. <b>IPv6</b>, standardised in the 1990s (first version in 1995), fixes the problem at its root.</p>
 <h3>128 bits: a dizzying number</h3>
 <p>An IPv6 address is <b>128 bits</b> instead of 32. Careful, that's not 4 times more addresses: each extra bit <b>doubles</b> the number of possibilities. We go from 2³² to 2¹²⁸, about 3.4 × 10³⁸ addresses, i.e. 340 undecillion. Enough to give billions of addresses to every human being without ever running out.</p>
 <h3>The format: 8 hextets in hexadecimal</h3>
@@ -476,7 +476,7 @@ ${diagAddr({ groups: '8 groups of 4 hexadecimal digits, separated by “:”', r
 <ul>
 <li>put the <code>::</code> on the <b>longest</b> run of zero groups;</li>
 <li>if there's a tie, on the <b>first</b> one;</li>
-<li>don't use it for a single zero group (tolerated, but discouraged);</li>
+<li>don't use it for a single zero group: it would still be understood, but RFC 5952 forbids it in the recommended form;</li>
 <li>write letters in lowercase.</li>
 </ul>
 <h3>Examples: from full form to short form</h3>
@@ -564,7 +564,7 @@ ${diagStruct({ p1: 'Global routing prefix', p2: 'Subnet', p3: 'Interface identif
 </ul>
 <p class="small">There's also <b>anycast</b>: the same address is given to several servers, and the network sends you to the nearest one. It's widely used by big public DNS servers.</p>
 <h3>All these addresses on a single network card</h3>
-${diagAddrs({ pc: 'Laptop', rows: [['Link-local', 'fe80::9c4f:2e1a:77b0:51d3', C.teal], ['Global (stable)', '2001:db8:acad:1:9c4f:2e1a:77b0:51d3', C.blue], ['Global (temporary)', '2001:db8:acad:1:5e21:a07c:3b9d:e842', C.blue], ['Unique local', 'fd12:3456:789a:1::25', C.purple], ['Groups joined', 'ff02::1 · ff02::1:ffb0:51d3', C.orange]], note: 'One interface, five lines: perfectly normal in IPv6.' })}
+${diagAddrs({ pc: 'Laptop', rows: [['Link-local', 'fe80::9c4f:2e1a:77b0:51d3', C.teal], ['Global (stable)', '2001:db8:acad:1:9c4f:2e1a:77b0:51d3', C.blue], ['Global (temporary)', '2001:db8:acad:1:5e21:a07c:3b9d:e842', C.blue], ['Unique local', 'fd12:3456:789a:1::25', C.purple], ['Groups joined', 'ff02::1 · ff02::1:ffb0:51d3 · …', C.orange]], note: 'One interface, five lines: perfectly normal in IPv6.' })}
 <div class="keypoint"><b>Key points</b><ul>
 <li>Starts with 2 or 3: global. fe80: link-local. fd: unique local. ff: multicast. ::1: loopback. ::: unspecified.</li>
 <li>Every IPv6 interface has a link-local address, and having several others is normal.</li>
@@ -586,9 +586,9 @@ ${diagSlaac({ r: 'Router', rs: '① RS to ff02::2: “Is there a router here?”
 <p>How does the PC choose its 64 bits? Historically with the <b>EUI-64</b> method, which turns the MAC address (48 bits) into 64 bits. Let's apply it to the MAC <code>00:1a:2b:3c:4d:5e</code>:</p>
 ${diagEui({ rows: [['MAC address (48 bits)', '00:1a:2b : 3c:4d:5e'], ['① Cut it in half', '001a2b | 3c4d5e'], ['② Insert fffe in the middle', '001a2b fffe 3c4d5e', C.purple], ['③ Flip the 7th bit: 00 → 02', '021a2b fffe 3c4d5e', C.orange]], res: 'Identifier: 021a:2bff:fe3c:4d5e → written 21a:2bff:fe3c:4d5e', note: 'Why 00 → 02? 00 = 0000 0000, and the 7th bit from the left becomes 1: 0000 0010 = 02.' })}
 <p>Result: <code>2001:db8:acad:1:21a:2bff:fe3c:4d5e</code>. Tip: an <code>ff:fe</code> in the middle of the identifier almost always gives away an EUI-64 address.</p>
-<p>The problem: the MAC never changes. Your phone would have the same identifier in every café, every hotel, every network, and websites could track you. That's why modern systems (Windows, macOS, iOS, Android, most Linux) use <b>random</b> identifiers by default: a stable address that differs on each network, plus <b>temporary addresses</b> that change regularly and are used for outgoing connections. EUI-64 remains common on routers and for the link-local address of some equipment.</p>
+<p>The problem: a card's MAC normally never changes. Your phone would have the same identifier in every café, every hotel, every network, and websites could track you. That's why modern systems (Windows, macOS, iOS, Android, most Linux) use <b>random</b> identifiers by default: a stable address that differs on each network, plus <b>temporary addresses</b> that change regularly and are used for outgoing connections. EUI-64 remains common on routers and for the link-local address of some equipment.</p>
 <h3>DHCPv6, stateless or stateful</h3>
-<p>SLAAC only provides an address and a gateway. What about the DNS server? And what if the administrator wants precise control over who has which address? That's where <b>DHCPv6</b> comes in. Flags in the RA tell devices which method to use:</p>
+<p>SLAAC provides an address and a gateway, and the RA can also announce a DNS server (the RDNSS option, added later). But what if other options are needed, or the administrator wants precise control over who has which address? That's where <b>DHCPv6</b> comes in. Flags in the RA tell devices which method to use:</p>
 <table class="cmp">
 <tr><th>Method</th><th>Address</th><th>DNS and other options</th><th>Gateway</th></tr>
 <tr><td><b>SLAAC only</b></td><td>built by the device</td><td>announced in the RA (RDNSS option)</td><td>the RA</td></tr>
@@ -646,7 +646,7 @@ ${diagNdp({ ns: 'NS to ff02::1:ff00:20: “Your MAC?”', ignore: 'PC3 isn\'t in
 <h3>1. Dual stack: speaking both languages</h3>
 <p>This is the most widespread solution, and probably your home router's. Each device has <b>an IPv4 address and an IPv6 address</b>, and uses one or the other depending on the destination.</p>
 ${diagDual({ app: 'Browser', dns: 'DNS answer for www.example.com', pref: 'both exist: IPv6 is tried first', note1: 'DNS has two record types: A for IPv4, AAAA for IPv6.', note2: 'If IPv6 fails or lags, the browser falls back to IPv4.' })}
-<p>How does the device choose? Through DNS. You know <b>A</b> records (chapter 6), which give an IPv4 address. There are also <b>AAAA</b> (“quad A”) records, which give an IPv6 address. If a name has both, modern systems prefer IPv6, but also start IPv4 in parallel a few tens of milliseconds later, and keep whichever connection answers first. This technique is called <b>Happy Eyeballs</b>: it stops a badly configured IPv6 from making a site slow.</p>
+<p>How does the device choose? Through DNS. You know <b>A</b> records (chapter 6), which give an IPv4 address. There are also <b>AAAA</b> (“quad A”) records, which give an IPv6 address. If a name has both, modern systems try IPv6 first. If the connection hasn't succeeded after a short delay (250 ms recommended by RFC 8305), they also start IPv4 in parallel, and keep whichever connection is established first. This technique is called <b>Happy Eyeballs</b>: it stops a badly configured IPv6 from making a site slow.</p>
 <p>Advantage: simple and robust. Drawback: everything must be managed twice (addressing, routing, firewall), and no IPv4 address is freed.</p>
 <h3>2. Tunnels: crossing a network that doesn't know IPv6</h3>
 <p>Picture two IPv6 sites linked by a network that only speaks IPv4. You can <b>encapsulate</b> each IPv6 packet inside an IPv4 packet: the IPv6 packet travels as plain data and is unwrapped at the other end. It's the same principle as the layer encapsulation you already know. There are several variants (6in4, 6rd, which some operators used to offer IPv6 to their customers quickly…). Tunnels are handy to get started, but they add a header, which slightly reduces the usable packet size, and they make troubleshooting harder.</p>

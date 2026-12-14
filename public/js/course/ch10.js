@@ -48,7 +48,7 @@ const diagBuild = L => {
     const fcs = layer === 2 ? `${box(532, y, 48, 30, C.muted + '33', C.muted, 5)}${txt(556, y + 20, 'FCS', { size: 11, weight: 700, fill: C.muted })}` : '';
     return `${txt(20, y + 20, name, { anchor: 'start', weight: 700, size: 12.5 })}${heads}${box(382, y, 148, 30, '#fef9c3', '#facc15', 5)}${txt(456, y + 20, L.data, { size: 11.5, weight: 700, fill: '#a16207' })}${fcs}
       ${txt(600, y + 20, L.layer + ' ' + layer, { anchor: 'start', size: 11, fill: C.muted })}`; }).join('')}
-  ${txt(20, 220, L.pdu[4], { anchor: 'start', weight: 700, size: 12.5 })}${txt(375, 220, '01000101 00000000 00000010 1011…', { mono: true, size: 12, fill: C.slate })}${txt(600, 220, L.layer + ' 1', { anchor: 'start', size: 11, fill: C.muted })}
+  ${txt(20, 220, L.pdu[4], { anchor: 'start', weight: 700, size: 12.5 })}${txt(375, 220, '10101010 10101010 10101010 1010…', { mono: true, size: 12, fill: C.slate })}${txt(600, 220, L.layer + ' 1', { anchor: 'start', size: 11, fill: C.muted })}
   ${arrow(150, 40, 150, 210, 'orange', { w: 2 })}${txt(340, 252, L.foot, { size: 11.5, fill: C.slate, italic: true })}
 `);
 };
@@ -104,7 +104,7 @@ ${diagPeers({ server: 'Serveur-Web', app: 'Application', tr: 'Transport', net: '
 <li>Intérêts : indépendance, normalisation (interopérabilité), dépannage méthodique.</li></ul></div>` },
     {
       id: 'layers', title: 'Le modèle OSI et ses 7 couches', html: () => `
-<p>Le modèle <b>OSI</b> (Open Systems Interconnection) a été publié par l'ISO au début des années 1980. Il découpe la communication en <b>7 couches</b>, numérotées de 1 (en bas, le câble) à 7 (en haut, l'application). Les protocoles OSI eux-mêmes n'ont presque pas été utilisés, mais le modèle est resté <b>la référence</b> : c'est lui qu'on utilise pour enseigner et pour parler des réseaux. Quand on dit « un switch de niveau 2 », c'est de la couche 2 de l'OSI qu'il s'agit.</p>
+<p>Le modèle <b>OSI</b> (Open Systems Interconnection) a été publié par l'ISO en 1984 (norme ISO 7498), après plusieurs années de travaux. Il découpe la communication en <b>7 couches</b>, numérotées de 1 (en bas, le câble) à 7 (en haut, l'application). Les protocoles OSI eux-mêmes n'ont presque pas été utilisés, mais le modèle est resté <b>la référence</b> : c'est lui qu'on utilise pour enseigner et pour parler des réseaux. Quand on dit « un switch de niveau 2 », c'est de la couche 2 de l'OSI qu'il s'agit.</p>
 ${diagOsi({ h1: 'n°', h2: 'Couche et rôle', h3: 'Exemples', rows: [
   ['Application', 'les services réseau utilisés par les logiciels', 'HTTP, DNS, DHCP, SMTP'],
   ['Présentation', 'le format des données : encodage, compression', 'UTF-8, JPEG, chiffrement'],
@@ -209,7 +209,7 @@ ${diagPath({ d: ['Alice', 'Switch', 'Routeur', 'Serveur'], l: ['Appli', 'Transpo
 <tr><td><b>IETF</b> (Internet Engineering Task Force)</td><td>les protocoles d'Internet, couches 3 à 7, publiés dans des documents appelés <b>RFC</b></td><td>IP, TCP, UDP, DNS, DHCP, HTTP</td></tr>
 <tr><td><b>IEEE</b> (Institute of Electrical and Electronics Engineers)</td><td>les couches 1 et 2 des réseaux locaux : la famille de normes <b>802</b></td><td>802.3 = Ethernet, 802.11 = Wi‑Fi, 802.1Q = VLAN</td></tr>
 <tr><td><b>ISO</b> (Organisation internationale de normalisation)</td><td>des normes dans tous les domaines, dont le modèle OSI</td><td>le modèle OSI en 7 couches</td></tr></table>
-<p>Une particularité de l'IETF : n'importe qui peut participer, et les RFC sont gratuites et publiques. C'est une des raisons du succès d'Internet. Tu croiseras aussi l'<b>IANA</b>, qui gère les numéros officiels (les ports bien connus comme 80 ou 53, la distribution des blocs d'adresses IP), et le <b>W3C</b>, qui normalise les langages du web comme HTML et CSS.</p>
+<p>Une particularité de l'IETF : n'importe qui peut participer, et les RFC sont gratuites et publiques. C'est une des raisons du succès d'Internet. Tu croiseras aussi l'<b>IANA</b>, qui gère les numéros officiels (les ports bien connus comme 80 ou 53, la distribution des blocs d'adresses IP), et le <b>W3C</b>, qui normalise des technologies du web comme CSS (le HTML, lui, est aujourd'hui maintenu par un autre groupe, le WHATWG).</p>
 <h3>Le bilan du chapitre</h3>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Les couches rendent le réseau modulaire : indépendance, interopérabilité, dépannage méthodique.</li>
@@ -248,7 +248,7 @@ ${diagPeers({ server: 'Server-Web', app: 'Application', tr: 'Transport', net: 'N
 <li>Benefits: independence, standardisation (interoperability), methodical troubleshooting.</li></ul></div>` },
     {
       id: 'layers', title: 'The OSI model and its 7 layers', html: () => `
-<p>The <b>OSI</b> model (Open Systems Interconnection) was published by ISO in the early 1980s. It splits communication into <b>7 layers</b>, numbered from 1 (at the bottom, the cable) to 7 (at the top, the application). The OSI protocols themselves were hardly ever used, but the model remained <b>the reference</b>: it's what we use to teach and talk about networks. When people say “a layer 2 switch”, they mean layer 2 of OSI.</p>
+<p>The <b>OSI</b> model (Open Systems Interconnection) was published by ISO in 1984 (standard ISO 7498), after several years of work. It splits communication into <b>7 layers</b>, numbered from 1 (at the bottom, the cable) to 7 (at the top, the application). The OSI protocols themselves were hardly ever used, but the model remained <b>the reference</b>: it's what we use to teach and talk about networks. When people say “a layer 2 switch”, they mean layer 2 of OSI.</p>
 ${diagOsi({ h1: 'no.', h2: 'Layer and role', h3: 'Examples', rows: [
   ['Application', 'the network services used by software', 'HTTP, DNS, DHCP, SMTP'],
   ['Presentation', 'data format: encoding, compression', 'UTF-8, JPEG, encryption'],
@@ -353,7 +353,7 @@ ${diagPath({ d: ['Alice', 'Switch', 'Router', 'Server'], l: ['App', 'Transport',
 <tr><td><b>IETF</b> (Internet Engineering Task Force)</td><td>Internet protocols, layers 3 to 7, published in documents called <b>RFCs</b></td><td>IP, TCP, UDP, DNS, DHCP, HTTP</td></tr>
 <tr><td><b>IEEE</b> (Institute of Electrical and Electronics Engineers)</td><td>layers 1 and 2 of local networks: the <b>802</b> family of standards</td><td>802.3 = Ethernet, 802.11 = Wi‑Fi, 802.1Q = VLAN</td></tr>
 <tr><td><b>ISO</b> (International Organization for Standardization)</td><td>standards in every field, including the OSI model</td><td>the 7-layer OSI model</td></tr></table>
-<p>One special thing about the IETF: anyone can take part, and RFCs are free and public. That's one of the reasons the Internet succeeded. You'll also meet <b>IANA</b>, which manages official numbers (well-known ports like 80 or 53, the distribution of IP address blocks), and the <b>W3C</b>, which standardises web languages such as HTML and CSS.</p>
+<p>One special thing about the IETF: anyone can take part, and RFCs are free and public. That's one of the reasons the Internet succeeded. You'll also meet <b>IANA</b>, which manages official numbers (well-known ports like 80 or 53, the distribution of IP address blocks), and the <b>W3C</b>, which standardises web technologies such as CSS (HTML itself is now maintained by another group, the WHATWG).</p>
 <h3>Chapter summary</h3>
 <div class="keypoint"><b>Key points</b><ul>
 <li>Layers make the network modular: independence, interoperability, methodical troubleshooting.</li>

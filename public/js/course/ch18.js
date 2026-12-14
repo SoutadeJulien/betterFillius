@@ -191,9 +191,10 @@ ${diagJobs({ jobs: [['Découvrir', 'trouver ses voisins', 'et leurs réseaux'], 
 <tr><td>Réseau directement connecté</td><td>0</td></tr>
 <tr><td>Route statique</td><td>1</td></tr>
 <tr><td>BGP externe (eBGP)</td><td>20</td></tr>
-<tr><td>EIGRP</td><td>90</td></tr>
+<tr><td>EIGRP (routes internes)</td><td>90</td></tr>
 <tr><td>OSPF</td><td>110</td></tr>
 <tr><td>RIP</td><td>120</td></tr>
+<tr><td>EIGRP (routes externes)</td><td>170</td></tr>
 <tr><td>BGP interne (iBGP)</td><td>200</td></tr>
 </table>
 ${diagAD({ rip1: 'Annonce RIP', rip2: '10.5.0.0/16 · 2 sauts · DA 120', ospf1: 'Annonce OSPF', ospf2: '10.5.0.0/16 · coût 30 · DA 110', table: 'Table de routage de R1', via: 'apprise par OSPF', why: '110 &lt; 120 : OSPF l\'emporte', note: 'On ne compare jamais 2 sauts et un coût de 30 : on compare la confiance dans la source.' })}
@@ -216,7 +217,7 @@ ${diagAD({ rip1: 'Annonce RIP', rip2: '10.5.0.0/16 · 2 sauts · DA 120', ospf1:
 <h3>Le principe : du bouche-à-oreille</h3>
 <p>« Vecteur de distance », ça veut dire que pour chaque réseau, le routeur ne connaît que deux choses : une <b>distance</b> (la métrique) et une <b>direction</b> (le voisin à qui envoyer). Il ne voit pas le plan du réseau. Il sait juste « 10.3.0.0, c'est à 2 sauts, par là ».</p>
 ${diagRip({ net: 'réseau', ann3: 'R3 : « 10.3.0.0 à 0 saut »', ann2: 'R2 : « 10.3.0.0 à 1 saut »', t1: '10.3/16 : 2 · via R2', t2: '10.3/16 : 1 · via R3', t3: '10.3/16 : 0 · direct', note: 'Chaque routeur ajoute 1 à ce que son voisin annonce, et garde la plus petite valeur.' })}
-<p>Suivons-le pas à pas, en comptant comme Cisco : la métrique d'une route, c'est le nombre de routeurs à traverser après soi.</p>
+<p>Suivons-le pas à pas, en comptant comme Cisco : la métrique d'une route, c'est le nombre de routeurs à traverser après soi. (Petite précision : dans le vrai message RIP, ce « +1 » est déjà ajouté par l'émetteur, et R3 envoie donc la valeur 1. Les tables obtenues sont les mêmes.)</p>
 <ol class="steps">
 <li>R3 est directement connecté à <code>10.3.0.0/16</code>. Il l'annonce à R2 : « je l'atteins à 0 saut ».</li>
 <li>R2 ajoute 1 (il faut passer par R3) et inscrit : <code>10.3.0.0/16</code>, métrique 1, via R3. Puis il l'annonce à R1 : « je l'atteins à 1 saut ».</li>
@@ -322,7 +323,7 @@ ${diagAS({ igp1: 'OSPF à l\'intérieur', igp2: 'IS-IS à l\'intérieur', igp3: 
       id: 'converge', title: 'Une panne en direct : la convergence, et le bilan', html: () => `
 <p class="lead">Pour finir, mettons tout ensemble. Reprenons le réseau de la leçon OSPF, et coupons le lien entre C et D. Que se passe-t-il, seconde par seconde ?</p>
 <p>Avant la panne, A envoyait tout ce qui allait vers B, D et E par C (revois le tableau de Dijkstra). Le lien C–D tombe.</p>
-${diagTimeline({ ev: [['t = 0', 'le lien C–D', 'est coupé'], ['détection', 'C et D voient', 'l\'interface tomber'], ['inondation', 'C et D diffusent', 'de nouvelles LSA'], ['calcul', 'chaque routeur', 'relance Dijkstra'], ['convergé', 'nouvelles tables', 'cohérentes partout']], note: 'Avec OSPF, tout cela prend en général moins d\'une seconde à quelques secondes.' })}
+${diagTimeline({ ev: [['t = 0', 'le lien C–D', 'est coupé'], ['détection', 'C et D voient', 'l\'interface tomber'], ['inondation', 'C et D diffusent', 'de nouvelles LSA'], ['calcul', 'chaque routeur', 'relance Dijkstra'], ['convergé', 'nouvelles tables', 'cohérentes partout']], note: 'Si la panne est vue tout de suite, OSPF fait tout cela en moins d\'une seconde à quelques secondes.' })}
 <ol class="steps">
 <li><b>Détection.</b> Si le câble est directement branché entre C et D, leurs interfaces passent à « down » immédiatement. Si un switch se trouve au milieu, l'interface reste allumée : il faut alors attendre que les Hello cessent pendant l'intervalle dead (40 s par défaut). C'est pour ça qu'on règle parfois des timers plus courts.</li>
 <li><b>Inondation.</b> C et D émettent de nouvelles LSA : « je n'ai plus de lien vers D », « je n'ai plus de lien vers C ». Elles se propagent à tous les routeurs.</li>
@@ -394,9 +395,10 @@ ${diagJobs({ jobs: [['Discover', 'find its neighbours', 'and their networks'], [
 <tr><td>Directly connected network</td><td>0</td></tr>
 <tr><td>Static route</td><td>1</td></tr>
 <tr><td>External BGP (eBGP)</td><td>20</td></tr>
-<tr><td>EIGRP</td><td>90</td></tr>
+<tr><td>EIGRP (internal routes)</td><td>90</td></tr>
 <tr><td>OSPF</td><td>110</td></tr>
 <tr><td>RIP</td><td>120</td></tr>
+<tr><td>EIGRP (external routes)</td><td>170</td></tr>
 <tr><td>Internal BGP (iBGP)</td><td>200</td></tr>
 </table>
 ${diagAD({ rip1: 'RIP announcement', rip2: '10.5.0.0/16 · 2 hops · AD 120', ospf1: 'OSPF announcement', ospf2: '10.5.0.0/16 · cost 30 · AD 110', table: 'R1 routing table', via: 'learned through OSPF', why: '110 &lt; 120: OSPF wins', note: 'You never compare 2 hops with a cost of 30: you compare trust in the source.' })}
@@ -419,7 +421,7 @@ ${diagAD({ rip1: 'RIP announcement', rip2: '10.5.0.0/16 · 2 hops · AD 120', os
 <h3>The principle: word of mouth</h3>
 <p>“Distance vector” means that for each network, the router only knows two things: a <b>distance</b> (the metric) and a <b>direction</b> (the neighbour to send to). It doesn't see the network map. It just knows “10.3.0.0 is 2 hops away, that way”.</p>
 ${diagRip({ net: 'network', ann3: 'R3: “10.3.0.0 at 0 hops”', ann2: 'R2: “10.3.0.0 at 1 hop”', t1: '10.3/16: 2 · via R2', t2: '10.3/16: 1 · via R3', t3: '10.3/16: 0 · direct', note: 'Each router adds 1 to what its neighbour announces and keeps the smallest value.' })}
-<p>Let's follow it step by step, counting the Cisco way: a route's metric is the number of routers to cross after yourself.</p>
+<p>Let's follow it step by step, counting the Cisco way: a route's metric is the number of routers to cross after yourself. (A small detail: in the real RIP message, this “+1” is already added by the sender, so R3 actually sends the value 1. The resulting tables are the same.)</p>
 <ol class="steps">
 <li>R3 is directly connected to <code>10.3.0.0/16</code>. It announces it to R2: “I reach it at 0 hops”.</li>
 <li>R2 adds 1 (it has to go through R3) and records: <code>10.3.0.0/16</code>, metric 1, via R3. Then it announces it to R1: “I reach it at 1 hop”.</li>
@@ -525,7 +527,7 @@ ${diagAS({ igp1: 'OSPF inside', igp2: 'IS-IS inside', igp3: 'OSPF inside', note:
       id: 'converge', title: 'A live failure: convergence, and the wrap-up', html: () => `
 <p class="lead">To finish, let's put it all together. Take the network from the OSPF lesson and cut the link between C and D. What happens, second by second?</p>
 <p>Before the failure, A sent everything for B, D and E through C (look back at the Dijkstra table). The C–D link goes down.</p>
-${diagTimeline({ ev: [['t = 0', 'the C–D link', 'is cut'], ['detection', 'C and D see', 'the interface drop'], ['flooding', 'C and D send', 'new LSAs'], ['computing', 'every router', 'reruns Dijkstra'], ['converged', 'new tables', 'consistent everywhere']], note: 'With OSPF, all this usually takes under a second to a few seconds.' })}
+${diagTimeline({ ev: [['t = 0', 'the C–D link', 'is cut'], ['detection', 'C and D see', 'the interface drop'], ['flooding', 'C and D send', 'new LSAs'], ['computing', 'every router', 'reruns Dijkstra'], ['converged', 'new tables', 'consistent everywhere']], note: 'If the failure is seen at once, OSPF does all this in under a second to a few seconds.' })}
 <ol class="steps">
 <li><b>Detection.</b> If the cable runs directly between C and D, their interfaces go “down” immediately. If there's a switch in between, the interface stays up: you then have to wait for the Hellos to stop for the dead interval (40 s by default). That's why shorter timers are sometimes configured.</li>
 <li><b>Flooding.</b> C and D send new LSAs: “I no longer have a link to D”, “I no longer have a link to C”. They spread to every router.</li>

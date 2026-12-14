@@ -339,7 +339,7 @@ ${diagGateway({ net1: 'Réseau 192.168.1.0 /24', net2: 'Réseau 192.168.2.0 /24'
 <li>Il <b>relie des réseaux différents</b> (là où le switch relie les appareils d'un même réseau).</li>
 <li>Pour chaque paquet reçu, il regarde l'<b>IP de destination</b> et choisit par quelle interface le renvoyer.</li>
 <li>Il <b>arrête les broadcasts</b> : un cri lancé dans un réseau ne passe pas dans l'autre.</li>
-<li>Il n'est pas la destination des paquets qu'il fait suivre : il les transmet sans changer l'IP source ni l'IP destination.</li></ul>
+<li>Il n'est pas la destination des paquets qu'il fait suivre : il les transmet sans changer l'IP source ni l'IP destination (sauf s'il fait du NAT, comme ta box : on le verra au chapitre 12).</li></ul>
 <div class="analogy"><b>🏤 Le bureau de poste du quartier</b><br>Pour une lettre à ton voisin, tu la glisses toi-même dans sa boîte. Pour une lettre vers une autre ville, tu la déposes au bureau de poste <b>de ton quartier</b>, pas à celui d'une autre ville où tu ne peux pas aller à pied. La passerelle, c'est l'adresse de ce bureau de poste de proximité.</div>
 <div class="warn"><b>Erreurs fréquentes avec la passerelle</b><ul>
 <li><b>Passerelle oubliée</b> : l'appareil parle à son réseau, mais à rien d'autre (« aucune route vers… » dans le simulateur).</li>
@@ -363,8 +363,8 @@ ${diagGateway({ net1: 'Réseau 192.168.1.0 /24', net2: 'Réseau 192.168.2.0 /24'
 
 <h3>Quelques adresses à reconnaître</h3>
 <table class="cmp"><tr><th>Adresse</th><th>Ce qu'elle veut dire</th></tr>
-<tr><td><code>127.0.0.1</code></td><td>« moi-même » (boucle locale) : un appareil qui se parle à lui-même, pratique pour tester</td></tr>
-<tr><td><code>169.254.x.x</code></td><td>l'appareil voulait une adresse par DHCP et <b>personne n'a répondu</b> : il s'en est inventé une. Si tu vois ça, cherche du côté du DHCP</td></tr>
+<tr><td><code>127.0.0.1</code></td><td>« moi-même » (boucle locale) : un appareil qui se parle à lui-même, pratique pour tester (en fait, tout le bloc <code>127.x.x.x</code> est réservé à cet usage)</td></tr>
+<tr><td><code>169.254.x.x</code></td><td>en général, l'appareil voulait une adresse par DHCP et <b>personne n'a répondu</b> : il s'en est inventé une. Si tu vois ça, cherche du côté du DHCP</td></tr>
 <tr><td><code>x.x.x.0</code> (en /24)</td><td>l'adresse du réseau lui-même, pas celle d'un appareil</td></tr>
 <tr><td><code>x.x.x.255</code> (en /24)</td><td>« tout le monde dans le réseau » (broadcast)</td></tr>
 <tr><td><code>255.255.255.255</code></td><td>broadcast « tout le monde sur mon réseau local », quelle que soit son adresse</td></tr>
@@ -561,7 +561,7 @@ ${diagGateway({ net1: 'Network 192.168.1.0 /24', net2: 'Network 192.168.2.0 /24'
 <li>It <b>connects different networks</b> (whereas the switch connects devices on the same network).</li>
 <li>For each packet received, it looks at the <b>destination IP</b> and chooses which interface to send it out of.</li>
 <li>It <b>stops broadcasts</b>: a shout on one network does not cross into the other.</li>
-<li>It is not the destination of the packets it forwards: it passes them on without changing the source or destination IP.</li></ul>
+<li>It is not the destination of the packets it forwards: it passes them on without changing the source or destination IP (unless it does NAT, like your box: we'll see that in chapter 12).</li></ul>
 <div class="analogy"><b>🏤 The neighbourhood post office</b><br>For a letter to your neighbour, you drop it in their mailbox yourself. For a letter to another city, you take it to the post office <b>in your neighbourhood</b>, not to one in another city you can't walk to. The gateway is the address of that local post office.</div>
 <div class="warn"><b>Common gateway mistakes</b><ul>
 <li><b>Forgotten gateway</b>: the device talks to its network, but to nothing else (“no route to…” in the simulator).</li>
@@ -585,8 +585,8 @@ ${diagGateway({ net1: 'Network 192.168.1.0 /24', net2: 'Network 192.168.2.0 /24'
 
 <h3>A few addresses to recognise</h3>
 <table class="cmp"><tr><th>Address</th><th>What it means</th></tr>
-<tr><td><code>127.0.0.1</code></td><td>“myself” (loopback): a device talking to itself, handy for testing</td></tr>
-<tr><td><code>169.254.x.x</code></td><td>the device wanted an address by DHCP and <b>nobody answered</b>: it made one up. If you see this, look at DHCP</td></tr>
+<tr><td><code>127.0.0.1</code></td><td>“myself” (loopback): a device talking to itself, handy for testing (in fact, the whole <code>127.x.x.x</code> block is reserved for this)</td></tr>
+<tr><td><code>169.254.x.x</code></td><td>usually, the device wanted an address by DHCP and <b>nobody answered</b>: it made one up. If you see this, look at DHCP</td></tr>
 <tr><td><code>x.x.x.0</code> (in /24)</td><td>the address of the network itself, not of a device</td></tr>
 <tr><td><code>x.x.x.255</code> (in /24)</td><td>“everyone on the network” (broadcast)</td></tr>
 <tr><td><code>255.255.255.255</code></td><td>broadcast “everyone on my local network”, whatever its address</td></tr>

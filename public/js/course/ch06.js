@@ -157,12 +157,12 @@ ${diagDns({ dns: 'Serveur DNS', web: 'Serveur Web', q: 'Quelle est l\'IP de www.
 <p>Le besoin est apparu dès les débuts d'Internet (le réseau ARPANET, dans les années 1970). À l'époque, la solution était toute simple : un fichier texte, une ligne par machine, « adresse, puis nom ». Chaque ordinateur en gardait une copie.</p>
 ${diagHosts({ file: 'Le fichier hosts', comment: '# IP           nom', www: 'www.monsite.fr', mail: 'mail.monsite.fr', problem: 'Pourquoi ça n\'a pas tenu', p1: 'Un seul fichier pour tout le réseau,', p2: 'recopié régulièrement partout.', p3: 'Des milliers de machines plus tard :', p4: 'énorme, et jamais à jour.', birth: '1983 : naissance du DNS' })}
 <p>Ce fichier était tenu à jour par un seul organisme, et chaque machine devait le retélécharger régulièrement. Avec quelques centaines d'ordinateurs, ça passait. Avec des milliers, puis des millions, c'était intenable : le fichier grossissait sans cesse, il y avait des conflits de noms, et les copies étaient toujours en retard. Le DNS a été conçu pour remplacer ce fichier unique par un <b>annuaire réparti</b> entre des milliers de serveurs, chacun responsable d'un petit morceau.</p>
-<p>Le fichier hosts n'a pas disparu pour autant : il existe encore sur ton ordinateur, et il est consulté <b>avant</b> le DNS. On s'en sert pour des tests (forcer un nom vers une machine de développement), et certains logiciels malveillants le modifient pour détourner des sites. La ligne <code>127.0.0.1 localhost</code> en est l'exemple classique : <code>localhost</code> désigne toujours ta propre machine. Le simulateur connaît d'ailleurs ce nom sans rien demander à personne : essaie <code>ping localhost</code>.</p>
+<p>Le fichier hosts n'a pas disparu pour autant : il existe encore sur ton ordinateur, et il est en général consulté <b>avant</b> le DNS. On s'en sert pour des tests (forcer un nom vers une machine de développement), et certains logiciels malveillants le modifient pour détourner des sites. La ligne <code>127.0.0.1 localhost</code> en est l'exemple classique : <code>localhost</code> désigne toujours ta propre machine. Le simulateur connaît d'ailleurs ce nom sans rien demander à personne : essaie <code>ping localhost</code>.</p>
 
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Le DNS traduit un <b>nom</b> en <b>adresse IP</b> : c'est la résolution de nom.</li>
 <li>La question DNS passe <b>avant</b> la connexion au site. Pas de réponse, pas de connexion.</li>
-<li>Avant le DNS, un simple fichier <b>hosts</b> faisait ce travail. Il existe toujours et passe en premier.</li></ul></div>
+<li>Avant le DNS, un simple fichier <b>hosts</b> faisait ce travail. Il existe toujours et passe en général en premier.</li></ul></div>
 <p class="small">Dans le simulateur, les échanges DNS sont les enveloppes <b style="color:#a855f7">violettes</b>.</p>` },
     {
       id: 'setup', title: 'Mettre en place un DNS', html: () => `
@@ -171,7 +171,7 @@ ${diagSetup({ server: 'Côté serveur DNS', name: 'Nom', www: 'www.monsite.fr', 
 
 <h3>Côté serveur : les enregistrements</h3>
 <p>Un serveur DNS, c'est d'abord une liste. Chaque ligne s'appelle un <b>enregistrement</b> (en anglais <i>record</i>). Le type le plus courant est l'enregistrement <b>A</b> (pour <i>Address</i>) : il associe un nom à une adresse IPv4. C'est le seul type que gère le simulateur, et c'est déjà l'essentiel. On verra les autres types un peu plus loin.</p>
-<p>Le serveur DNS est une machine comme une autre : il a sa propre adresse IP (ici <code>192.168.1.2</code>), et il écoute les questions sur le <b>port 53</b>, en UDP. Ne t'inquiète pas pour ces deux mots, le chapitre 8 les explique : retiens juste que « port 53 » veut dire « le service DNS de cette machine ».</p>
+<p>Le serveur DNS est une machine comme une autre : il a sa propre adresse IP (ici <code>192.168.1.2</code>), et il écoute les questions sur le <b>port 53</b>, en UDP (et parfois en TCP, on le verra au chapitre 8). Ne t'inquiète pas pour ces deux mots, le chapitre 8 les explique : retiens juste que « port 53 » veut dire « le service DNS de cette machine ».</p>
 
 <h3>Côté client : le champ « Serveur DNS »</h3>
 <p>Chaque client a un réglage de plus que les trois que tu connais (IP, masque, passerelle) : l'adresse du <b>serveur DNS</b> à interroger. C'est le quatrième réglage réseau indispensable d'un poste.</p>
@@ -197,7 +197,7 @@ ${diagNslookup({ www: 'www.monsite.fr', l1: 'Serveur DNS : 192.168.1.2', l2: 'No
 <ol class="steps"><li>La première ligne te dit <b>à qui</b> la question a été posée. C'est la valeur du champ DNS de la machine. Si ce n'est pas l'adresse que tu attendais, tu as déjà trouvé ton problème.</li>
 <li>Ensuite vient le nom tel qu'il a été demandé. Vérifie-le : une lettre en trop ou en moins et c'est un autre nom.</li>
 <li>Enfin l'adresse IP obtenue. Compare-la à l'IP réelle du serveur : un enregistrement peut exister mais être faux (une IP mal recopiée, par exemple).</li></ol>
-<p>Sur un vrai ordinateur, la sortie est un peu plus bavarde. Tu verras souvent la mention « Réponse ne faisant pas autorité » (<i>Non-authoritative answer</i>). Pas de panique : cela veut seulement dire que la réponse vient du cache d'un résolveur, et pas directement du serveur officiel du domaine. C'est le cas le plus courant, et c'est normal.</p>
+<p>Sur un vrai ordinateur, la sortie est un peu plus bavarde. Tu verras souvent la mention « Réponse ne faisant pas autorité » (<i>Non-authoritative answer</i>). Pas de panique : cela veut seulement dire que la réponse vient d'un résolveur (souvent de son cache), et pas directement du serveur officiel du domaine. C'est le cas le plus courant, et c'est normal.</p>
 
 <h3>Les trois erreurs classiques</h3>
 <p>Chaque message correspond à une situation précise. Apprends à les distinguer, ça fait gagner beaucoup de temps.</p>
@@ -249,7 +249,7 @@ ${diagName({ fqdn: 'Le nom complet (FQDN) : www.monsite.fr.', dom: 'monsite', tl
 <p>Dans le simulateur, un seul serveur connaît tous les noms. Sur Internet, il y a des centaines de millions de noms de domaine, qui changent en permanence : aucun serveur ne pourrait tous les retenir. L'arbre de la leçon précédente sert justement à découper le travail.</p>
 ${diagTree({ root: 'racine « . »', dom: 'monsite.fr', www: 'www.monsite.fr', resolver: 'Le résolveur (ta box, ton FAI)', r1: 'interroge la racine, puis .fr, puis monsite.fr', r2: 'et garde la réponse en cache' })}
 <p>Chaque nœud de l'arbre ne connaît que ses enfants directs. On dit qu'il leur <b>délègue</b> la suite :</p>
-<ol class="steps"><li>Les serveurs <b>racine</b> savent quels serveurs gèrent <code>.fr</code>, <code>.com</code>, etc. Il en existe 13 « identités » (de <code>a.root-servers.net</code> à <code>m.root-servers.net</code>), recopiées en des centaines d'exemplaires dans le monde.</li>
+<ol class="steps"><li>Les serveurs <b>racine</b> savent quels serveurs gèrent <code>.fr</code>, <code>.com</code>, etc. Il en existe 13 « identités » (de <code>a.root-servers.net</code> à <code>m.root-servers.net</code>), recopiées en plus de 2 000 exemplaires dans le monde : chaque identité garde la même adresse partout, et ta question part vers l'exemplaire le plus proche (une technique appelée <i>anycast</i>).</li>
 <li>Les serveurs de <code>.fr</code> savent quels serveurs gèrent <code>monsite.fr</code>. Ils ne connaissent pas <code>www.monsite.fr</code>.</li>
 <li>Les serveurs de <code>monsite.fr</code> connaissent enfin l'adresse de <code>www.monsite.fr</code>. On dit qu'ils font <b>autorité</b> sur ce domaine : ce sont eux qui ont la réponse officielle.</li></ol>
 
@@ -295,7 +295,7 @@ ${diagZone({ title: '; zone monsite.fr', nameH: 'Nom', valH: 'Valeur', dom: 'mon
 
 <h3>Quelques précisions utiles</h3>
 <p><b>CNAME.</b> Quand un résolveur demande <code>blog.monsite.fr</code>, le serveur répond « c'est un alias de <code>www.monsite.fr</code> », et la recherche continue sur ce nouveau nom jusqu'à trouver un enregistrement A. L'intérêt : si l'IP du serveur change, on ne modifie qu'une seule ligne (celle de <code>www</code>), et tous les alias suivent.</p>
-<p><b>MX.</b> Quand quelqu'un écrit à <code>contact@monsite.fr</code>, son serveur de messagerie demande au DNS « quel est le MX de <code>monsite.fr</code> ? ». Le nombre devant le nom (10) est une <b>priorité</b> : s'il y a plusieurs MX, on essaie d'abord celui qui a le plus petit nombre. Un MX désigne un <b>nom</b>, jamais directement une IP : il faut ensuite un enregistrement A pour ce nom.</p>
+<p><b>MX.</b> Quand quelqu'un écrit à <code>contact@monsite.fr</code>, son serveur de messagerie demande au DNS « quel est le MX de <code>monsite.fr</code> ? ». Le nombre devant le nom (10) est une <b>priorité</b> : s'il y a plusieurs MX, on essaie d'abord celui qui a le plus petit nombre. Un MX désigne un <b>nom</b>, jamais directement une IP : il faut ensuite un enregistrement A (ou AAAA) pour ce nom.</p>
 <p><b>NS.</b> Ce sont eux qui réalisent la délégation vue à la leçon précédente. Les serveurs de <code>.fr</code> gardent des enregistrements NS pour <code>monsite.fr</code> : c'est leur façon de dire « pour ce domaine, va voir ces serveurs-là ».</p>
 <p><b>PTR.</b> La résolution <b>inverse</b> sert surtout aux outils et aux journaux : un serveur qui voit arriver une connexion depuis une IP peut demander « à quel nom correspond-elle ? ». Petite curiosité : pour rester dans la logique « de droite à gauche », l'adresse est écrite à l'envers, dans un domaine spécial : <code>30.1.168.192.in-addr.arpa</code>. Les serveurs de messagerie s'en servent aussi pour repérer les expéditeurs douteux.</p>
 <div class="warn"><b>Le simulateur ne gère que les enregistrements A</b><br>Ses requêtes s'affichent « DNS requête A ». Les autres types sont à connaître pour la culture réseau et les examens, mais tu ne pourras pas les créer dans le simulateur.</div>
@@ -321,12 +321,12 @@ ${diagPoison({ victim: 'Clients', resolver: 'Résolveur', bad: 'cache : www → 
 <h3>Le DNS chiffré</h3>
 <p>Par défaut, les questions DNS voyagent <b>en clair</b> : n'importe qui sur le trajet (le Wi-Fi public d'un café, par exemple) peut voir la liste des sites que tu consultes, même si les pages elles-mêmes sont chiffrées. Deux techniques récentes chiffrent les échanges entre ton appareil et le résolveur :</p>
 <ul><li><b>DoT</b> (<i>DNS over TLS</i>) : le DNS dans un tunnel chiffré, sur un port dédié (853).</li>
-<li><b>DoH</b> (<i>DNS over HTTPS</i>) : le DNS caché dans du trafic web chiffré ordinaire. Les navigateurs récents le proposent dans leurs réglages.</li></ul>
+<li><b>DoH</b> (<i>DNS over HTTPS</i>) : le DNS caché dans du trafic web chiffré ordinaire, sur le port 443 du HTTPS. Les navigateurs récents le proposent dans leurs réglages.</li></ul>
 <p>Attention à ne pas confondre : le chiffrement protège la <b>confidentialité</b> du trajet (personne ne lit tes questions), DNSSEC protège l'<b>authenticité</b> des réponses (personne ne les falsifie). Ce sont deux protections complémentaires.</p>
 
 <h3>Récapitulatif du chapitre</h3>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>Le DNS traduit les <b>noms</b> en <b>adresses IP</b>. Le fichier <b>hosts</b> en est l'ancêtre, et il est toujours consulté en premier.</li>
+<li>Le DNS traduit les <b>noms</b> en <b>adresses IP</b>. Le fichier <b>hosts</b> en est l'ancêtre, et il est en général consulté en premier.</li>
 <li>Un client a besoin de l'IP de son <b>serveur DNS</b> (pas celle du site). Le serveur répond grâce à ses <b>enregistrements</b> ; dans le simulateur, des enregistrements <b>A</b>, sur le port 53.</li>
 <li><code>nslookup</code> teste la traduction seule. Champ vide, <b>NXDOMAIN</b> et « ne répond pas » sont trois pannes différentes.</li>
 <li>Les noms forment un <b>arbre</b> lu de droite à gauche : racine, TLD, domaine, sous-domaine. Le <b>FQDN</b> est le nom complet.</li>
@@ -356,12 +356,12 @@ ${diagDns({ dns: 'DNS server', web: 'Web server', q: 'What is the IP of www.mysi
 <p>The need appeared in the early days of the Internet (the ARPANET network, in the 1970s). Back then the solution was very simple: a text file, one line per machine, “address, then name”. Every computer kept a copy.</p>
 ${diagHosts({ file: 'The hosts file', comment: '# IP           name', www: 'www.mysite.com', mail: 'mail.mysite.com', problem: 'Why it didn\'t last', p1: 'A single file for the whole network,', p2: 'copied everywhere, again and again.', p3: 'Thousands of machines later:', p4: 'huge, and never up to date.', birth: '1983: DNS is born' })}
 <p>This file was maintained by a single organisation, and every machine had to download it again regularly. With a few hundred computers, it worked. With thousands, then millions, it was unmanageable: the file kept growing, names clashed, and copies were always out of date. DNS was designed to replace that single file with a <b>distributed directory</b> spread over thousands of servers, each responsible for a small piece.</p>
-<p>The hosts file hasn't disappeared, though: it still exists on your computer, and it is checked <b>before</b> DNS. People use it for testing (forcing a name to a development machine), and some malware edits it to hijack websites. The line <code>127.0.0.1 localhost</code> is the classic example: <code>localhost</code> always means your own machine. The simulator knows that name too without asking anyone: try <code>ping localhost</code>.</p>
+<p>The hosts file hasn't disappeared, though: it still exists on your computer, and it is usually checked <b>before</b> DNS. People use it for testing (forcing a name to a development machine), and some malware edits it to hijack websites. The line <code>127.0.0.1 localhost</code> is the classic example: <code>localhost</code> always means your own machine. The simulator knows that name too without asking anyone: try <code>ping localhost</code>.</p>
 
 <div class="keypoint"><b>Key points</b><ul>
 <li>DNS translates a <b>name</b> into an <b>IP address</b>: that's name resolution.</li>
 <li>The DNS question comes <b>before</b> connecting to the site. No answer, no connection.</li>
-<li>Before DNS, a simple <b>hosts</b> file did the job. It still exists and is checked first.</li></ul></div>
+<li>Before DNS, a simple <b>hosts</b> file did the job. It still exists and is usually checked first.</li></ul></div>
 <p class="small">In the simulator, DNS exchanges are the <b style="color:#a855f7">purple</b> envelopes.</p>` },
     {
       id: 'setup', title: 'Setting up DNS', html: () => `
@@ -370,7 +370,7 @@ ${diagSetup({ server: 'DNS server side', name: 'Name', www: 'www.mysite.com', ma
 
 <h3>Server side: records</h3>
 <p>A DNS server is first of all a list. Each line is called a <b>record</b>. The most common type is the <b>A</b> record (for <i>Address</i>): it links a name to an IPv4 address. It's the only type the simulator handles, and it's already the essential one. We'll see the other types a bit later.</p>
-<p>The DNS server is a machine like any other: it has its own IP address (here <code>192.168.1.2</code>), and it listens for questions on <b>port 53</b>, over UDP. Don't worry about those two words, chapter 8 explains them: just remember that “port 53” means “this machine's DNS service”.</p>
+<p>The DNS server is a machine like any other: it has its own IP address (here <code>192.168.1.2</code>), and it listens for questions on <b>port 53</b>, over UDP (and sometimes TCP, as chapter 8 shows). Don't worry about those two words, chapter 8 explains them: just remember that “port 53” means “this machine's DNS service”.</p>
 
 <h3>Client side: the “DNS server” field</h3>
 <p>Each client has one more setting than the three you know (IP, mask, gateway): the address of the <b>DNS server</b> to ask. It's the fourth essential network setting of a computer.</p>
@@ -396,7 +396,7 @@ ${diagNslookup({ www: 'www.mysite.com', l1: 'DNS server : 192.168.1.2', l2: 'Nam
 <ol class="steps"><li>The first line tells you <b>whom</b> the question was asked. It's the value of the machine's DNS field. If it isn't the address you expected, you've already found your problem.</li>
 <li>Next comes the name as it was requested. Check it: one letter too many or too few and it's a different name.</li>
 <li>Finally the IP address obtained. Compare it with the server's real IP: a record can exist and still be wrong (a mistyped IP, for example).</li></ol>
-<p>On a real computer, the output is a little more talkative. You'll often see “Non-authoritative answer”. Don't panic: it only means the answer came from a resolver's cache, not directly from the domain's official server. That's the most common case, and it's normal.</p>
+<p>On a real computer, the output is a little more talkative. You'll often see “Non-authoritative answer”. Don't panic: it only means the answer came from a resolver (often from its cache), not directly from the domain's official server. That's the most common case, and it's normal.</p>
 
 <h3>The three classic errors</h3>
 <p>Each message matches a precise situation. Learn to tell them apart: it saves a lot of time.</p>
@@ -448,7 +448,7 @@ ${diagName({ fqdn: 'The full name (FQDN): www.mysite.com.', dom: 'mysite', tld: 
 <p>In the simulator, a single server knows every name. On the Internet there are hundreds of millions of domain names, constantly changing: no server could remember them all. The tree from the previous lesson is exactly what splits up the work.</p>
 ${diagTree({ root: 'root “.”', dom: 'mysite.com', www: 'www.mysite.com', resolver: 'The resolver (your box, your ISP)', r1: 'asks the root, then .com, then mysite.com', r2: 'and keeps the answer in cache' })}
 <p>Each node of the tree only knows its direct children. We say it <b>delegates</b> the rest to them:</p>
-<ol class="steps"><li>The <b>root</b> servers know which servers handle <code>.fr</code>, <code>.com</code>, etc. There are 13 root “identities” (from <code>a.root-servers.net</code> to <code>m.root-servers.net</code>), copied in hundreds of places around the world.</li>
+<ol class="steps"><li>The <b>root</b> servers know which servers handle <code>.fr</code>, <code>.com</code>, etc. There are 13 root “identities” (from <code>a.root-servers.net</code> to <code>m.root-servers.net</code>), copied in more than 2,000 places around the world: each identity keeps the same address everywhere, and your question goes to the nearest copy (a technique called <i>anycast</i>).</li>
 <li>The <code>.com</code> servers know which servers handle <code>mysite.com</code>. They don't know <code>www.mysite.com</code>.</li>
 <li>The <code>mysite.com</code> servers finally know the address of <code>www.mysite.com</code>. They are said to be <b>authoritative</b> for that domain: they hold the official answer.</li></ol>
 
@@ -494,7 +494,7 @@ ${diagZone({ title: '; zone mysite.com', nameH: 'Name', valH: 'Value', dom: 'mys
 
 <h3>A few useful details</h3>
 <p><b>CNAME.</b> When a resolver asks for <code>blog.mysite.com</code>, the server answers “it's an alias of <code>www.mysite.com</code>”, and the lookup carries on with that new name until it finds an A record. The benefit: if the server's IP changes, you only edit one line (the <code>www</code> one), and all the aliases follow.</p>
-<p><b>MX.</b> When someone writes to <code>contact@mysite.com</code>, their mail server asks DNS “what is the MX of <code>mysite.com</code>?”. The number in front of the name (10) is a <b>priority</b>: with several MX records, the one with the smallest number is tried first. An MX points to a <b>name</b>, never directly to an IP: that name then needs an A record.</p>
+<p><b>MX.</b> When someone writes to <code>contact@mysite.com</code>, their mail server asks DNS “what is the MX of <code>mysite.com</code>?”. The number in front of the name (10) is a <b>priority</b>: with several MX records, the one with the smallest number is tried first. An MX points to a <b>name</b>, never directly to an IP: that name then needs an A (or AAAA) record.</p>
 <p><b>NS.</b> These are what perform the delegation seen in the previous lesson. The <code>.com</code> servers keep NS records for <code>mysite.com</code>: that's their way of saying “for this domain, go and ask those servers”.</p>
 <p><b>PTR.</b> <b>Reverse</b> resolution is mainly used by tools and logs: a server seeing a connection from an IP can ask “which name matches it?”. A small curiosity: to stay with the “right to left” logic, the address is written backwards, in a special domain: <code>30.1.168.192.in-addr.arpa</code>. Mail servers also use it to spot dubious senders.</p>
 <div class="warn"><b>The simulator only handles A records</b><br>Its queries show up as “DNS query A”. The other types are worth knowing for general networking knowledge and exams, but you can't create them in the simulator.</div>
@@ -520,12 +520,12 @@ ${diagPoison({ victim: 'Clients', resolver: 'Resolver', bad: 'cache: www → att
 <h3>Encrypted DNS</h3>
 <p>By default, DNS questions travel <b>in clear text</b>: anyone along the path (a café's public Wi-Fi, for example) can see the list of sites you visit, even if the pages themselves are encrypted. Two recent techniques encrypt the exchanges between your device and the resolver:</p>
 <ul><li><b>DoT</b> (<i>DNS over TLS</i>): DNS inside an encrypted tunnel, on a dedicated port (853).</li>
-<li><b>DoH</b> (<i>DNS over HTTPS</i>): DNS hidden inside ordinary encrypted web traffic. Recent browsers offer it in their settings.</li></ul>
+<li><b>DoH</b> (<i>DNS over HTTPS</i>): DNS hidden inside ordinary encrypted web traffic, on HTTPS port 443. Recent browsers offer it in their settings.</li></ul>
 <p>Don't mix them up: encryption protects the <b>confidentiality</b> of the trip (nobody reads your questions), DNSSEC protects the <b>authenticity</b> of the answers (nobody forges them). They are two complementary protections.</p>
 
 <h3>Chapter summary</h3>
 <div class="keypoint"><b>Key points</b><ul>
-<li>DNS translates <b>names</b> into <b>IP addresses</b>. The <b>hosts</b> file is its ancestor, and it's still checked first.</li>
+<li>DNS translates <b>names</b> into <b>IP addresses</b>. The <b>hosts</b> file is its ancestor, and it's usually checked first.</li>
 <li>A client needs the IP of its <b>DNS server</b> (not the site's). The server answers from its <b>records</b>; in the simulator, <b>A</b> records, on port 53.</li>
 <li><code>nslookup</code> tests the translation alone. Empty field, <b>NXDOMAIN</b> and “does not respond” are three different faults.</li>
 <li>Names form a <b>tree</b> read right to left: root, TLD, domain, subdomain. The <b>FQDN</b> is the full name.</li>

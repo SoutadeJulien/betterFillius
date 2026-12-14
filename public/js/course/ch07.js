@@ -150,13 +150,13 @@ ${diagDora({ client: 'Nouveau portable', noIp: 'pas encore d\'IP', server: 'Serv
 <li>Le message contient la <b>MAC du client</b> et un numéro de transaction (<b>xid</b>), tiré au hasard.</li></ul>
 
 <h3>2. OFFER : « Je te propose ceci »</h3>
-<p>Chaque serveur DHCP qui entend le DISCOVER choisit une adresse libre dans sa réserve et la <b>propose</b>, avec tous les réglages qui vont avec. Comme le client n'a pas encore d'IP, la réponse ne peut pas simplement lui être adressée comme d'habitude : selon ce que le client a demandé, le serveur l'envoie en broadcast ou directement à sa MAC. Dans le simulateur, c'est un broadcast.</p>
+<p>Chaque serveur DHCP qui entend le DISCOVER choisit une adresse libre dans sa réserve et la <b>propose</b>, avec tous les réglages qui vont avec. Comme le client n'a pas encore d'IP, la réponse ne peut pas simplement lui être adressée comme d'habitude : selon ce que le client a demandé (un drapeau « broadcast » dans son DISCOVER), le serveur l'envoie en broadcast ou directement à sa MAC. Dans le simulateur, c'est un broadcast.</p>
 
 <h3>3. REQUEST : « D'accord, je prends celle-là »</h3>
 <p>Le client accepte l'offre. Surprise : ce message est <b>encore un broadcast</b>, avec toujours <code>0.0.0.0</code> comme source. Pourquoi ? D'abord, le client n'a pas encore le droit d'utiliser l'adresse : elle n'est pas confirmée. Ensuite, s'il y avait plusieurs serveurs, tous doivent apprendre lequel a été choisi : le REQUEST contient l'identifiant du serveur retenu, et les autres comprennent que leur offre est déclinée et remettent leur adresse en réserve.</p>
 
 <h3>4. ACK : « C'est noté, elle est à toi »</h3>
-<p>Le serveur confirme (<i>acknowledge</i>), enregistre le <b>bail</b> (cette MAC a cette IP, pour telle durée) et renvoie les réglages définitifs. Le client les applique : à partir de là, il a une IP et peut communiquer normalement.</p>
+<p>Le serveur confirme (<i>acknowledge</i>), enregistre le <b>bail</b> (cette MAC a cette IP, pour telle durée) et renvoie les réglages définitifs. Comme l'OFFER, l'ACK part en broadcast ou directement vers le client, selon le drapeau « broadcast » que le client a mis dans sa demande (dans le simulateur, c'est un broadcast). Le client applique les réglages : à partir de là, il a une IP et peut communiquer normalement.</p>
 <p>Il existe aussi un refus, le <b>NAK</b> : le serveur répond « non » si le client réclame une adresse qui n'est pas valable, par exemple un portable qui revient de chez lui et redemande son ancienne adresse <code>192.168.1.x</code> sur le réseau de l'école. Le client recommence alors tout le DORA depuis le début.</p>
 
 <h3>Les ports : 67 et 68</h3>
@@ -164,7 +164,7 @@ ${diagDora({ client: 'Nouveau portable', noIp: 'pas encore d\'IP', server: 'Serv
 
 <h3>Ce que contient l'offre</h3>
 ${diagOffer({ title: 'Contenu d\'un OFFER (et de l\'ACK)', f1: 'IP proposée', f2: 'Masque', f3: 'Passerelle', f4: 'Serveur DNS', f5: 'Durée du bail', v5: '86400 s (24 h)', f6: 'Serveur DHCP', f7: 'MAC du client', side: 'Comment le client s\'y retrouve', s1: 'Tous les clients reçoivent', s2: 'le broadcast. Chacun garde', s3: 'seulement la réponse qui', s4: 'porte SA MAC et SON xid.', s5: 'Les autres l\'ignorent,', s6: 'comme une lettre mal adressée.' })}
-<p>Ce sont exactement les quatre réglages que tu tapais à la main, plus la durée du bail et l'adresse du serveur. Dans le simulateur, clique sur un message DHCP dans l'onglet Échanges : tu retrouves tous ces champs dans le détail.</p>
+<p>Ce sont exactement les quatre réglages que tu tapais à la main, plus la durée du bail et l'adresse du serveur. Dans le simulateur, clique sur un message DHCP dans l'onglet Échanges : tu retrouves ces champs dans le détail, sauf la durée du bail, que le simulateur ne gère pas.</p>
 <div class="keypoint"><b>Conséquence importante du broadcast</b><br>Un routeur ne relaie pas les broadcasts. Le DISCOVER reste donc dans le réseau local : <b>le serveur DHCP doit être dans le même réseau que ses clients</b>, sauf si on met en place un relais (dernière leçon).</div>
 <p class="small">Dans le simulateur, les échanges DHCP sont les enveloppes <b style="color:#f97316">orange</b>. Les appareils en mode DHCP font leur demande au lancement de la simulation, ou quand tu tapes la commande <code>dhcp</code> dans leur terminal : tu y vois alors chaque étape s'afficher.</p>
 <div class="tryit"><b>🛠️ À toi de jouer : regarder le DORA passer</b><p>Lire le DORA, c'est bien ; le voir, c'est mieux. Un portable, un serveur DHCP déjà configuré : relance la demande d'adresse et retrouve les quatre messages dans l'onglet Échanges.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
@@ -236,7 +236,7 @@ ${diagRelay({ client: 'Portable', noIp: 'pas encore d\'IP', server: 'Serveur DHC
 <div class="warn"><b>Le simulateur n'a pas de relais DHCP</b><br>Dans le simulateur, le serveur DHCP doit être dans le même réseau que ses clients. Si tu le places derrière un routeur, les DISCOVER s'arrêtent au routeur et les clients restent sans adresse. Le relais est à connaître en théorie, c'est un grand classique des examens.</div>
 
 <h3>Personne ne répond : l'adresse 169.254</h3>
-<p>Et si aucun serveur ne répond du tout (câble débranché, serveur arrêté, pas de relais) ? Le client réessaie plusieurs fois. Puis, sur la plupart des systèmes (Windows, macOS, beaucoup de Linux), il s'attribue lui-même une adresse dans la plage <code>169.254.0.0/16</code>. Ce mécanisme s'appelle <b>APIPA</b> (<i>Automatic Private IP Addressing</i>) chez Microsoft ; on parle plus généralement d'adresse <b>lien-local</b>.</p>
+<p>Et si aucun serveur ne répond du tout (câble débranché, serveur arrêté, pas de relais) ? Le client réessaie plusieurs fois. Puis, sur la plupart des systèmes (Windows, macOS, certaines distributions Linux), il s'attribue lui-même une adresse dans la plage <code>169.254.0.0/16</code>. Ce mécanisme s'appelle <b>APIPA</b> (<i>Automatic Private IP Addressing</i>) chez Microsoft ; on parle plus généralement d'adresse <b>lien-local</b>.</p>
 <ol class="steps"><li>Le client tire une adresse au hasard, par exemple <code>169.254.83.17</code>, avec le masque <code>255.255.0.0</code>.</li>
 <li>Il vérifie par ARP que personne d'autre ne l'utilise déjà.</li>
 <li>Il la garde, <b>sans passerelle ni DNS</b>, et continue de chercher un serveur DHCP en arrière-plan.</li></ol>
@@ -319,13 +319,13 @@ ${diagDora({ client: 'New laptop', noIp: 'no IP yet', server: 'DHCP server', d: 
 <li>The message contains the <b>client's MAC</b> and a transaction number (<b>xid</b>), picked at random.</li></ul>
 
 <h3>2. OFFER: “Here's what I suggest”</h3>
-<p>Every DHCP server that hears the DISCOVER picks a free address from its reserve and <b>offers</b> it, together with all the settings that go with it. Since the client has no IP yet, the reply can't simply be addressed to it as usual: depending on what the client asked for, the server sends it as a broadcast or directly to its MAC. In the simulator, it's a broadcast.</p>
+<p>Every DHCP server that hears the DISCOVER picks a free address from its reserve and <b>offers</b> it, together with all the settings that go with it. Since the client has no IP yet, the reply can't simply be addressed to it as usual: depending on what the client asked for (a “broadcast” flag in its DISCOVER), the server sends it as a broadcast or directly to its MAC. In the simulator, it's a broadcast.</p>
 
 <h3>3. REQUEST: “OK, I'll take that one”</h3>
 <p>The client accepts the offer. Surprise: this message is <b>still a broadcast</b>, still with <code>0.0.0.0</code> as source. Why? First, the client isn't allowed to use the address yet: it hasn't been confirmed. Second, if there were several servers, they all need to learn which one was chosen: the REQUEST contains the chosen server's identifier, and the others understand their offer was declined and put their address back in the reserve.</p>
 
 <h3>4. ACK: “Noted, it's yours”</h3>
-<p>The server confirms (<i>acknowledges</i>), records the <b>lease</b> (this MAC has this IP, for this long) and sends back the final settings. The client applies them: from then on, it has an IP and can communicate normally.</p>
+<p>The server confirms (<i>acknowledges</i>), records the <b>lease</b> (this MAC has this IP, for this long) and sends back the final settings. Like the OFFER, the ACK is sent either as a broadcast or straight to the client, depending on the “broadcast” flag the client set in its request (in the simulator, it's a broadcast). The client applies the settings: from then on, it has an IP and can communicate normally.</p>
 <p>There is also a refusal, the <b>NAK</b>: the server says “no” if the client asks for an address that isn't valid, for example a laptop coming back from home and asking again for its old <code>192.168.1.x</code> address on the school network. The client then restarts the whole DORA from scratch.</p>
 
 <h3>The ports: 67 and 68</h3>
@@ -333,7 +333,7 @@ ${diagDora({ client: 'New laptop', noIp: 'no IP yet', server: 'DHCP server', d: 
 
 <h3>What the offer contains</h3>
 ${diagOffer({ title: 'Contents of an OFFER (and of the ACK)', f1: 'Offered IP', f2: 'Mask', f3: 'Gateway', f4: 'DNS server', f5: 'Lease time', v5: '86400 s (24 h)', f6: 'DHCP server', f7: 'Client MAC', side: 'How the client finds its way', s1: 'Every client receives the', s2: 'broadcast. Each one keeps', s3: 'only the reply carrying', s4: 'ITS MAC and ITS xid.', s5: 'The others ignore it, like', s6: 'a wrongly addressed letter.' })}
-<p>These are exactly the four settings you used to type by hand, plus the lease time and the server's address. In the simulator, click a DHCP message in the Exchanges tab: you'll find all these fields in the details.</p>
+<p>These are exactly the four settings you used to type by hand, plus the lease time and the server's address. In the simulator, click a DHCP message in the Exchanges tab: you'll find these fields in the details, except the lease time, which the simulator doesn't handle.</p>
 <div class="keypoint"><b>An important consequence of the broadcast</b><br>A router doesn't forward broadcasts. So the DISCOVER stays on the local network: <b>the DHCP server must be on the same network as its clients</b>, unless a relay is set up (last lesson).</div>
 <p class="small">In the simulator, DHCP exchanges are the <b style="color:#f97316">orange</b> envelopes. Devices in DHCP mode ask when the simulation starts, or when you type the <code>dhcp</code> command in their terminal: you then see each step displayed.</p>
 <div class="tryit"><b>🛠️ Your turn: watch DORA go by</b><p>Reading about DORA is good; seeing it is better. A laptop, a DHCP server already configured: request an address again and find the four messages in the Exchanges tab.</p><button class="primary" data-ex="2">Load the exercise</button></div>
@@ -405,7 +405,7 @@ ${diagRelay({ client: 'Laptop', noIp: 'no IP yet', server: 'DHCP server', bc: 'D
 <div class="warn"><b>The simulator has no DHCP relay</b><br>In the simulator, the DHCP server must be on the same network as its clients. If you put it behind a router, the DISCOVERs stop at the router and the clients stay without an address. The relay is theory to know: it's a great exam classic.</div>
 
 <h3>Nobody answers: the 169.254 address</h3>
-<p>What if no server answers at all (cable unplugged, server stopped, no relay)? The client retries several times. Then, on most systems (Windows, macOS, many Linux distributions), it assigns itself an address in the <code>169.254.0.0/16</code> range. Microsoft calls this mechanism <b>APIPA</b> (<i>Automatic Private IP Addressing</i>); more generally it's called a <b>link-local</b> address.</p>
+<p>What if no server answers at all (cable unplugged, server stopped, no relay)? The client retries several times. Then, on most systems (Windows, macOS, some Linux distributions), it assigns itself an address in the <code>169.254.0.0/16</code> range. Microsoft calls this mechanism <b>APIPA</b> (<i>Automatic Private IP Addressing</i>); more generally it's called a <b>link-local</b> address.</p>
 <ol class="steps"><li>The client picks a random address, for example <code>169.254.83.17</code>, with mask <code>255.255.0.0</code>.</li>
 <li>It checks with ARP that nobody else is already using it.</li>
 <li>It keeps it, <b>with no gateway and no DNS</b>, and keeps looking for a DHCP server in the background.</li></ol>

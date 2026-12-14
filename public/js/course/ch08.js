@@ -149,7 +149,7 @@ const LESSONS = {
 
 <h3>Ses trois missions</h3>
 <ol class="steps"><li><b>Distribuer aux bons programmes.</b> Chaque programme qui communique est identifié par un <b>numéro de port</b>. Le paquet arrive à la machine grâce à l'IP, puis au bon programme grâce au port. On appelle ça le <b>multiplexage</b> : plusieurs conversations partagent la même adresse IP sans se mélanger.</li>
-<li><b>Découper et remettre en ordre.</b> Une page web de 2 Mo ne tient pas dans un seul paquet : sur Ethernet, un paquet transporte au plus environ 1 500 octets. La couche transport découpe les données en morceaux, et le destinataire les réassemble, dans le bon ordre.</li>
+<li><b>Découper et remettre en ordre.</b> Une page web de 2 Mo ne tient pas dans un seul paquet : sur Ethernet, un paquet transporte au plus environ 1 500 octets. Avec TCP, la couche transport découpe les données en morceaux, et le destinataire les réassemble, dans le bon ordre (UDP, lui, laisse ce travail à l'application).</li>
 <li><b>Fiabiliser, si on le demande.</b> Vérifier que tout est arrivé, renvoyer ce qui s'est perdu, ralentir si le destinataire est débordé. Cette mission est optionnelle : certaines applications la veulent, d'autres préfèrent s'en passer pour aller plus vite.</li></ol>
 
 <h3>L'emballage</h3>
@@ -167,7 +167,7 @@ ${diagEncap({ app: 'Application', data: 'GET /index.html', tr: 'Transport', data
 <p>Tu as déjà croisé les deux sans le savoir : le DNS et le DHCP utilisent <b>UDP</b>, le web utilise <b>TCP</b>. On verra pourquoi.</p>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>IP amène le paquet à la bonne <b>machine</b> ; la couche transport l'amène au bon <b>programme</b>, grâce aux <b>ports</b>.</li>
-<li>Elle découpe les données, les remet en ordre et, avec TCP, garantit qu'elles arrivent toutes.</li>
+<li>Avec TCP, elle découpe aussi les données, les remet en ordre et garantit qu'elles arrivent toutes.</li>
 <li>Deux protocoles : <b>UDP</b> (simple et rapide) et <b>TCP</b> (fiable).</li></ul></div>` },
     {
       id: 'ports', title: 'Les ports et les sockets', html: () => `
@@ -178,7 +178,7 @@ ${diagPorts({ building: 'Serveur', port: 'port', req1: 'IP 192.168.1.2 = l\'imme
 <h3>Les trois plages</h3>
 <p>Les 65 536 numéros ne sont pas utilisés n'importe comment. Un organisme international, l'IANA, les répartit en trois plages :</p>
 <table class="cmp"><tr><th>Plage</th><th>Nom</th><th>Pour qui ?</th></tr>
-<tr><td><code>0 – 1023</code></td><td><b>ports bien connus</b></td><td>les services standard : web, DNS, e-mail… Sur la plupart des systèmes, il faut des droits d'administrateur pour écouter sur ces ports.</td></tr>
+<tr><td><code>0 – 1023</code></td><td><b>ports bien connus</b></td><td>les services standard : web, DNS, e-mail… Sous Linux, il faut en principe des droits d'administrateur pour écouter sur ces ports (Windows et les macOS récents ne l'exigent pas).</td></tr>
 <tr><td><code>1024 – 49151</code></td><td><b>ports enregistrés</b></td><td>des applications précises qui ont demandé leur numéro (bases de données, jeux, bureau à distance…).</td></tr>
 <tr><td><code>49152 – 65535</code></td><td><b>ports dynamiques</b> (éphémères)</td><td>les ports temporaires que prennent les clients, le temps d'une conversation.</td></tr></table>
 <p>Certains systèmes utilisent une autre plage pour leurs ports temporaires (Linux, par exemple, part par défaut de 32768), mais l'idée est la même. Le simulateur, lui, commence à 49152 et augmente de 1 à chaque nouvelle conversation.</p>
@@ -247,7 +247,7 @@ ${diagUdp({ src: 'Port source', dst: 'Port destination', len: 'Longueur', sum: '
 <p><b>TCP</b> (<i>Transmission Control Protocol</i>) fait tout ce qu'UDP ne fait pas. Il garantit que les données arrivent <b>toutes</b>, <b>une seule fois</b>, et <b>dans l'ordre</b>, même si le réseau en dessous perd, duplique ou mélange des paquets. Pour y arriver, il lui faut un en-tête bien plus riche, et une conversation organisée : une <b>connexion</b>.</p>
 
 <h3>L'en-tête TCP</h3>
-${diagTcpHeader({ src: 'Port source', dst: 'Port destination', seq: 'Numéro de séquence', ack: 'Numéro d\'accusé de réception', hl: 'Lg', flags: 'Drapeaux', win: 'Fenêtre', sum: 'Somme de contrôle', urg: 'Pointeur urgent', opt: 'Options (facultatives)', data: 'Données', size: '20 octets', size2: 'minimum', flagList: 'Drapeaux : SYN · ACK · FIN · RST · PSH · URG' })}
+${diagTcpHeader({ src: 'Port source', dst: 'Port destination', seq: 'Numéro de séquence', ack: 'Numéro d\'accusé de réception', hl: 'Lg', flags: 'Réservé + drapeaux', win: 'Fenêtre', sum: 'Somme de contrôle', urg: 'Pointeur urgent', opt: 'Options (facultatives)', data: 'Données', size: '20 octets', size2: 'minimum', flagList: 'Drapeaux : SYN · ACK · FIN · RST · PSH · URG' })}
 <p>Pas de panique devant ce tableau, on ne va regarder que les champs qui comptent :</p>
 <ul><li><b>Ports source et destination</b> : exactement comme UDP.</li>
 <li><b>Numéro de séquence</b> (<code>seq</code>) : la position, dans le flux de données, du premier octet de ce segment. C'est ce qui permet de remettre les morceaux dans l'ordre et de repérer les trous.</li>
@@ -292,7 +292,7 @@ ${diagTcp({ client: 'Client', server: 'Serveur web', syn: '« On peut parler ? �
 <h3>Perte et retransmission</h3>
 ${diagReliable({ client: 'Serveur web', server: 'Navigateur', p1: 'morceau n°1', a1: 'ACK : « reçu jusqu\'au n°1 »', p2: 'morceau n°2', wait: 'pas d\'accusé… on attend, puis on renvoie', p2b: 'morceau n°2 (renvoyé)', a2: 'ACK : « reçu jusqu\'au n°2 »' })}
 <ul><li>Quand l'émetteur envoie un segment, il lance un <b>minuteur</b>. Si l'accusé de réception n'arrive pas avant la fin du minuteur, il considère le segment comme perdu et le <b>renvoie</b>.</li>
-<li>Le destinataire, lui, voit grâce aux numéros s'il lui manque un morceau. Si le morceau n°3 arrive avant le n°2, il garde le n°3 de côté, et continue d'accuser « j'attends le n°2 ». Ces accusés répétés servent aussi d'alerte : quand l'émetteur en reçoit trois identiques à la suite, il renvoie le morceau manquant sans attendre la fin du minuteur.</li>
+<li>Le destinataire, lui, voit grâce aux numéros s'il lui manque un morceau. Si le morceau n°3 arrive avant le n°2, il garde le n°3 de côté, et continue d'accuser « j'attends le n°2 ». Ces accusés répétés servent aussi d'alerte : quand l'émetteur reçoit trois accusés en double (le même ack répété trois fois après l'original), il renvoie le morceau manquant sans attendre la fin du minuteur.</li>
 <li>Si un morceau arrive en double (renvoyé alors que l'original était juste en retard), les numéros permettent de repérer le doublon et de l'ignorer.</li></ul>
 
 <h3>Le contrôle de flux : la fenêtre</h3>
@@ -313,7 +313,7 @@ ${diagClose({ a: 'A (le client)', b: 'B (le serveur)', f1: '« j\'ai fini d\'env
 <li>B répond <b>ACK</b> : « c'est noté ». À ce stade, le sens A → B est fermé, mais B peut encore finir d'envoyer ce qu'il avait en cours.</li>
 <li>Quand B a fini, il envoie à son tour <b>FIN</b>.</li>
 <li>A répond <b>ACK</b>. La connexion est fermée des deux côtés.</li></ol>
-<p>Après le dernier ACK, A attend encore un peu (l'état <code>TIME-WAIT</code>, de quelques secondes à quelques minutes selon les systèmes) avant d'oublier complètement la connexion : si son dernier ACK s'était perdu, B renverrait son FIN, et A doit encore être là pour y répondre.</p>
+<p>Après le dernier ACK, A attend encore un peu (l'état <code>TIME-WAIT</code>, de 30 secondes à quelques minutes selon les systèmes : 60 secondes sous Linux, par exemple) avant d'oublier complètement la connexion : si son dernier ACK s'était perdu, B renverrait son FIN, et A doit encore être là pour y répondre.</p>
 <p>Comme pour le SYN, un FIN « compte » pour un octet dans la numérotation : l'ACK qui y répond vaut donc le <code>seq</code> du FIN + 1.</p>
 
 <h3>Ce que montre le simulateur : 3 segments au lieu de 4</h3>
@@ -361,7 +361,7 @@ ${diagRst({ server: 'Serveur', syn: 'SYN vers le port 80', rst: 'RST,ACK : « ri
 
 <h3>Récapitulatif du chapitre</h3>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>La couche transport amène les données au bon <b>programme</b> grâce aux <b>ports</b>, les découpe, et avec TCP les fiabilise.</li>
+<li>La couche transport amène les données au bon <b>programme</b> grâce aux <b>ports</b> ; avec TCP, elle les découpe et les fiabilise.</li>
 <li>Ports : 0-1023 bien connus (53 DNS, 67/68 DHCP, 80 HTTP, 443 HTTPS), 1024-49151 enregistrés, 49152-65535 dynamiques.</li>
 <li><b>Socket</b> = IP + port ; une conversation = deux sockets. C'est ce qui fait coexister des milliers de connexions.</li>
 <li><b>UDP</b> : en-tête de 8 octets, sans connexion ni garantie.</li>
@@ -377,7 +377,7 @@ ${diagRst({ server: 'Serveur', syn: 'SYN vers le port 80', rst: 'RST,ACK : « ri
 
 <h3>Its three missions</h3>
 <ol class="steps"><li><b>Delivering to the right programs.</b> Each communicating program is identified by a <b>port number</b>. The packet reaches the machine thanks to the IP, then the right program thanks to the port. This is called <b>multiplexing</b>: several conversations share the same IP address without getting mixed up.</li>
-<li><b>Splitting and reordering.</b> A 2 MB web page doesn't fit in a single packet: on Ethernet, a packet carries about 1,500 bytes at most. The transport layer splits the data into pieces, and the receiver reassembles them, in the right order.</li>
+<li><b>Splitting and reordering.</b> A 2 MB web page doesn't fit in a single packet: on Ethernet, a packet carries about 1,500 bytes at most. With TCP, the transport layer splits the data into pieces, and the receiver reassembles them, in the right order (UDP leaves that work to the application).</li>
 <li><b>Making it reliable, if asked.</b> Checking everything arrived, resending what was lost, slowing down if the receiver is overwhelmed. This mission is optional: some applications want it, others would rather do without it to go faster.</li></ol>
 
 <h3>The wrapping</h3>
@@ -395,7 +395,7 @@ ${diagEncap({ app: 'Application', data: 'GET /index.html', tr: 'Transport', data
 <p>You've already met both without knowing it: DNS and DHCP use <b>UDP</b>, the web uses <b>TCP</b>. We'll see why.</p>
 <div class="keypoint"><b>Key points</b><ul>
 <li>IP brings the packet to the right <b>machine</b>; the transport layer brings it to the right <b>program</b>, thanks to <b>ports</b>.</li>
-<li>It splits the data, puts it back in order and, with TCP, guarantees it all arrives.</li>
+<li>With TCP, it also splits the data, puts it back in order and guarantees it all arrives.</li>
 <li>Two protocols: <b>UDP</b> (simple and fast) and <b>TCP</b> (reliable).</li></ul></div>` },
     {
       id: 'ports', title: 'Ports and sockets', html: () => `
@@ -406,7 +406,7 @@ ${diagPorts({ building: 'Server', port: 'port', req1: 'IP 192.168.1.2 = the buil
 <h3>The three ranges</h3>
 <p>The 65,536 numbers aren't used any old way. An international body, IANA, splits them into three ranges:</p>
 <table class="cmp"><tr><th>Range</th><th>Name</th><th>For whom?</th></tr>
-<tr><td><code>0 – 1023</code></td><td><b>well-known ports</b></td><td>standard services: web, DNS, e-mail… On most systems you need administrator rights to listen on these ports.</td></tr>
+<tr><td><code>0 – 1023</code></td><td><b>well-known ports</b></td><td>standard services: web, DNS, e-mail… On Linux you normally need administrator rights to listen on these ports (Windows and recent macOS versions don't require it).</td></tr>
 <tr><td><code>1024 – 49151</code></td><td><b>registered ports</b></td><td>specific applications that asked for their number (databases, games, remote desktop…).</td></tr>
 <tr><td><code>49152 – 65535</code></td><td><b>dynamic ports</b> (ephemeral)</td><td>the temporary ports clients take for the length of a conversation.</td></tr></table>
 <p>Some systems use a different range for their temporary ports (Linux, for example, starts at 32768 by default), but the idea is the same. The simulator starts at 49152 and goes up by 1 with each new conversation.</p>
@@ -475,7 +475,7 @@ ${diagUdp({ src: 'Source port', dst: 'Destination port', len: 'Length', sum: 'Ch
 <p><b>TCP</b> (<i>Transmission Control Protocol</i>) does everything UDP doesn't. It guarantees that data arrives <b>completely</b>, <b>exactly once</b> and <b>in order</b>, even if the network below loses, duplicates or shuffles packets. To get there it needs a much richer header, and an organised conversation: a <b>connection</b>.</p>
 
 <h3>The TCP header</h3>
-${diagTcpHeader({ src: 'Source port', dst: 'Destination port', seq: 'Sequence number', ack: 'Acknowledgement number', hl: 'Len', flags: 'Flags', win: 'Window', sum: 'Checksum', urg: 'Urgent pointer', opt: 'Options (optional)', data: 'Data', size: '20 bytes', size2: 'minimum', flagList: 'Flags: SYN · ACK · FIN · RST · PSH · URG' })}
+${diagTcpHeader({ src: 'Source port', dst: 'Destination port', seq: 'Sequence number', ack: 'Acknowledgement number', hl: 'Len', flags: 'Reserved + flags', win: 'Window', sum: 'Checksum', urg: 'Urgent pointer', opt: 'Options (optional)', data: 'Data', size: '20 bytes', size2: 'minimum', flagList: 'Flags: SYN · ACK · FIN · RST · PSH · URG' })}
 <p>Don't panic at this table, we'll only look at the fields that matter:</p>
 <ul><li><b>Source and destination ports</b>: exactly like UDP.</li>
 <li><b>Sequence number</b> (<code>seq</code>): the position, in the data stream, of this segment's first byte. That's what makes it possible to put pieces back in order and spot gaps.</li>
@@ -520,7 +520,7 @@ ${diagTcp({ client: 'Client', server: 'Web server', syn: '“Can we talk?”', s
 <h3>Loss and retransmission</h3>
 ${diagReliable({ client: 'Web server', server: 'Browser', p1: 'piece no. 1', a1: 'ACK: “received up to no. 1”', p2: 'piece no. 2', wait: 'no acknowledgement… wait, then resend', p2b: 'piece no. 2 (resent)', a2: 'ACK: “received up to no. 2”' })}
 <ul><li>When the sender sends a segment, it starts a <b>timer</b>. If the acknowledgement doesn't arrive before the timer runs out, it considers the segment lost and <b>resends</b> it.</li>
-<li>The receiver, for its part, can tell from the numbers whether a piece is missing. If piece no. 3 arrives before no. 2, it sets no. 3 aside and keeps acknowledging “I'm waiting for no. 2”. Those repeated acknowledgements also act as an alarm: when the sender gets three identical ones in a row, it resends the missing piece without waiting for the timer.</li>
+<li>The receiver, for its part, can tell from the numbers whether a piece is missing. If piece no. 3 arrives before no. 2, it sets no. 3 aside and keeps acknowledging “I'm waiting for no. 2”. Those repeated acknowledgements also act as an alarm: when the sender gets three duplicate acknowledgements (the same ack repeated three times after the original), it resends the missing piece without waiting for the timer.</li>
 <li>If a piece arrives twice (resent when the original was merely late), the numbers make it possible to spot the duplicate and ignore it.</li></ul>
 
 <h3>Flow control: the window</h3>
@@ -541,7 +541,7 @@ ${diagClose({ a: 'A (the client)', b: 'B (the server)', f1: '“I\'ve finished s
 <li>B replies <b>ACK</b>: “noted”. At this point the A → B direction is closed, but B can still finish sending what it had in progress.</li>
 <li>When B is done, it sends its own <b>FIN</b>.</li>
 <li>A replies <b>ACK</b>. The connection is closed on both sides.</li></ol>
-<p>After the last ACK, A still waits a little (the <code>TIME-WAIT</code> state, from a few seconds to a few minutes depending on the system) before forgetting the connection completely: if its last ACK got lost, B would resend its FIN, and A must still be around to answer it.</p>
+<p>After the last ACK, A still waits a little (the <code>TIME-WAIT</code> state, from 30 seconds to a few minutes depending on the system: 60 seconds on Linux, for example) before forgetting the connection completely: if its last ACK got lost, B would resend its FIN, and A must still be around to answer it.</p>
 <p>As with the SYN, a FIN “counts” as one byte in the numbering: so the ACK answering it is the FIN's <code>seq</code> + 1.</p>
 
 <h3>What the simulator shows: 3 segments instead of 4</h3>
@@ -589,7 +589,7 @@ ${diagRst({ server: 'Server', syn: 'SYN to port 80', rst: 'RST,ACK: “nothing l
 
 <h3>Chapter summary</h3>
 <div class="keypoint"><b>Key points</b><ul>
-<li>The transport layer brings data to the right <b>program</b> thanks to <b>ports</b>, splits it, and with TCP makes it reliable.</li>
+<li>The transport layer brings data to the right <b>program</b> thanks to <b>ports</b>; with TCP, it also splits it and makes it reliable.</li>
 <li>Ports: 0-1023 well-known (53 DNS, 67/68 DHCP, 80 HTTP, 443 HTTPS), 1024-49151 registered, 49152-65535 dynamic.</li>
 <li><b>Socket</b> = IP + port; a conversation = two sockets. That's what lets thousands of connections coexist.</li>
 <li><b>UDP</b>: 8-byte header, no connection, no guarantee.</li>
