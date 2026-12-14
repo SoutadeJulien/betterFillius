@@ -17,6 +17,7 @@ export class Terminal {
     this.print(t('term.welcome', { name: node.name }), 'muted');
   }
   get sim() { return this.app.sim; }
+  report(ev) { this.app.report?.({ from: this.node, ...ev }); }
   get prompt() { return `${this.node.name}> `; }
   onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   print(text, cls = '') {
@@ -38,6 +39,7 @@ export class Terminal {
     const fn = COMMANDS[cmd.toLowerCase()];
     if (!fn) { this.print(t('term.unknown', { cmd }), 'err'); return; }
     this.busy = true;
+    this.report({ type: 'cmd', cmd: cmd.toLowerCase(), args });
     try { fn.call(this, args); } catch (e) { console.error(e); this.print(t('term.error', { msg: e.message }), 'err'); this.done(); }
   }
 }
@@ -92,6 +94,7 @@ const COMMANDS = {
     this.print(`${t('ns.server')} : ${this.node.dns || t('ip.none')}`);
     this.sim.resolveName(this.node, args[0], (ip, err) => {
       if (ip) this.print(`${t('ns.name')} : ${args[0]}\n${t('ns.addr')} : ${ip}`, 'ok'); else this.print(err, 'err');
+      this.report({ type: 'nslookup', name: args[0], ip, ok: !!ip });
       this.done();
     });
   },
@@ -120,6 +123,7 @@ const COMMANDS = {
       const check = () => {
         if (sent < count || pending.size) return;
         rt.icmp.delete(listener);
+        if (!received) this.report({ type: 'ping', target: ip, name: target, ok: false });
         const lost = sent - received;
         this.print('\n' + t('ping.stats', { sent, received, lost, pct: Math.round(lost / sent * 100) }));
         if (rtts.length) this.print(t('ping.rtt', { min: Math.min(...rtts), max: Math.max(...rtts), avg: Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length) }));
@@ -136,6 +140,7 @@ const COMMANDS = {
         if (m.type === 'echo-reply' && m.id === id && pending.has(m.seq)) {
           const rtt = Math.round(sim.time - pending.get(m.seq).t);
           received++; rtts.push(rtt);
+          if (received === 1) this.report({ type: 'ping', target: ip, name: target, ok: true, ttl: pkt.ttl });
           settle(m.seq, t('ping.reply', { src: pkt.src, seq: m.seq, ttl: pkt.ttl, rtt }), 'ok');
         } else if (m.orig && m.orig.id === id && pending.has(m.orig.seq)) {
           settle(m.orig.seq, t('ping.replyErr', { src: pkt.src, msg: icmpLabel(m.type) }), 'err');
@@ -172,7 +177,7 @@ const COMMANDS = {
         if (!cur || s !== cur.seq) return;
         sim.cancel(cur.timer);
         const ms = Math.round(sim.time - cur.t);
-        if (m.type === 'echo-reply') { this.print(`${pad(ttl, 4)}${pad(ms + ' ms', 10)}${pkt.src}`, 'ok'); cur = null; return end(t('tr.done')); }
+        if (m.type === 'echo-reply') { this.print(`${pad(ttl, 4)}${pad(ms + ' ms', 10)}${pkt.src}`, 'ok'); cur = null; this.report({ type: 'traceroute', target: ip, ok: true, hops: ttl }); return end(t('tr.done')); }
         if (m.type === 'time-exceeded') { this.print(`${pad(ttl, 4)}${pad(ms + ' ms', 10)}${pkt.src}`); cur = null; return next(); }
         this.print(`${pad(ttl, 4)}${pad(ms + ' ms', 10)}${pkt.src}  ${icmpLabel(m.type)}`, 'err'); cur = null; end();
       };

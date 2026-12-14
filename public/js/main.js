@@ -7,6 +7,7 @@ import { renderProps, DeviceWindow, Terminal, h, initTooltips } from './ui.js';
 import { ChatPanel } from './chat.js';
 import { buildExample } from './example.js';
 import { LearnPanel } from './learn.js';
+import { ExerciseTracker } from './exercise.js';
 import { t, getLang, setLang, applyStatic } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -65,6 +66,7 @@ const app = {
     this.editor.setTool('select');
     if (mode === 'sim') {
       this.sim = new Sim(this.topo);
+      this.sim.onReport = ev => this.report(ev);
       this.sim.speed = Number($('speed').value);
       this.sim.paused = false; $('btn-pause').textContent = '⏸';
       // les hôtes en DHCP demandent leur adresse au démarrage
@@ -101,13 +103,8 @@ window.app = app; // pratique pour déboguer dans la console
 app.editor = new Editor($('canvas'), app);
 app.chat = new ChatPanel(app);
 app.learn = new LearnPanel(app);
-app.showMission = (title, text) => {
-  $('mission-title').textContent = title; $('mission-text').textContent = text; $('mission').hidden = false;
-  app.mission = { title, text };
-};
-$('mission-close').onclick = () => { $('mission').hidden = true; app.mission = null; };
-$('mission-hint').onclick = () => app.mission && app.chat.ask(t('mission.hintQ', { title: app.mission.title, text: app.mission.text }));
-$('mission-course').onclick = () => app.learn.open();
+app.exercise = new ExerciseTracker(app);
+app.report = ev => app.exercise.report(ev);
 $('btn-learn').onclick = () => app.learn.open();
 
 // ---------- démarrage : canvas vide, l'ancien réseau est proposé à l'accueil ----------
@@ -149,6 +146,7 @@ function applyLanguage() {
   for (const w of app.windows.values()) w.show(w.tab);
   app.chat.relabel();
   app.learn.relabel();
+  app.exercise.relabel();
   updateWelcome();
 }
 document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => { setLang(b.dataset.lang); applyLanguage(); }));

@@ -234,6 +234,8 @@ body.chat-hidden .chat, body.chat-hidden .resizer { display: none; }
 .learn-content { flex: 1; overflow-y: auto; padding: 26px 40px 30px; font-size: 14.5px; line-height: 1.65; }
 .learn-content h2 { margin: 2px 0 14px; font-size: 24px; }
 .learn-content p { margin: 0 0 12px; }
+.learn-content h3 { margin: 26px 0 10px; font-size: 17px; color: #1e3a8a; padding-bottom: 4px; border-bottom: 2px solid #e2e8f0; }
+.learn-content h4 { margin: 18px 0 8px; font-size: 15px; }
 .learn-content code { font-family: var(--mono); font-size: 13px; background: #f1f5f9; padding: 1px 5px; border-radius: 4px; }
 .learn-content .lead { color: var(--muted); font-size: 15px; max-width: 760px; }
 .learn-content .small { font-size: 13px; color: var(--muted); }
@@ -311,3 +313,25 @@ td.ok { color: var(--ok); font-weight: 600; } td.ko { color: var(--err); font-we
 .bn { color: #2563eb; } .bh { color: #16a34a; } .bdot { color: #94a3b8; }
 .calc-sum { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
 .calc-legend { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+
+/* objectifs d'exercice */
+.mission-goals { margin-top: 8px; }
+.mission-goals-head { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 3px; }
+.mission-goal { display: flex; gap: 7px; align-items: flex-start; font-size: 12.5px; padding: 2px 0; color: #334155; }
+.mission-goal .tick { flex: none; width: 16px; height: 16px; border-radius: 4px; border: 2px solid #cbd5e1; font-size: 11px; line-height: 12px; text-align: center; color: #fff; margin-top: 1px; }
+.mission-goal.done { color: var(--ok); }
+.mission-goal.done .tick { background: var(--ok); border-color: var(--ok); }
+.mission.passed { border-color: #86efac; border-left-color: var(--ok); }
+.mission-done { margin-top: 8px; padding: 8px 10px; background: #f0fdf4; border-radius: 8px; font-size: 12.5px; color: #166534; }
+.mission-done b { font-size: 14px; }
+.ex-done.passed { color: #b45309; font-weight: 700; }
+/* aide-mémoire des commandes */
+.term { position: relative; }
+.term-in .cheat-btn { margin-left: auto; font-size: 11.5px; padding: 2px 8px; background: #1e293b; color: #cbd5e1; border-color: #334155; flex: none; }
+.term-in .cheat-btn.active { background: #334155; color: #fff; }
+.term-cheats { position: absolute; right: 8px; bottom: 44px; width: min(440px, calc(100% - 16px)); max-height: calc(100% - 60px); overflow-y: auto; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.4); z-index: 2; }
+.term-cheats-head { color: #94a3b8; font-size: 11px; padding: 2px 6px 6px; }
+.cheat { display: block; width: 100%; text-align: left; background: none; border: none; border-radius: 6px; padding: 6px 8px; color: #e2e8f0; }
+.cheat:hover { background: #1e293b; }
+.cheat code { font-family: var(--mono); color: #7dd3fc; font-size: 12.5px; background: none; padding: 0; }
+.cheat span { display: block; font-size: 11.5px; color: #94a3b8; margin-top: 1px; }

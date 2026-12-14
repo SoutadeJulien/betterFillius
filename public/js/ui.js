@@ -290,6 +290,7 @@ export class DeviceWindow {
   teardown() { for (const f of this.cleanup) f(); this.cleanup = []; }
   show(tab) {
     this.tab = tab;
+    this.app.report?.({ type: 'tab', node: this.node, tab });
     this.teardown();
     this.drawTitle();
     this.tabBar.innerHTML = '';
@@ -320,7 +321,13 @@ export class DeviceWindow {
     });
     this.cleanup.push(term.onChange(draw));
     out.addEventListener('click', () => { if (!getSelection().toString()) input.focus({ preventScroll: true }); });
-    this.body.append(h('div', { class: 'term' }, out, h('div', { class: 'term-in' }, promptEl, input)));
+    // aide-mémoire des commandes, affiché seulement à la demande
+    const cheats = h('div', { class: 'term-cheats', hidden: true },
+      h('div', { class: 'term-cheats-head' }, t('cheat.head')),
+      CHEATS.map(([syntax, key, fill]) => h('button', { class: 'cheat', onclick: () => { input.value = fill; cheats.hidden = true; cheatBtn.classList.remove('active'); input.focus({ preventScroll: true }); } },
+        h('code', {}, syntax), h('span', {}, t('cheat.' + key)))));
+    const cheatBtn = h('button', { class: 'cheat-btn', title: t('cheat.tip'), onclick: () => { cheats.hidden = !cheats.hidden; cheatBtn.classList.toggle('active', !cheats.hidden); } }, '📋 ' + t('cheat.btn'));
+    this.body.append(h('div', { class: 'term' }, out, cheats, h('div', { class: 'term-in' }, promptEl, input, cheatBtn)));
     draw();
     input.focus({ preventScroll: true });
   }
@@ -440,6 +447,22 @@ export class DeviceWindow {
     this.cleanup.push(() => clearInterval(timer));
   }
 }
+
+// [syntaxe affichée, clé de description, texte placé dans la ligne de commande]
+const CHEATS = [
+  ['ipconfig', 'ipconfig', 'ipconfig'],
+  ['ping <ip|nom>', 'ping', 'ping '],
+  ['ping -n 10 <ip|nom>', 'pingN', 'ping -n 10 '],
+  ['traceroute <ip|nom>', 'traceroute', 'traceroute '],
+  ['arp -a', 'arp', 'arp -a'],
+  ['arp -d', 'arpd', 'arp -d'],
+  ['route', 'route', 'route'],
+  ['nslookup <nom>', 'nslookup', 'nslookup '],
+  ['dhcp', 'dhcp', 'dhcp'],
+  ['hostname', 'hostname', 'hostname'],
+  ['clear', 'clear', 'clear'],
+  ['Ctrl+C', 'ctrlc', ''],
+];
 
 export function packetLayers(frame) {
   const L = [];

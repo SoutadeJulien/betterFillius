@@ -11,17 +11,22 @@ export class LearnPanel {
     this.app = app;
     this.seen = new Set(JSON.parse(localStorage.getItem('bf.learn.seen') || '[]'));
     this.done = new Set(JSON.parse(localStorage.getItem('bf.learn.exdone') || '[]'));
+    this.passed = new Set(JSON.parse(localStorage.getItem('bf.learn.passed') || '[]'));
     this.view = JSON.parse(localStorage.getItem('bf.learn.view') || 'null'); // { ch, i } ou null = accueil
     this.el = h('div', { class: 'learn-overlay', hidden: true, onmousedown: e => { if (e.target === this.el) this.close(); } });
     document.body.append(this.el);
     window.addEventListener('keydown', e => { if (e.key === 'Escape' && !this.el.hidden) this.close(); });
   }
+  get chapters() { return CHAPTERS; }
   chapter(id) { return CHAPTERS.find(c => c.id === id); }
+  markPassed(chId, n) { this.passed.add(`${chId}/${n}`); this.save(); if (!this.el.hidden) this.render(); }
+  openChapter(id) { this.el.hidden = false; this.showLesson(id, 0); }
   lessonsOf(ch) { return ch.lessons[getLang()] || ch.lessons.fr; }
   progress(ch) { const ls = this.lessonsOf(ch); return { seen: ls.filter(l => this.seen.has(`${ch.id}/${l.id}`)).length, total: ls.length }; }
   save() {
     localStorage.setItem('bf.learn.seen', JSON.stringify([...this.seen]));
     localStorage.setItem('bf.learn.exdone', JSON.stringify([...this.done]));
+    localStorage.setItem('bf.learn.passed', JSON.stringify([...this.passed]));
     localStorage.setItem('bf.learn.view', JSON.stringify(this.view));
   }
 
@@ -96,7 +101,8 @@ export class LearnPanel {
     content.querySelectorAll('[data-quiz]').forEach(el => this.quiz(el, L.quiz || []));
     content.querySelectorAll('[data-ex]').forEach(b => {
       const key = `${ch.id}/${b.dataset.ex}`;
-      if (this.done.has(key)) b.insertAdjacentHTML('afterend', ` <span class="ex-done">✓ ${t('learn.exDone')}</span>`);
+      if (this.passed.has(key)) b.insertAdjacentHTML('afterend', ` <span class="ex-done passed">🏆 ${t('learn.exPassed')}</span>`);
+      else if (this.done.has(key)) b.insertAdjacentHTML('afterend', ` <span class="ex-done">${t('learn.exDone')}</span>`);
       b.addEventListener('click', () => this.loadExercise(ch, b.dataset.ex));
     });
     const nextCh = CHAPTERS[k + 1];
@@ -189,6 +195,6 @@ export class LearnPanel {
     this.close();
     requestAnimationFrame(() => app.editor.fit());
     this.done.add(`${ch.id}/${n}`); this.save();
-    app.showMission(tr(ex.title), tr(ex.text));
+    app.exercise.start(ch, n, ex);
   }
 }

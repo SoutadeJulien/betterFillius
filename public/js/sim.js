@@ -97,6 +97,9 @@ export class Sim {
     this.frameSeq = 0;
   }
 
+  /** signale un évènement utile à la validation des exercices */
+  report(ev) { try { this.onReport?.(ev); } catch (e) { console.warn(e); } }
+
   runtime(node) {
     let r = this.rt.get(node.id);
     if (!r) {
@@ -454,7 +457,7 @@ export class Sim {
     const xid = Math.floor(Math.random() * 0xffffffff);
     iface.ip = '';
     let finished = false;
-    const finish = ok => { if (finished) return; finished = true; rt.udp.delete(68); this.cancel(timer); this.topo.changed(); done(ok); };
+    const finish = ok => { if (finished) return; finished = true; rt.udp.delete(68); this.cancel(timer); this.topo.changed(); this.report({ type: 'dhcp', from: node, ok, ip: iface.ip }); done(ok); };
     const timer = this.schedule(8000, () => { log(t('dhcp.none')); finish(false); });
     const bcast = data => this.sendIp(node, { src: '0.0.0.0', dst: '255.255.255.255', proto: 'UDP', payload: { srcPort: 68, dstPort: 67, data: { xid, chaddr: iface.mac, ...data } } });
     rt.udp.set(68, pkt => {
@@ -498,7 +501,8 @@ export class Sim {
   }
 
   /** Navigateur : DNS puis connexion TCP port 80. cb({status, html} | {error}), log(msg) */
-  httpGet(node, url, cb, log = () => {}) {
+  httpGet(node, url, cb0, log = () => {}) {
+    const cb = r => { this.report({ type: 'http', from: node, url: String(url), ok: !r.error && /\b200\b/.test(r.status || ''), status: r.status, error: r.error, ip: r.ip }); cb0(r); };
     const m = String(url).trim().replace(/^https?:\/\//i, '').match(/^([^/:]+)(\/.*)?$/);
     if (!m) return cb({ error: t('http.badUrl') });
     const host = m[1], path = m[2] || '/';
