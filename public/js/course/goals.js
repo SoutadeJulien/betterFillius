@@ -3,6 +3,7 @@
 //   { type: 'ping', from, target, name, ok }        { type: 'traceroute', from, target, ok }
 //   { type: 'nslookup', from, name, ip, ok }         { type: 'http', from, url, ok, status, error }
 //   { type: 'dhcp', from, ok, ip }                   { type: 'cmd', from, cmd, args }
+//   { type: 'service', from, unit, on }              { type: 'net', from, what }  (what = addr-add | addr-del | route-add | route-del | dns)
 //   { type: 'tab', node, tab }  (tab = terminal | browser | exchanges | tables | mac)
 // et c = { topo, t, node(nom), byIp(ip), is(noeud, nom) }.
 
@@ -24,6 +25,8 @@ const byName = ev => /[a-z]/i.test(ev.url.replace(/^https?:\/\//i, '').split(/[/
 const G = (fr, enLabel, test) => ({ label: { fr, en: enLabel }, test });
 const home = c => loc(c, 'PC-Maison', 'Home-PC');
 const webSrv = c => c.t('ex.srvWeb');
+const adminSrv = c => loc(c, 'Serveur-Admin', 'Admin-Server');
+const repairSrv = c => loc(c, 'Serveur-Web', 'Web-Server');
 
 const fwOn = c => { const f = c.node(loc(c, 'Pare-feu', 'Firewall'))?.firewall; return !!f?.enabled && f.defaultAction === 'deny'; };
 const vlsmOk = c => {
@@ -118,6 +121,29 @@ export const GOALS = {
       return ev.type === 'http' && ev.ok && c.is(ev.from, home(c)) && fw?.enabled && fw.defaultAction === 'deny';
     }),
     G('Le ping vers Internet est bloqué', 'Ping to the Internet is blocked', (ev, c) => ev.type === 'ping' && !ev.ok && c.is(ev.from, home(c)) && ev.target === '198.51.100.10' && c.node('Box')?.firewall?.enabled),
+  ],
+  'linux/1': [
+    G('Lister les ports en écoute du serveur web (ss -tln)', 'List the web server\'s listening ports (ss -tln)', (ev, c) => ev.type === 'cmd' && ev.cmd === 'ss' && ev.args.some(x => /^-\w*l/.test(x)) && c.is(ev.from, webSrv(c))),
+    G('Démarrer nginx depuis le terminal', 'Start nginx from the terminal', (ev, c) => ev.type === 'service' && ev.unit === 'nginx' && ev.on && c.is(ev.from, webSrv(c))),
+    G('Ouvrir le site depuis Alice', 'Open the site from Alice', httpOk('Alice')),
+  ],
+  'linux/2': [
+    G('Afficher la page avec curl', 'Display the page with curl', (ev, c) => httpOk(adminSrv)(ev, c) && ev.method === 'GET'),
+    G('Obtenir seulement les en-têtes (curl -I)', 'Get only the headers (curl -I)', (ev, c) => httpOk(adminSrv)(ev, c) && ev.method === 'HEAD'),
+    G('Provoquer un 404', 'Trigger a 404', (ev, c) => ev.type === 'http' && c.is(ev.from, adminSrv(c)) && /404/.test(ev.status || '')),
+    G('Provoquer une connexion impossible (erreur 7)', 'Trigger a failed connection (error 7)', (ev, c) => ev.type === 'http' && c.is(ev.from, adminSrv(c)) && ['refused', 'noArp'].includes(ev.code)),
+  ],
+  'linux/3': [
+    G('Interroger DNS1 avec dig @192.168.1.2', 'Query DNS1 with dig @192.168.1.2', (ev, c) => ev.type === 'nslookup' && ev.tool === 'dig' && ev.ok && ev.server === '192.168.1.2' && c.is(ev.from, adminSrv(c))),
+    G('Interroger DNS2 (192.168.1.3) avec dig', 'Query DNS2 (192.168.1.3) with dig', (ev, c) => ev.type === 'nslookup' && ev.tool === 'dig' && ev.ok && ev.server === '192.168.1.3' && c.is(ev.from, adminSrv(c))),
+    G('Faire utiliser le bon DNS au serveur (/etc/resolv.conf)', 'Make the server use the right DNS (/etc/resolv.conf)', (ev, c) => ev.type === 'net' && ev.what === 'dns' && c.is(ev.from, adminSrv(c)) && ev.from.dns === '192.168.1.2'),
+    G('Ouvrir le site par son nom avec curl', 'Open the site by name with curl', (ev, c) => httpOk(adminSrv, byName)(ev, c)),
+  ],
+  'linux/4': [
+    G('Donner l\'adresse 192.168.20.10/24 au serveur (ip addr)', 'Give the server the address 192.168.20.10/24 (ip addr)', (ev, c) => ev.type === 'net' && ev.what === 'addr-add' && c.is(ev.from, repairSrv(c)) && ev.from.ifaces[0].ip === '192.168.20.10' && ev.from.ifaces[0].mask === '255.255.255.0'),
+    G('Ajouter la passerelle 192.168.20.1 (ip route)', 'Add the gateway 192.168.20.1 (ip route)', (ev, c) => ev.type === 'net' && ev.what === 'route-add' && c.is(ev.from, repairSrv(c)) && ev.from.gateway === '192.168.20.1'),
+    G('Démarrer nginx (systemctl)', 'Start nginx (systemctl)', (ev, c) => ev.type === 'service' && ev.unit === 'nginx' && ev.on && c.is(ev.from, repairSrv(c))),
+    G('Alice ouvre http://192.168.20.10', 'Alice opens http://192.168.20.10', httpOk('Alice')),
   ],
   'troubleshoot/1': [G('Ouvrir le site de l\'école depuis Alice (réseau réparé)', 'Open the school site from Alice (network repaired)', httpOk('Alice', byName))],
 };

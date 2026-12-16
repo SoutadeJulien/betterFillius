@@ -1,558 +1,506 @@
-// Chapitre 18 — Le routage dynamique : statique vs dynamique, métrique, distance administrative, RIP, OSPF, BGP, convergence
-import { svg, txt, box, cable, arrow, dev, bubble, zone, step, C } from './kit.js';
+// Chapitre 18 — Les boucles et le Spanning Tree
+import { svg, txt, box, cable, arrow, envelope, dev, C } from './kit.js';
 
-// ---------- schémas ----------
+// ---------- Petits outils locaux ----------
+const badge = (x, y, s, col) => `<circle cx="${x}" cy="${y}" r="11" fill="${col}" stroke="#fff" stroke-width="2"/>${txt(x, y + 4, s, { size: 11, weight: 800, fill: '#fff' })}`;
+const dashed = (x1, y1, x2, y2, col = '#cbd5e1') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="5" stroke-dasharray="8 6" stroke-linecap="round"/>`;
+const cross = (x, y) => `<path d="M${x - 10} ${y - 10} L${x + 10} ${y + 10} M${x + 10} ${y - 10} L${x - 10} ${y + 10}" stroke="${C.red}" stroke-width="4" stroke-linecap="round"/>`;
 
-const diagDyn = L => svg(680, 275, `
-  ${cable(120, 80, 340, 80)}${cable(340, 80, 560, 80)}${cable(120, 80, 230, 200)}${cable(230, 200, 450, 200)}${cable(450, 200, 560, 80)}
-  ${dev('router', 120, 80, 'R1', '', 50)}${dev('router', 340, 80, 'R2', '', 50)}${dev('router', 560, 80, 'R3', '', 50)}${dev('router', 230, 200, 'R4', '', 50)}${dev('router', 450, 200, 'R5', '', 50)}
-  ${bubble(230, 26, 210, L.b1, C.blue)}${bubble(500, 26, 220, L.b2, C.green)}
-  ${txt(340, 266, L.note, { size: 11.5, fill: C.slate })}
+// ---------- Schémas ----------
+
+// Pourquoi la redondance : un arbre simple vs un triangle
+const diagRedundancy = L => {
+  const panel = (ox, title, extra) => `
+    ${txt(ox + 165, 22, title, { size: 12, weight: 700, fill: extra ? C.green : C.red })}
+    ${cable(ox + 165, 70, ox + 80, 180)}${extra ? cable(ox + 80, 180, ox + 250, 180) : ''}${dashed(ox + 165, 70, ox + 250, 180, C.red)}
+    ${cross(ox + 207, 125)}
+    ${dev('switch', ox + 165, 65, 'A', '', 48)}${dev('switch', ox + 80, 180, 'B', '', 48)}${dev('switch', ox + 250, 180, 'C', '', 48)}
+    ${extra ? arrow(ox + 230, 205, ox + 100, 205, 'green', { dash: false }) + arrow(ox + 72, 150, ox + 140, 80, 'green', { dash: false }) : ''}
+    ${txt(ox + 165, 248, extra ? L.ok : L.ko, { size: 11.5, fill: extra ? C.green : C.red, weight: 700 })}`;
+  return svg(680, 260, `${panel(0, L.t1, false)}<line x1="340" y1="10" x2="340" y2="250" stroke="#e2e8f0" stroke-width="2"/>${panel(340, L.t2, true)}`);
+};
+
+// La tempête de broadcast (boucle) ou le réseau apaisé (lien bloqué)
+const diagLoop = (L, blocked) => svg(680, 250, `
+  ${cable(200, 70, 480, 70)}${cable(200, 70, 340, 200)}
+  ${blocked ? `${dashed(480, 70, 340, 200)}${txt(440, 150, '✋', { size: 22 })}` : cable(480, 70, 340, 200)}
+  ${dev('switch', 200, 70, 'A' + (blocked ? ' 👑' : ''), '', 58)}${dev('switch', 480, 70, 'B', '', 58)}${dev('switch', 340, 200, 'C', '', 58)}
+  ${blocked ? '' : `${arrow(240, 50, 440, 50, 'red', { dash: false })}${arrow(470, 100, 370, 180, 'red', { dash: false })}${arrow(310, 180, 210, 100, 'red', { dash: false })}`}
+  ${txt(590, 120, blocked ? L.ok : L.storm, { size: 12, weight: 700, fill: blocked ? C.green : C.red })}
+  ${txt(590, 140, blocked ? L.ok2 : L.storm2, { size: 11, fill: C.slate })}
 `);
 
-/** les 4 missions d'un protocole de routage */
-const diagJobs = L => svg(680, 170, `
-  ${L.jobs.map((j, i) => {
-    const x = 10 + i * 170, col = [C.blue, C.teal, C.purple, C.green][i];
-    return `${box(x, 30, 150, 100, '#fff', col, 12)}${step(x + 75, 30, String(i + 1), col)}
-      ${txt(x + 75, 66, j[0], { weight: 800, size: 13, fill: col })}${txt(x + 75, 90, j[1], { size: 11 })}${txt(x + 75, 108, j[2], { size: 11 })}`
-      + (i < 3 ? arrow(x + 152, 80, x + 168, 80, 'muted', { dash: false, w: 2 }) : '');
-  }).join('')}
-  ${txt(340, 158, L.note, { size: 11.5, fill: C.slate, italic: true })}
+// L'instabilité de la table MAC
+const diagFlap = L => svg(680, 290, `
+  ${cable(90, 70, 200, 70)}${cable(200, 70, 480, 70)}${cable(200, 70, 340, 200)}${cable(480, 70, 340, 200)}
+  ${dev('pc', 90, 70, 'X', '', 44)}
+  ${dev('switch', 200, 70, 'A', '', 54)}${dev('switch', 480, 70, 'B', '', 54)}${dev('switch', 340, 200, 'C', '', 54)}
+  ${txt(280, 160, 'port 1', { size: 11, mono: true, fill: C.slate, anchor: 'end' })}${txt(400, 160, 'port 2', { size: 11, mono: true, fill: C.slate, anchor: 'start' })}
+  ${envelope(260, 125, C.red)}${envelope(420, 125, C.red)}
+  ${box(490, 160, 180, 96, '#fff', '#cbd5e1', 10)}${txt(580, 180, L.table, { size: 11.5, weight: 700 })}
+  ${txt(504, 202, 'X → port 1', { anchor: 'start', mono: true, size: 11, fill: C.slate })}
+  ${txt(504, 222, 'X → port 2  ⚠', { anchor: 'start', mono: true, size: 11, fill: C.red })}
+  ${txt(504, 242, 'X → port 1  ⚠', { anchor: 'start', mono: true, size: 11, fill: C.red })}
+  ${txt(340, 282, L.caption, { size: 11, fill: C.muted })}
 `);
 
-/** deux sources proposent la même route : la distance administrative tranche */
-const diagAD = L => svg(680, 230, `
-  ${box(8, 30, 236, 60, '#eff6ff', '#93c5fd', 10)}${txt(126, 54, L.rip1, { weight: 700, size: 12, fill: C.blue })}${txt(126, 74, L.rip2, { size: 10.5, mono: true })}
-  ${box(8, 130, 236, 60, '#f0fdf4', '#86efac', 10)}${txt(126, 154, L.ospf1, { weight: 700, size: 12, fill: C.green })}${txt(126, 174, L.ospf2, { size: 10.5, mono: true })}
-  ${arrow(246, 60, 304, 100, 'blue')}${arrow(246, 160, 304, 125, 'green')}
-  ${dev('router', 340, 110, 'R1', '', 60)}
-  ${arrow(380, 110, 440, 110, 'slate', { dash: false })}
-  ${box(446, 60, 222, 100, '#fff', '#cbd5e1', 10)}${txt(557, 82, L.table, { weight: 700, size: 12 })}
-  ${txt(557, 108, '10.5.0.0/16', { mono: true, size: 12, weight: 700, fill: C.green })}${txt(557, 128, L.via, { size: 11, fill: C.slate })}${txt(557, 147, L.why, { size: 11, fill: C.green, weight: 700 })}
-  ${txt(340, 218, L.note, { size: 11.5, fill: C.slate, italic: true })}
+// L'élection du pont racine
+const diagElection = (L, prios) => {
+  const sw = [['SW1', 120, '00:1A:2B:00:00:0C'], ['SW2', 340, '00:1A:2B:00:00:05'], ['SW3', 560, '00:1A:2B:00:00:21']];
+  const bid = sw.map(([, , m], i) => [prios[i], m]);
+  let win = 0;
+  bid.forEach((b, i) => { if (b[0] < bid[win][0] || (b[0] === bid[win][0] && b[1] < bid[win][1])) win = i; });
+  return svg(680, 210, `
+    ${sw.map(([n, x, m], i) => `${dev('switch', x, 60, n + (i === win ? ' 👑' : ''), '', 52)}
+      ${box(x - 95, 112, 190, 54, i === win ? '#dcfce7' : '#f8fafc', i === win ? C.green : '#cbd5e1', 8)}
+      ${txt(x, 133, L.prio + ' ' + prios[i], { size: 11, weight: 700, fill: prios[i] !== 32768 ? C.purple : C.slate })}
+      ${txt(x, 153, 'MAC ' + m, { size: 10.5, mono: true, fill: C.slate })}`).join('')}
+    ${txt(340, 195, L.caption, { size: 11.5, weight: 700, fill: C.green })}
+  `);
+};
+
+// La propagation des BPDU et du coût
+const diagBpdu = L => svg(680, 200, `
+  ${cable(100, 130, 580, 130)}
+  ${dev('switch', 100, 130, 'SW1 👑', '', 52)}${dev('switch', 340, 130, 'SW2', '', 52)}${dev('switch', 580, 130, 'SW3', '', 52)}
+  ${box(130, 22, 180, 52, '#ede9fe', C.purple, 8)}${txt(220, 42, L.b1a, { size: 11, weight: 700, fill: C.purple })}${txt(220, 62, L.b1b, { size: 11, fill: C.slate })}
+  ${box(370, 22, 180, 52, '#ede9fe', C.purple, 8)}${txt(460, 42, L.b2a, { size: 11, weight: 700, fill: C.purple })}${txt(460, 62, L.b2b, { size: 11, fill: C.slate })}
+  ${arrow(140, 100, 300, 100, 'purple', { dash: false })}${arrow(380, 100, 540, 100, 'purple', { dash: false })}
+  ${txt(220, 150, L.c, { size: 10.5, fill: C.muted })}${txt(460, 150, L.c, { size: 10.5, fill: C.muted })}
 `);
 
-/** RIP : chaque routeur annonce sa table à ses voisins */
-const diagRip = L => svg(680, 270, `
-  ${zone(560, 60, 110, 100, C.orange, '')}${txt(615, 104, L.net, { weight: 700, fill: C.orange, mono: true, size: 11 })}${txt(615, 122, '10.3.0.0/16', { mono: true, size: 10.5, fill: C.orange })}
-  ${cable(90, 110, 470, 110)}${cable(470, 110, 560, 110)}
-  ${dev('router', 90, 110, 'R1', '', 50)}${dev('router', 280, 110, 'R2', '', 50)}${dev('router', 470, 110, 'R3', '', 50)}
-  ${arrow(450, 62, 300, 62, 'orange', { bend: 18 })}${txt(375, 36, L.ann3, { size: 11, weight: 700, fill: C.orange })}
-  ${arrow(260, 62, 110, 62, 'orange', { bend: 18 })}${txt(185, 36, L.ann2, { size: 11, weight: 700, fill: C.orange })}
-  ${[[90, L.t1], [280, L.t2], [470, L.t3]].map(([x, s]) => `${box(x - 82, 170, 164, 44, '#fff', '#cbd5e1', 8)}${txt(x, 197, s, { mono: true, size: 11 })}`).join('')}
-  ${txt(340, 250, L.note, { size: 11.5, fill: C.slate, italic: true })}
-`);
+// L'exemple chiffré : coûts et rôles des ports (normal ou après panne de SW1–SW2)
+const diagCost = (L, failed) => {
+  const A = [170, 70], B = [510, 70], S = [340, 210];
+  return svg(680, 300, `
+    ${failed ? dashed(...A, ...B, '#fca5a5') + cross(340, 70) : cable(...A, ...B)}
+    ${cable(...B, ...S)}
+    ${failed ? cable(...A, ...S) : dashed(...A, ...S)}
+    ${dev('switch', ...A, 'SW1 👑', '', 56)}${dev('switch', ...B, 'SW2', '', 56)}${dev('switch', ...S, 'SW3', '', 56)}
+    ${txt(340, 96, '1 Gbit/s · ' + L.cost + ' 4', { size: 11, fill: C.slate })}
+    ${txt(452, 172, '1 Gbit/s · ' + L.cost + ' 4', { size: 11, fill: C.slate, anchor: 'start' })}
+    ${txt(228, 172, '100 Mbit/s · ' + L.cost + ' 19', { size: 11, fill: C.slate, anchor: 'end' })}
+    ${failed ? '' : badge(235, 52, 'D', C.blue) + badge(445, 52, 'R', C.green)}
+    ${badge(468, 130, failed ? 'R' : 'D', failed ? C.green : C.blue)}${badge(395, 190, failed ? 'D' : 'R', failed ? C.blue : C.green)}
+    ${badge(212, 131, 'D', C.blue)}${badge(285, 190, failed ? 'R' : 'B', failed ? C.green : C.red)}
+    ${txt(620, 210, failed ? L.c2f : L.c2, { size: 11, fill: C.slate, anchor: 'middle' })}
+    ${txt(620, 228, failed ? L.c3f : L.c3, { size: 11, fill: C.slate, anchor: 'middle' })}
+    ${txt(340, 290, L.legend, { size: 11, fill: C.muted })}
+  `);
+};
 
-/** la boucle de routage et le comptage à l'infini */
-const diagLoop = L => svg(680, 270, `
-  ${zone(560, 50, 110, 110, C.orange, '')}${txt(615, 108, 'X', { weight: 800, size: 18, fill: C.orange })}
-  ${cable(120, 105, 400, 105)}
-  <line x1="400" y1="105" x2="560" y2="105" stroke="#94a3b8" stroke-width="5" stroke-dasharray="8 6"/>${txt(480, 114, '✘', { size: 26, weight: 800, fill: C.red })}
-  ${dev('router', 120, 105, 'R2', '', 56)}${dev('router', 400, 105, 'R3', '', 56)}
-  ${arrow(150, 66, 370, 66, 'blue', { bend: 26 })}${txt(260, 30, L.a1, { size: 11, weight: 700, fill: C.blue })}
-  ${arrow(370, 146, 150, 146, 'red', { bend: -26 })}${txt(260, 190, L.a2, { size: 11, weight: 700, fill: C.red })}
-  ${box(20, 208, 640, 34, '#fef2f2', '#fca5a5', 8)}${txt(340, 230, L.count, { mono: true, size: 11.5, weight: 700, fill: C.red })}
-  ${txt(340, 262, L.note, { size: 11.5, fill: C.slate, italic: true })}
-`);
+// Les états d'un port en STP classique
+const diagStates = L => {
+  const seg = (x, w, col, n, d) => `${box(x, 50, w, 56, col + '22', col, 6)}${txt(x + w / 2, 74, n, { size: 12, weight: 700, fill: col })}${txt(x + w / 2, 94, d, { size: 11, fill: C.slate })}`;
+  return svg(680, 190, `
+    ${seg(30, 180, C.red, L.blk, 'max age : 20 s')}${seg(215, 135, C.orange, L.lis, '15 s')}${seg(355, 135, C.yellow, L.lrn, '15 s')}${seg(495, 155, C.green, L.fwd, L.fwdD)}
+    <path d="M30 118 v8 h460 v-8" fill="none" stroke="${C.slate}" stroke-width="2"/>
+    ${txt(260, 144, L.total, { size: 11.5, weight: 700, fill: C.slate })}
+    ${txt(340, 30, L.title, { size: 12, weight: 700 })}
+    ${txt(340, 175, L.note, { size: 11, fill: C.muted })}
+  `);
+};
 
-/** petit graphe pondéré pour OSPF / Dijkstra */
-const NODES = { A: [90, 140], B: [340, 58], C: [220, 236], D: [450, 216], E: [600, 120] };
-const EDGES = [['A', 'B', 10], ['A', 'C', 1], ['C', 'D', 1], ['D', 'B', 1], ['B', 'E', 1], ['D', 'E', 5]];
-const graph = (L, hl = [], cut = '') => svg(680, 300, `
-  ${EDGES.map(([a, b, c]) => {
-    const [x1, y1] = NODES[a], [x2, y2] = NODES[b], k = a + b;
-    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-    if (k === cut) return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#94a3b8" stroke-width="4" stroke-dasharray="7 6"/>${txt(mx, my + 9, '✘', { size: 26, weight: 800, fill: C.red })}`;
-    const on = hl.includes(k);
-    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${on ? C.green : '#94a3b8'}" stroke-width="${on ? 7 : 4}" stroke-linecap="round"/>`
-      + `<circle cx="${mx}" cy="${my}" r="13" fill="#fff" stroke="${on ? C.green : '#94a3b8'}" stroke-width="2"/>${txt(mx, my + 4, String(c), { size: 11.5, weight: 700, fill: on ? C.green : C.slate })}`;
-  }).join('')}
-  ${Object.entries(NODES).map(([n, [x, y]]) => `<circle cx="${x}" cy="${y}" r="21" fill="${n === 'A' ? C.blue : '#1e293b'}" stroke="#fff" stroke-width="3"/>${txt(x, y + 5, n, { size: 15, weight: 800, fill: '#fff' })}`).join('')}
-  ${txt(340, 290, L.note, { size: 11.5, fill: C.slate, italic: true })}
-`);
+// ---------- Quiz ----------
 
-/** OSPF en 4 étapes */
-const diagOspf = L => svg(680, 170, `
-  ${L.steps.map((s, i) => {
-    const x = 10 + i * 170, col = [C.blue, C.orange, C.purple, C.green][i];
-    return `${box(x, 26, 150, 104, col + '12', col, 12)}${step(x + 75, 26, String(i + 1), col)}
-      ${txt(x + 75, 62, s[0], { weight: 800, size: 13, fill: col })}${txt(x + 75, 86, s[1], { size: 11 })}${txt(x + 75, 104, s[2], { size: 11 })}`
-      + (i < 3 ? arrow(x + 152, 78, x + 168, 78, 'muted', { dash: false, w: 2 }) : '');
-  }).join('')}
-  ${txt(340, 158, L.note, { size: 11.5, fill: C.slate, italic: true })}
-`);
-
-const diagCompare = L => svg(680, 200, `
-  ${box(20, 20, 310, 160, '#eff6ff', '#93c5fd', 12)}${txt(175, 46, 'RIP', { weight: 800, fill: C.blue, size: 15 })}${txt(175, 70, L.rip1, { size: 11.5 })}${txt(175, 92, L.rip2, { size: 11.5 })}${txt(175, 114, L.rip3, { size: 11.5, fill: C.muted })}${txt(175, 150, L.ripA, { size: 11.5, weight: 700, fill: C.blue })}
-  ${box(350, 20, 310, 160, '#f0fdf4', '#86efac', 12)}${txt(505, 46, 'OSPF', { weight: 800, fill: C.green, size: 15 })}${txt(505, 70, L.o1, { size: 11.5 })}${txt(505, 92, L.o2, { size: 11.5 })}${txt(505, 114, L.o3, { size: 11.5, fill: C.muted })}${txt(505, 150, L.oA, { size: 11.5, weight: 700, fill: C.green })}
-`);
-
-/** systèmes autonomes : IGP dedans, BGP entre eux */
-const diagAS = L => svg(680, 250, `
-  ${zone(10, 30, 200, 170, C.blue, 'AS 65001')}${zone(240, 30, 200, 170, C.purple, 'AS 65002')}${zone(470, 30, 200, 170, C.green, 'AS 65003')}
-  ${cable(60, 140, 160, 140)}${cable(290, 140, 390, 140)}${cable(520, 140, 620, 140)}
-  <line x1="160" y1="140" x2="290" y2="140" stroke="${C.orange}" stroke-width="5"/><line x1="390" y1="140" x2="520" y2="140" stroke="${C.orange}" stroke-width="5"/>
-  ${dev('router', 60, 140, '', '', 42)}${dev('router', 160, 140, '', '', 42)}${dev('router', 290, 140, '', '', 42)}${dev('router', 390, 140, '', '', 42)}${dev('router', 520, 140, '', '', 42)}${dev('router', 620, 140, '', '', 42)}
-  ${txt(110, 80, L.igp1, { size: 11, weight: 700, fill: C.blue })}${txt(340, 80, L.igp2, { size: 11, weight: 700, fill: C.purple })}${txt(570, 80, L.igp3, { size: 11, weight: 700, fill: C.green })}
-  ${txt(225, 124, 'BGP', { size: 12, weight: 800, fill: C.orange })}${txt(455, 124, 'BGP', { size: 12, weight: 800, fill: C.orange })}
-  ${txt(340, 228, L.note, { size: 11.5, fill: C.slate, italic: true })}
-`);
-
-/** chronologie d'une convergence OSPF */
-const diagTimeline = L => svg(680, 180, `
-  <line x1="40" y1="60" x2="640" y2="60" stroke="#cbd5e1" stroke-width="4"/>
-  ${L.ev.map((e, i) => {
-    const x = 70 + i * 135, col = i === 0 ? C.red : i === 4 ? C.green : C.orange;
-    return `${step(x, 60, String(i + 1), col)}${txt(x, 36, e[0], { size: 11, weight: 700, fill: col })}${txt(x, 96, e[1], { size: 11 })}${txt(x, 114, e[2], { size: 11 })}`;
-  }).join('')}
-  ${txt(340, 160, L.note, { size: 11.5, fill: C.slate, italic: true })}
-`);
-
-// ---------- quiz ----------
-
-const quizProtoFr = [
-  { q: 'OSPF choisit le chemin…', a: ['avec le moins de routeurs, quel que soit le débit', 'le moins coûteux, en tenant compte du débit des liens', 'au hasard'], ok: 1, why: 'Chaque lien a un coût lié à son débit. OSPF calcule le chemin dont la somme des coûts est la plus faible, quitte à traverser plus de routeurs.' },
-  { q: 'Quel protocole relie entre eux les systèmes autonomes d\'Internet ?', a: ['RIP', 'OSPF', 'BGP'], ok: 2, why: 'RIP et OSPF sont des IGP, utilisés à l\'intérieur d\'une organisation. Entre organisations, c\'est BGP, le seul EGP utilisé aujourd\'hui.' },
-  { q: 'Un « système autonome », c\'est…', a: ['un routeur qui fonctionne sans configuration', 'un ensemble de réseaux géré par une même organisation, avec sa propre politique de routage', 'un réseau sans accès à Internet'], ok: 1, why: 'Un opérateur, une grande entreprise ou une université peut avoir son propre AS, identifié par un numéro (ASN).' },
+const quizLoopFr = [
+  { q: 'Pourquoi une boucle entre switchs est-elle si grave, alors qu\'une boucle entre routeurs l\'est moins ?', a: ['Les trames Ethernet n\'ont pas de TTL : rien ne les arrête', 'Les switchs sont plus lents', 'Les routeurs ne font jamais de boucles'], ok: 0, why: 'Un paquet IP meurt quand son TTL tombe à 0 (chapitre 4). Une trame Ethernet, elle, peut tourner indéfiniment, et chaque broadcast est recopié à chaque tour.' },
+  { q: 'Dans une boucle, le switch C voit arriver les trames de X tantôt par le port 1, tantôt par le port 2. Quel problème cela crée-t-il ?', a: ['La table MAC change sans arrêt et les trames vers X partent du mauvais côté', 'X change d\'adresse IP', 'Aucun, le switch choisit le port le plus rapide'], ok: 0, why: 'Le switch apprend l\'adresse source de chaque trame reçue. Si les copies arrivent par deux ports, il réécrit son entrée en permanence : c\'est l\'instabilité de la table MAC.' },
 ];
-const quizProtoEn = [
-  { q: 'OSPF picks the path…', a: ['with the fewest routers, regardless of speed', 'with the lowest cost, taking link speed into account', 'at random'], ok: 1, why: 'Each link has a cost linked to its speed. OSPF computes the path whose total cost is lowest, even if it crosses more routers.' },
-  { q: 'Which protocol connects the Internet\'s autonomous systems to each other?', a: ['RIP', 'OSPF', 'BGP'], ok: 2, why: 'RIP and OSPF are IGPs, used inside one organisation. Between organisations it\'s BGP, the only EGP in use today.' },
-  { q: 'An “autonomous system” is…', a: ['a router that works without configuration', 'a set of networks run by a single organisation, with its own routing policy', 'a network without Internet access'], ok: 1, why: 'An operator, a large company or a university can have its own AS, identified by a number (ASN).' },
+const quizLoopEn = [
+  { q: 'Why is a loop between switches so serious, while a loop between routers is less so?', a: ['Ethernet frames have no TTL: nothing stops them', 'Switches are slower', 'Routers never loop'], ok: 0, why: 'An IP packet dies when its TTL reaches 0 (chapter 4). An Ethernet frame can circle forever, and each broadcast is copied on every lap.' },
+  { q: 'In a loop, switch C sees X\'s frames arrive sometimes on port 1, sometimes on port 2. What problem does that cause?', a: ['The MAC table keeps changing and frames for X go out the wrong side', 'X changes its IP address', 'None, the switch picks the fastest port'], ok: 0, why: 'The switch learns the source address of every frame it receives. If copies arrive on two ports, it keeps rewriting its entry: that\'s MAC table instability.' },
 ];
 
 const quizFr = [
-  { q: 'Un câble entre deux routeurs est coupé. Avec uniquement des routes statiques…', a: ['les routeurs trouvent un autre chemin tout seuls', 'il faut corriger les routes à la main'], ok: 1, why: 'Une route statique ne change jamais d\'elle-même. C\'est le principal intérêt du routage dynamique : s\'adapter aux pannes.' },
-  { q: 'Un routeur apprend 10.5.0.0/16 par RIP (distance administrative 120) et par OSPF (110). Laquelle installe-t-il ?', a: ['Celle de RIP, car elle a moins de sauts', 'Celle d\'OSPF, car sa distance administrative est plus faible', 'Les deux, en alternance'], ok: 1, why: 'Les métriques de RIP et d\'OSPF ne se comparent pas. Le routeur départage les sources avec la distance administrative : la plus petite gagne.' },
-  { q: 'Pour RIP, une métrique de 16 signifie…', a: ['16 routeurs à traverser', 'réseau injoignable', 'débit de 16 Mbit/s'], ok: 1, why: 'RIP s\'arrête à 15 sauts. 16 joue le rôle de l\'« infini » : c\'est ce qui met fin au comptage à l\'infini.' },
-  { q: 'Que fait le split horizon ?', a: ['Il interdit de réannoncer une route par l\'interface par laquelle on l\'a apprise', 'Il partage le réseau en zones', 'Il double la vitesse des mises à jour'], ok: 0, why: 'R2 ne renvoie pas à R3 une route qu\'il tient de R3. Cela empêche la boucle la plus simple, entre deux voisins.' },
-  { q: 'Après une panne, la convergence est terminée quand…', a: ['le câble est réparé', 'tous les routeurs ont de nouveau des tables cohérentes avec la nouvelle topologie', 'le premier routeur a vu la panne'], ok: 1, why: 'Tant que tous les routeurs n\'ont pas la même vision, des paquets peuvent se perdre ou tourner en boucle. Une convergence rapide limite cette période.' },
+  { q: 'Trois switchs : SW-A (priorité 32768, MAC …:0A), SW-B (32768, …:05), SW-C (28672, …:FF). Lequel devient pont racine ?', a: ['SW-A', 'SW-B, il a la plus petite MAC', 'SW-C, il a la plus petite priorité'], ok: 2, why: 'On compare d\'abord la priorité : 28672 est plus petit que 32768, SW-C gagne. La MAC ne sert qu\'à départager des priorités égales.' },
+  { q: 'Pour atteindre la racine, SW3 a deux chemins : un lien direct à 100 Mbit/s (coût 19), ou deux liens à 1 Gbit/s via SW2 (coût 4 chacun). Quel est son port racine ?', a: ['Le lien direct : un seul saut', 'Le port vers SW2 : coût total 8, plus petit que 19'], ok: 1, why: 'STP ne compte pas les sauts mais additionne les coûts : 4 + 4 = 8 contre 19. Le chemin le plus rapide gagne, même s\'il est plus long.' },
+  { q: 'Sur un segment entre deux switchs, quel port est « désigné » ?', a: ['Celui du switch qui a le plus petit coût vers la racine', 'Celui qui a le plus grand numéro', 'Les deux'], ok: 0, why: 'Chaque segment a un seul port désigné : celui qui offre le meilleur chemin vers la racine. Tous les ports du pont racine sont désignés.' },
+  { q: 'Un port bloqué par STP…', a: ['ne reçoit plus rien du tout', 'continue d\'écouter les BPDU, mais ne transmet aucune trame de données', 'est éteint électriquement'], ok: 1, why: 'Il reste à l\'écoute des BPDU pour savoir si la topologie change. C\'est ce qui lui permet de prendre le relais si un lien actif tombe.' },
+  { q: 'Pourquoi RSTP converge-t-il bien plus vite que le STP classique ?', a: ['Parce qu\'il désactive la redondance', 'Parce que les switchs négocient directement avec leurs voisins et qu\'un port alterné est prêt à prendre le relais, au lieu d\'attendre des minuteries', 'Parce qu\'il envoie les BPDU plus fort'], ok: 1, why: 'Le STP classique attend des temporisations (jusqu\'à 50 s). RSTP s\'appuie sur un échange proposition / accord entre voisins et sur des ports alternés pré-calculés : une seconde ou deux suffisent en général.' },
 ];
 const quizEn = [
-  { q: 'A cable between two routers is cut. With static routes only…', a: ['the routers find another path by themselves', 'you must fix the routes by hand'], ok: 1, why: 'A static route never changes by itself. That\'s the main benefit of dynamic routing: adapting to failures.' },
-  { q: 'A router learns 10.5.0.0/16 through RIP (administrative distance 120) and through OSPF (110). Which one does it install?', a: ['The RIP one, because it has fewer hops', 'The OSPF one, because its administrative distance is lower', 'Both, taking turns'], ok: 1, why: 'RIP and OSPF metrics can\'t be compared. The router settles it between sources with the administrative distance: the lowest wins.' },
-  { q: 'For RIP, a metric of 16 means…', a: ['16 routers to cross', 'network unreachable', '16 Mbit/s of bandwidth'], ok: 1, why: 'RIP stops at 15 hops. 16 plays the role of “infinity”: that\'s what ends the count to infinity.' },
-  { q: 'What does split horizon do?', a: ['It forbids advertising a route back out of the interface it was learned on', 'It splits the network into areas', 'It doubles the update speed'], ok: 0, why: 'R2 doesn\'t send back to R3 a route it got from R3. This prevents the simplest loop, between two neighbours.' },
-  { q: 'After a failure, convergence is over when…', a: ['the cable is repaired', 'every router again has tables consistent with the new topology', 'the first router has noticed the failure'], ok: 1, why: 'Until every router shares the same view, packets may be lost or loop around. Fast convergence keeps that window short.' },
+  { q: 'Three switches: SW-A (priority 32768, MAC …:0A), SW-B (32768, …:05), SW-C (28672, …:FF). Which becomes root bridge?', a: ['SW-A', 'SW-B, it has the lowest MAC', 'SW-C, it has the lowest priority'], ok: 2, why: 'Priority is compared first: 28672 is lower than 32768, so SW-C wins. The MAC only breaks ties between equal priorities.' },
+  { q: 'To reach the root, SW3 has two paths: a direct 100 Mbit/s link (cost 19), or two 1 Gbit/s links via SW2 (cost 4 each). Which is its root port?', a: ['The direct link: a single hop', 'The port towards SW2: total cost 8, lower than 19'], ok: 1, why: 'STP doesn\'t count hops, it adds up costs: 4 + 4 = 8 versus 19. The fastest path wins, even if it\'s longer.' },
+  { q: 'On a segment between two switches, which port is “designated”?', a: ['The one on the switch with the lowest cost to the root', 'The one with the highest number', 'Both'], ok: 0, why: 'Each segment has exactly one designated port: the one offering the best path to the root. All the root bridge\'s ports are designated.' },
+  { q: 'A port blocked by STP…', a: ['receives nothing at all any more', 'keeps listening to BPDUs, but forwards no data frames', 'is electrically switched off'], ok: 1, why: 'It keeps listening to BPDUs to know whether the topology changes. That\'s what lets it take over if an active link fails.' },
+  { q: 'Why does RSTP converge much faster than classic STP?', a: ['Because it disables redundancy', 'Because switches negotiate directly with their neighbours and an alternate port is ready to take over, instead of waiting for timers', 'Because it sends BPDUs louder'], ok: 1, why: 'Classic STP waits for timers (up to 50 s). RSTP relies on a proposal / agreement exchange between neighbours and on precomputed alternate ports: a second or two is usually enough.' },
 ];
 
-// ---------- leçons ----------
+// ---------- Leçons ----------
 
 const LESSONS = {
   fr: [
     {
-      id: 'why', title: 'Statique ou dynamique : pourquoi laisser les routeurs décider', html: () => `
-<p class="lead">Au chapitre 5, tu as écrit les routes à la main. Avec deux routeurs, ça se fait en deux minutes. Mais imagine une entreprise avec cinquante routeurs répartis sur plusieurs sites, et des liaisons qui tombent en panne de temps en temps. Qui va recalculer toutes les tables, à trois heures du matin, quand un câble est arraché par une pelleteuse ?</p>
-<p>Le <b>routage dynamique</b> répond : les routeurs eux-mêmes. Au lieu de recevoir leurs routes d'un humain, ils discutent entre eux avec un <b>protocole de routage</b>, et chacun en déduit sa table.</p>
-${diagDyn({ b1: 'R1 : « je connais 10.1.0.0 »', b2: 'R3 : « moi, 10.3.0.0 »', note: 'Les routeurs s\'annoncent leurs réseaux et construisent leurs tables tout seuls.' })}
-<h3>Les deux approches, honnêtement comparées</h3>
-<p>Le routage dynamique n'est pas « mieux » dans l'absolu. Chacun a ses forces, et les vrais réseaux mélangent presque toujours les deux.</p>
-<table class="cmp">
-<tr><th></th><th>Routes statiques</th><th>Routage dynamique</th></tr>
-<tr><td>Mise en place</td><td class="ok">Très simple sur un petit réseau</td><td class="ko">Il faut comprendre et configurer un protocole</td></tr>
-<tr><td>Quand un lien tombe</td><td class="ko">Rien ne change : il faut intervenir à la main</td><td class="ok">Les routeurs trouvent un autre chemin tout seuls</td></tr>
-<tr><td>Quand le réseau grandit</td><td class="ko">Le travail explose : chaque nouveau réseau touche tous les routeurs</td><td class="ok">On déclare le réseau sur un routeur, les autres l'apprennent</td></tr>
-<tr><td>Ressources</td><td class="ok">Aucune : pas de calcul, pas de trafic en plus</td><td class="ko">Du processeur, de la mémoire et un peu de bande passante pour les annonces</td></tr>
-<tr><td>Sécurité, prévisibilité</td><td class="ok">Le chemin est exactement celui que tu as écrit</td><td class="ko">Un routeur mal configuré (ou malveillant) peut annoncer n'importe quoi, d'où l'authentification des annonces</td></tr>
-</table>
-<p>En pratique : une route statique pour la sortie unique d'un petit site (c'est exactement ce que fait ta box avec sa route par défaut), et un protocole dynamique dès qu'il y a plusieurs chemins possibles ou beaucoup de réseaux.</p>
-<h3>Ce que fait concrètement un protocole de routage</h3>
-<p>Quel que soit le protocole, il remplit toujours les quatre mêmes missions :</p>
-${diagJobs({ jobs: [['Découvrir', 'trouver ses voisins', 'et leurs réseaux'], ['Maintenir', 'tenir la table à jour', 'au fil des changements'], ['Choisir', 'garder le meilleur', 'chemin par réseau'], ['Converger', 'se remettre d\'accord', 'après une panne']], note: 'Tout cela se passe entre routeurs, avant même qu\'un seul de tes paquets ne passe.' })}
+      id: 'loop', title: 'La redondance et le danger des boucles', html: () => `
+<p class="lead">Dans une entreprise, une heure sans réseau, c'est une heure où personne ne travaille. Et un réseau, ça casse : un câble arraché pendant des travaux, un port qui grille, un switch qui redémarre. Alors on veut de la <b>redondance</b>.</p>
+
+<h3>Pourquoi la redondance ?</h3>
+<p>Regarde le schéma de gauche. Les switchs B et C sont chacun reliés au switch A par un seul câble. Si le câble A–C est coupé, tout ce qui est branché sur C est isolé : on dit que ce câble est un <b>point unique de défaillance</b>. À droite, on a ajouté un lien entre B et C. Si A–C tombe, le trafic de C peut passer par B pour rejoindre A.</p>
+${diagRedundancy({ t1: 'Sans redondance', t2: 'Avec un lien de secours', ko: 'A–C coupé : C est isolé', ok: 'A–C coupé : C passe par B' })}
+<p>Dans les vrais réseaux d'entreprise, on fait systématiquement ça : chaque switch d'étage est relié par <b>deux</b> câbles à deux switchs différents du cœur de réseau, et les switchs du cœur sont reliés entre eux. Aucun câble, aucun switch ne doit pouvoir à lui seul couper un étage.</p>
+<p>Sauf que… en ajoutant le lien B–C, on a créé un <b>cycle</b> : A, B et C forment un triangle. Il existe maintenant deux chemins entre chaque paire de switchs. Pour des routeurs, ce serait parfait. Pour des switchs, c'est une catastrophe, et voici pourquoi.</p>
+
+<h3>Problème n°1 : la tempête de broadcast</h3>
+${diagLoop({ storm: 'Tempête de broadcast', storm2: 'la trame tourne sans fin' }, false)}
+<p>Souviens-toi : un switch qui reçoit un <b>broadcast</b> le recopie sur tous ses autres ports. Suivons une seule requête ARP envoyée par un PC branché sur A :</p>
 <ol class="steps">
-<li><b>Découvrir les réseaux distants.</b> Chaque routeur connaît d'office ses réseaux directement connectés. Il les annonce à ses voisins, qui les annoncent aux leurs, et ainsi de suite.</li>
-<li><b>Maintenir les tables.</b> Un réseau qui apparaît, un lien qui tombe, un routeur qui redémarre : les annonces changent, et les tables suivent.</li>
-<li><b>Choisir le meilleur chemin.</b> S'il y a deux façons d'atteindre un réseau, le protocole compare leur <b>métrique</b> (leçon suivante) et ne garde que la meilleure dans la table.</li>
-<li><b>Converger.</b> On dit qu'un réseau a <b>convergé</b> quand tous les routeurs ont une vision cohérente de la topologie. Entre la panne et la convergence, des paquets peuvent se perdre : plus la convergence est rapide, mieux c'est.</li>
+<li>A reçoit le broadcast et le recopie vers B et vers C.</li>
+<li>B reçoit sa copie et la recopie vers C (et vers ses PC). C reçoit la sienne et la recopie vers B.</li>
+<li>B reçoit la copie venue de C et la renvoie vers A. C reçoit celle venue de B et la renvoie vers A.</li>
+<li>A reçoit deux copies et les recopie chacune vers B et C… et on repart pour un tour. Pour toujours.</li>
 </ol>
+<p>Rien n'arrête ces trames. Un paquet IP a un <b>TTL</b>, décrémenté à chaque routeur, qui finit par le tuer (chapitre 4). Une trame Ethernet <b>n'a pas de TTL</b> : elle peut tourner indéfiniment. Et chaque nouveau broadcast émis par un PC s'ajoute aux précédents. En quelques secondes, les liens sont saturés, les switchs sont débordés, et chaque PC reçoit des milliers de copies par seconde qu'il doit toutes examiner. Le réseau est inutilisable, et la seule façon d'arrêter la tempête est de débrancher un câble de la boucle.</p>
+
+<h3>Problème n°2 : l'instabilité de la table MAC</h3>
+<p>Un switch apprend, pour chaque trame reçue, « l'adresse source X se trouve derrière tel port ». Dans une boucle, les copies d'une même trame de X arrivent à C tantôt directement par A (port 1), tantôt via B (port 2).</p>
+${diagFlap({ table: 'Table MAC de C', caption: 'Les copies arrivent par deux côtés : C réécrit sans arrêt son entrée pour X.' })}
+<p>C réécrit donc son entrée pour X en permanence. Quand une trame destinée à X arrive, elle part par le port qu'il a noté à cet instant, qui n'est pas forcément le bon. Le switch passe son temps à corriger sa table, et le trafic part un coup à gauche, un coup à droite.</p>
+
+<h3>Problème n°3 : les trames dupliquées</h3>
+<p>Même sans broadcast, une boucle crée des doublons. Quand un switch ne connaît pas encore l'adresse MAC de destination d'une trame, il l'inonde sur tous ses ports, comme un broadcast. Dans un triangle, la trame atteint alors sa destination <b>par deux chemins</b> : le destinataire reçoit deux exemplaires du même message. Beaucoup de protocoles supportent mal de recevoir des données en double.</p>
+<div class="reallife"><b>🏢 Ça arrive vraiment</b><br>L'accident classique : quelqu'un trouve un câble qui traîne et le branche entre deux prises murales du même bureau, « pour voir », ou branche un petit switch de bureau deux fois sur le réseau. Sans protection, tout l'étage perd le réseau en quelques secondes. C'est arrivé dans un nombre incalculable d'entreprises et d'écoles.</div>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>Un protocole de routage ne transporte pas tes données. Il sert seulement aux routeurs à <b>remplir leur table</b>. Le transfert des paquets fonctionne ensuite exactement comme tu l'as appris au chapitre 5.</li>
-<li>Statique : simple, léger, prévisible, mais figé. Dynamique : s'adapte et passe à l'échelle, mais demande des ressources et de la rigueur.</li>
-<li>On combine souvent les deux : dynamique à l'intérieur, une route par défaut statique vers la sortie.</li></ul></div>
-<p class="small">Le simulateur ne gère que les routes statiques : ce chapitre est théorique. Les tables que tu as remplies à la main sont exactement ce qu'un protocole dynamique remplirait tout seul.</p>` },
+<li>On veut des liens redondants pour qu'un câble ou un switch en panne ne coupe pas le réseau.</li>
+<li>Mais des liens redondants entre switchs créent des boucles de niveau 2.</li>
+<li>Trois problèmes : tempête de broadcast (pas de TTL en Ethernet), instabilité de la table MAC, trames dupliquées.</li></ul></div>
+<p class="small">Le simulateur n'implémente pas de protection contre les boucles : évite d'y relier des switchs en boucle.</p>
+<div data-quiz></div>`, quiz: quizLoopFr },
     {
-      id: 'metric', title: 'Métrique et distance administrative : comment le routeur choisit', html: () => `
-<p class="lead">Dès qu'il y a plusieurs chemins, une question se pose : lequel prendre ? Et une autre, plus sournoise : que faire si deux sources d'information différentes proposent chacune leur route vers le même réseau ? Deux notions y répondent, et on les confond souvent.</p>
-<h3>La métrique : comparer deux chemins d'un même protocole</h3>
-<p>La <b>métrique</b> est une note que le protocole donne à chaque chemin. Plus elle est petite, meilleur est le chemin. Chaque protocole a sa façon de calculer :</p>
+      id: 'stp', title: 'Le Spanning Tree : BPDU, pont racine et coût', html: () => `
+<p>On veut donc deux choses contradictoires : des câbles de secours, et aucune boucle. La solution s'appelle le <b>Spanning Tree Protocol</b> (STP, norme IEEE 802.1D), inventé dans les années 1980. L'idée : les switchs discutent entre eux et se mettent d'accord pour <b>bloquer</b> juste assez de ports pour qu'il ne reste aucune boucle, tout en continuant à joindre tous les switchs.</p>
+${diagLoop({ ok: 'Plus de boucle', ok2: 'le lien B–C attend en réserve' }, true)}
+<p>Le nom vient des mathématiques : un <b>arbre couvrant</b> (spanning tree) est un ensemble de liens qui relie tous les points d'un réseau sans former aucun cycle. Les câbles bloqués restent branchés, mais ne transmettent aucune donnée. Si un lien actif tombe, STP recalcule l'arbre et réactive un lien bloqué.</p>
+
+<h3>Les BPDU : comment les switchs discutent</h3>
+<p>Pour se mettre d'accord, les switchs échangent de petits messages appelés <b>BPDU</b> (Bridge Protocol Data Units). Ils sont envoyés à une adresse MAC multicast spéciale, que seuls les switchs écoutent, et ne sont jamais retransmis tels quels : chaque switch lit ceux qu'il reçoit et envoie les siens. Un BPDU contient principalement :</p>
 <ul>
-<li><b>RIP</b> compte les <b>sauts</b>, c'est-à-dire le nombre de routeurs à traverser. Simple, mais aveugle : une liaison lente à 2 Mbit/s compte autant qu'une fibre à 10 Gbit/s.</li>
-<li><b>OSPF</b> additionne un <b>coût</b> par lien, calculé à partir de la bande passante : plus le lien est rapide, plus son coût est faible.</li>
-<li>D'autres protocoles, comme EIGRP chez Cisco, combinent plusieurs critères (bande passante, délai).</li>
+<li>l'identifiant du switch que l'émetteur considère comme <b>racine</b> ;</li>
+<li>le <b>coût</b> du chemin entre l'émetteur et cette racine ;</li>
+<li>l'identifiant de l'émetteur lui-même, et le numéro du port par lequel il l'envoie ;</li>
+<li>quelques temporisations.</li>
 </ul>
-<p>Prenons un exemple. Pour aller vers un réseau, deux chemins : le premier traverse 2 routeurs par des liens à 10 Mbit/s, le second 4 routeurs par des liens à 1 Gbit/s. RIP choisit le premier (2 sauts contre 4). OSPF choisit très probablement le second, parce que les liens lents coûtent cher. Ni l'un ni l'autre n'a « raison » dans l'absolu : ils n'ont pas la même définition du meilleur.</p>
-<p>Si deux chemins ont exactement la même métrique, beaucoup de routeurs les gardent tous les deux et répartissent le trafic entre eux : on parle d'<b>équilibrage de charge à coût égal</b> (ECMP).</p>
-<h3>La distance administrative : départager des sources différentes</h3>
-<p>Problème : un routeur peut faire tourner RIP et OSPF en même temps, et avoir en plus une route statique. Si RIP dit « 10.5.0.0/16, à 2 sauts » et OSPF dit « 10.5.0.0/16, coût 30 », comment comparer 2 sauts et un coût de 30 ? Impossible : ce ne sont pas les mêmes unités.</p>
-<p>Le routeur utilise alors une note de <b>confiance</b> attribuée à chaque source : la <b>distance administrative</b> (DA). La plus petite gagne. Voici les valeurs par défaut chez Cisco, celles qu'on apprend en cours :</p>
+<p>Une fois l'arbre établi, le pont racine envoie un BPDU <b>toutes les 2 secondes</b>, et ces BPDU descendent l'arbre de proche en proche. Tant qu'ils arrivent, tout va bien. S'ils s'arrêtent, c'est qu'un lien est tombé quelque part.</p>
+<p class="small">« Pont » (bridge) est l'ancien nom des switchs : on parle donc de « pont racine » ou de « switch racine », c'est la même chose.</p>
+
+<h3>Étape 1 : élire le pont racine</h3>
+<p>Un arbre a besoin d'un point de départ. Les switchs commencent donc par élire un <b>pont racine</b> (root bridge). Chaque switch a un <b>identifiant de pont</b> (Bridge ID, ou BID), formé de deux parties :</p>
+<ul>
+<li>une <b>priorité</b>, un nombre réglable par l'administrateur, qui vaut <b>32768</b> par défaut ;</li>
+<li>son <b>adresse MAC</b>, unique, qui sert à départager les égalités.</li>
+</ul>
+<p>La règle : <b>le plus petit BID gagne</b>. On compare d'abord les priorités ; seulement en cas d'égalité, on compare les adresses MAC. Au démarrage, chaque switch se proclame racine et envoie des BPDU qui le disent. Dès qu'il reçoit un BPDU annonçant une racine meilleure que lui, il s'incline, et relaie désormais cette racine-là. Au bout de quelques secondes, tout le monde est d'accord.</p>
+<p><b>Exemple chiffré.</b> Trois switchs, tous avec la priorité par défaut :</p>
+${diagElection({ prio: 'Priorité', caption: 'Priorités égales : la plus petite MAC gagne, SW2 devient racine.' }, [32768, 32768, 32768])}
+<ol class="steps">
+<li>Les trois priorités sont égales (32768) : on ne peut pas départager avec elles.</li>
+<li>On compare les MAC : <code>…:00:05</code> &lt; <code>…:00:0C</code> &lt; <code>…:00:21</code>.</li>
+<li>SW2 a la plus petite MAC : il devient pont racine.</li>
+</ol>
+<p>Problème : la plus petite MAC est souvent celle du switch le plus <b>ancien</b>, pas forcément le mieux placé ni le plus puissant. Le pont racine doit être un switch central, au cœur du réseau, puisque tout le trafic va s'organiser autour de lui. L'administrateur choisit donc lui-même en baissant la priorité du switch voulu. Mettons SW1 à <b>4096</b> :</p>
+${diagElection({ prio: 'Priorité', caption: 'SW1 a la plus petite priorité : il gagne, quelle que soit sa MAC.' }, [4096, 32768, 32768])}
+<p>Maintenant, la comparaison s'arrête dès la priorité : 4096 &lt; 32768, SW1 est racine. Sa MAC ne compte plus.</p>
+<p class="small">Sur la plupart des switchs actuels, la priorité se règle par pas de 4096 (0, 4096, 8192… 61440), car une partie du champ sert à indiquer le numéro de VLAN. C'est pour ça qu'un switch Cisco affiche souvent une priorité de 32769 dans le VLAN 1 : 32768 + 1.</p>
+
+<h3>Étape 2 : calculer le coût vers la racine</h3>
+<p>Chaque switch cherche ensuite son <b>meilleur chemin vers la racine</b>. « Meilleur » ne veut pas dire « le moins de sauts », mais « le plus petit <b>coût</b> total ». Chaque lien a un coût qui dépend de sa vitesse : plus il est rapide, moins il coûte.</p>
 <table class="cmp">
-<tr><th>Source de la route</th><th>Distance administrative</th></tr>
-<tr><td>Réseau directement connecté</td><td>0</td></tr>
-<tr><td>Route statique</td><td>1</td></tr>
-<tr><td>BGP externe (eBGP)</td><td>20</td></tr>
-<tr><td>EIGRP (routes internes)</td><td>90</td></tr>
-<tr><td>OSPF</td><td>110</td></tr>
-<tr><td>RIP</td><td>120</td></tr>
-<tr><td>EIGRP (routes externes)</td><td>170</td></tr>
-<tr><td>BGP interne (iBGP)</td><td>200</td></tr>
+<tr><th>Vitesse du lien</th><th>Coût STP (échelle courte, 802.1D-1998)</th></tr>
+<tr><td>10 Mbit/s</td><td>100</td></tr>
+<tr><td>100 Mbit/s</td><td>19</td></tr>
+<tr><td>1 Gbit/s</td><td>4</td></tr>
+<tr><td>10 Gbit/s</td><td>2</td></tr>
 </table>
-${diagAD({ rip1: 'Annonce RIP', rip2: '10.5.0.0/16 · 2 sauts · DA 120', ospf1: 'Annonce OSPF', ospf2: '10.5.0.0/16 · coût 30 · DA 110', table: 'Table de routage de R1', via: 'apprise par OSPF', why: '110 &lt; 120 : OSPF l\'emporte', note: 'On ne compare jamais 2 sauts et un coût de 30 : on compare la confiance dans la source.' })}
-<p>Sur un routeur Cisco, la ligne installée ressemble à <code>O 10.5.0.0/16 [110/30] via 10.0.0.2</code>. Lis-la de gauche à droite : <code>O</code> pour OSPF, le réseau, puis entre crochets <b>[distance administrative / métrique]</b>, et enfin le prochain saut. La route RIP n'est pas perdue : elle attend en réserve, et reviendrait si OSPF ne connaissait plus ce réseau.</p>
-<div class="analogy"><b>🧭 Une astuce bien pratique : la route statique flottante</b><br>On peut donner à une route statique une distance administrative plus grande que celle du protocole, par exemple 130. Tant qu'OSPF connaît le réseau (110), la route statique reste cachée. Si OSPF le perd, elle « remonte à la surface » et sert de secours. C'est très utilisé pour une liaison de secours 4G.</div>
-<h3>L'ordre complet des décisions</h3>
-<div class="warn"><b>Le piège classique</b> : la distance administrative ne départage que des routes vers <b>exactement le même préfixe</b>. Si le routeur a une route vers <code>10.5.0.0/16</code> et une autre vers <code>10.5.3.0/24</code>, il n'y a rien à départager : pour un paquet destiné à <code>10.5.3.7</code>, la route la plus précise (/24) gagne toujours, quelle que soit sa source.</div>
-<ol class="steps">
-<li><b>Le préfixe le plus long</b> d'abord : parmi les routes qui correspondent à la destination, la plus précise (le plus grand /N) gagne. La route par défaut 0.0.0.0/0, qui correspond à tout, ne sert donc qu'en dernier recours.</li>
-<li>À préfixe égal, venant de sources différentes : la plus petite <b>distance administrative</b>.</li>
-<li>À l'intérieur d'un même protocole : la plus petite <b>métrique</b>.</li>
-</ol>
+<p class="small">Il existe aussi une échelle « longue », introduite par 802.1t (2001) et reprise par RSTP, avec des valeurs bien plus grandes (par exemple 20 000 pour 1 Gbit/s, 2 000 pour 10 Gbit/s) pour distinguer les liens très rapides. Les switchs Cisco gardent en général l'échelle courte par défaut. Le principe est le même.</p>
+<p>Le coût se propage grâce aux BPDU. La racine annonce un coût de 0. Chaque switch qui reçoit un BPDU ajoute le coût du port par lequel il l'a reçu, et annonce ce nouveau total à ses voisins.</p>
+${diagBpdu({ b1a: 'racine = SW1', b1b: 'coût annoncé : 0', b2a: 'racine = SW1', b2b: 'coût annoncé : 0 + 4 = 4', c: 'lien 1 Gbit/s : coût 4' })}
+<p>Ici, SW2 reçoit « coût 0 » sur un lien à 1 Gbit/s : son coût vers la racine est 0 + 4 = 4. Il annonce 4 à SW3, qui calcule 4 + 4 = 8. Si un switch reçoit des BPDU par plusieurs ports, il les compare et garde celui qui donne le plus petit total. On voit cela en détail dans la leçon suivante.</p>
 <div class="keypoint"><b>À retenir</b><ul>
-<li><b>Métrique</b> : compare les chemins proposés par un même protocole (sauts pour RIP, coût pour OSPF).</li>
-<li><b>Distance administrative</b> : compare des sources différentes pour le même préfixe. Connecté 0, statique 1, OSPF 110, RIP 120.</li>
-<li>Dans les deux cas, la plus petite valeur gagne.</li></ul></div>` },
+<li>STP bloque juste assez de ports pour supprimer toutes les boucles, en gardant tous les switchs joignables.</li>
+<li>Les switchs échangent des BPDU ; la racine en émet toutes les 2 secondes.</li>
+<li>Pont racine = plus petit BID (priorité d'abord, puis MAC). L'administrateur fixe la priorité pour choisir.</li>
+<li>Le meilleur chemin vers la racine est celui de plus petit coût total, pas celui qui a le moins de sauts.</li></ul></div>` },
     {
-      id: 'rip', title: 'Le vecteur de distance : RIP et ses pièges', html: () => `
-<p class="lead">Les protocoles se rangent en deux grandes familles. La première, la plus ancienne, s'appelle <b>à vecteur de distance</b>. Son représentant le plus connu est <b>RIP</b> (Routing Information Protocol). Son principe tient en une phrase : chaque routeur dit à ses voisins ce qu'il sait, et croit ce qu'ils lui disent.</p>
-<h3>Le principe : du bouche-à-oreille</h3>
-<p>« Vecteur de distance », ça veut dire que pour chaque réseau, le routeur ne connaît que deux choses : une <b>distance</b> (la métrique) et une <b>direction</b> (le voisin à qui envoyer). Il ne voit pas le plan du réseau. Il sait juste « 10.3.0.0, c'est à 2 sauts, par là ».</p>
-${diagRip({ net: 'réseau', ann3: 'R3 : « 10.3.0.0 à 0 saut »', ann2: 'R2 : « 10.3.0.0 à 1 saut »', t1: '10.3/16 : 2 · via R2', t2: '10.3/16 : 1 · via R3', t3: '10.3/16 : 0 · direct', note: 'Chaque routeur ajoute 1 à ce que son voisin annonce, et garde la plus petite valeur.' })}
-<p>Suivons-le pas à pas, en comptant comme Cisco : la métrique d'une route, c'est le nombre de routeurs à traverser après soi. (Petite précision : dans le vrai message RIP, ce « +1 » est déjà ajouté par l'émetteur, et R3 envoie donc la valeur 1. Les tables obtenues sont les mêmes.)</p>
-<ol class="steps">
-<li>R3 est directement connecté à <code>10.3.0.0/16</code>. Il l'annonce à R2 : « je l'atteins à 0 saut ».</li>
-<li>R2 ajoute 1 (il faut passer par R3) et inscrit : <code>10.3.0.0/16</code>, métrique 1, via R3. Puis il l'annonce à R1 : « je l'atteins à 1 saut ».</li>
-<li>R1 ajoute 1 et inscrit : métrique 2, via R2.</li>
-<li>Si R1 apprend un jour un autre chemin avec une métrique plus petite, il le remplace. Sinon, il garde celui-là.</li>
-</ol>
-<h3>Les caractéristiques de RIP</h3>
+      id: 'roles', title: 'Les rôles et les états des ports', html: () => `
+<p>Le pont racine est élu, chaque switch connaît son coût vers lui. Reste à décider, port par port, qui transmet et qui se tait. STP donne à chaque port un <b>rôle</b>.</p>
+
+<h3>Les trois rôles</h3>
 <ul>
-<li><b>Métrique = nombre de sauts</b>, sans tenir compte du débit.</li>
-<li><b>Limite à 15 sauts.</b> Une métrique de 16 signifie « injoignable ». RIP ne convient donc qu'aux réseaux de taille modeste. On verra que cette limite a une vraie raison d'être.</li>
-<li><b>Mises à jour périodiques</b> : toutes les <b>30 secondes</b>, chaque routeur envoie <b>toute sa table</b> à ses voisins, même si rien n'a changé. C'est simple, mais bavard.</li>
-<li><b>Détection des pannes lente</b> : si un voisin se tait, le routeur attend par défaut 180 secondes avant de déclarer ses routes invalides. Plusieurs minutes peuvent s'écouler avant que tout le monde soit d'accord.</li>
-<li><b>Deux versions</b> : RIPv1, très ancienne, ne transmet pas les masques (elle ne gère pas le découpage en sous-réseaux du chapitre 11). RIPv2 transmet les masques et envoie ses annonces en multicast vers <code>224.0.0.9</code> plutôt qu'en broadcast.</li>
+<li><b>Port racine</b> (root port, R) : sur chaque switch <b>sauf la racine</b>, le port qui mène à la racine par le chemin le moins coûteux. Il y en a exactement un par switch.</li>
+<li><b>Port désigné</b> (designated port, D) : sur chaque <b>segment</b> (chaque câble entre deux switchs), le port qui offre le meilleur chemin vers la racine. Il y en a exactement un par segment. C'est lui qui est chargé de transmettre sur ce câble. Tous les ports du pont racine sont désignés, puisque leur coût vers la racine est 0.</li>
+<li><b>Port bloqué</b> (B), appelé <b>port alterné</b> dans les versions récentes : tous les autres. Il reçoit et écoute les BPDU, mais ne transmet aucune trame de données. C'est lui qui casse la boucle.</li>
 </ul>
-<h3>Le gros piège : la boucle de routage</h3>
-<p>Accroche-toi, c'est le passage le plus subtil du chapitre, mais il explique beaucoup de choses. Reprenons R2 et R3. Le lien entre R3 et le réseau X tombe.</p>
-${diagLoop({ a1: 'R2 → R3 : « X ? Je l\'ai à 1 saut ! »', a2: 'R3 → R2 : « Alors moi, je l\'ai à 2 »', count: 'R3 : 2 → R2 : 3 → R3 : 4 → R2 : 5 → … → 16 = injoignable', note: 'Pendant tout ce temps, les paquets vers X font des allers-retours entre R2 et R3.' })}
+
+<h3>Exemple complet, pas à pas</h3>
+<p>Prenons trois switchs en triangle. SW1 est la racine (priorité 4096). SW1–SW2 et SW2–SW3 sont des liens à 1 Gbit/s (coût 4). SW1–SW3 est un vieux lien à 100 Mbit/s (coût 19). Et rappelons que SW2 a une plus petite MAC que SW3.</p>
+${diagCost({ cost: 'coût', c2: 'SW3 passe par SW2 :', c3: '4 + 4 = 8 &lt; 19', legend: 'R = port racine · D = port désigné · B = port bloqué (alterné)' }, false)}
 <ol class="steps">
-<li>R3 constate la panne : X n'est plus joignable pour lui.</li>
-<li>Mais avant que R3 n'ait prévenu qui que ce soit, R2 envoie sa mise à jour habituelle : « X, je l'atteins à 1 saut ». R2 ne sait pas que ce chemin passait justement par R3.</li>
-<li>R3 se dit : « Tiens, R2 a trouvé un chemin ! » Il inscrit X à 2 sauts, via R2.</li>
-<li>Maintenant, R2 envoie ses paquets vers X à R3, et R3 les renvoie à R2. C'est une <b>boucle de routage</b>. Les paquets tournent jusqu'à ce que leur TTL tombe à 0 (tu as vu ce mécanisme avec <code>tracert</code>).</li>
-<li>Pire : à chaque échange, la métrique augmente. R3 annonce 2, R2 passe à 3, R3 à 4… C'est le <b>comptage à l'infini</b>.</li>
+<li><b>La racine.</b> SW1 est racine : ses deux ports sont <b>désignés</b> (D).</li>
+<li><b>Port racine de SW2.</b> Par le lien direct : 0 + 4 = <b>4</b>. Par SW3 : 4 (lien SW2–SW3) + 19 (lien SW3–SW1) = 23. (Le coût 8 de SW3 ne compte pas ici : il passe justement par SW2.) Le port vers SW1 est son <b>port racine</b> (R).</li>
+<li><b>Port racine de SW3.</b> Par le lien direct à 100 Mbit/s : 0 + 19 = <b>19</b>. Par SW2 : 4 (coût de SW2) + 4 = <b>8</b>. 8 &lt; 19 : son port racine est celui vers <b>SW2</b>, même si ça fait un saut de plus. Le chemin le plus rapide gagne.</li>
+<li><b>Segment SW2–SW3.</b> Qui est désigné ? Celui des deux qui a le plus petit coût vers la racine : SW2 (4) contre SW3 (8). Le port de SW2 est <b>désigné</b>. (Côté SW3, c'est son port racine.)</li>
+<li><b>Segment SW1–SW3.</b> Côté SW1, port désigné (c'est la racine). Côté SW3, le port n'est ni racine ni désigné : il est <b>bloqué</b> (B).</li>
 </ol>
-<p>Voilà à quoi sert la limite de 15 : sans elle, le comptage ne s'arrêterait jamais. Avec elle, dès qu'on atteint 16, tout le monde considère X comme injoignable, et la boucle cesse.</p>
-<h3>Les parades</h3>
-<ul>
-<li><b>Split horizon</b> (horizon partagé) : un routeur ne réannonce jamais une route par l'interface par laquelle il l'a apprise. R2 tient X de R3 ? Il ne parlera jamais de X à R3. La boucle ci-dessus devient impossible.</li>
-<li><b>Empoisonnement de route</b> : quand R3 perd X, il annonce aussitôt « X à 16 », plutôt que de se taire. Tout le monde apprend la panne vite.</li>
-<li><b>Mises à jour déclenchées</b> : en cas de changement, on n'attend pas les 30 secondes, on prévient tout de suite.</li>
-<li><b>Hold-down</b> : pendant un moment après une panne, on se méfie des « bonnes nouvelles » concernant ce réseau.</li>
-</ul>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>Vecteur de distance : chaque routeur ne connaît qu'une distance et une direction, et fait confiance à ses voisins.</li>
-<li>RIP : métrique en sauts, maximum 15 (16 = injoignable), table complète envoyée toutes les 30 s.</li>
-<li>Risque : boucle de routage et comptage à l'infini. Parades : split horizon, empoisonnement, mises à jour déclenchées.</li></ul></div>` },
-    {
-      id: 'ospf', title: 'L\'état de liens : OSPF et l\'algorithme de Dijkstra', html: () => `
-<p class="lead">La seconde famille fonctionne tout autrement. Au lieu de croire ce que disent les voisins, chaque routeur reçoit une description de <b>tout</b> le réseau et calcule lui-même ses chemins. C'est l'<b>état de liens</b>, et son représentant phare, standard dans les entreprises, est <b>OSPF</b> (Open Shortest Path First).</p>
-<p>Avec RIP, c'est comme demander son chemin aux passants : « la gare ? trois rues par là ». Avec OSPF, chacun a le plan complet de la ville et trace lui-même son trajet. C'est plus de travail au départ, mais on ne se fait plus balader par une rumeur périmée.</p>
-${diagOspf({ steps: [['Hello', 'trouver ses voisins', 'et rester en contact'], ['LSA', 'décrire ses liens', 'et les diffuser à tous'], ['Base LSDB', 'tous ont la même', 'carte du réseau'], ['SPF', 'Dijkstra calcule', 'les meilleurs chemins']], note: 'Les étapes 1 à 3 construisent la carte. L\'étape 4 en tire la table de routage.' })}
-<h3>1. Les voisins et les paquets Hello</h3>
-<p>Un routeur OSPF envoie régulièrement des paquets <b>Hello</b> sur ses interfaces, à l'adresse multicast <code>224.0.0.5</code> (par défaut toutes les 10 secondes sur un réseau Ethernet). Deux routeurs qui s'entendent et ont des réglages compatibles deviennent <b>voisins</b>, puis échangent leurs informations. Si un voisin se tait pendant 40 secondes (l'intervalle « dead »), on le considère comme disparu.</p>
-<h3>2. Les LSA</h3>
-<p>Chaque routeur décrit ses propres liens dans des <b>LSA</b> (Link State Advertisements) : « je suis R4, j'ai un lien vers R2 de coût 1, un lien vers R5 de coût 5, et le réseau 10.4.0.0/16 ». Ces LSA sont <b>inondées</b> : chaque routeur les retransmet à ses voisins, jusqu'à ce que tout le monde les ait. Contrairement à RIP, on n'envoie pas toute la table toutes les 30 secondes : on envoie une LSA quand quelque chose change (plus un rafraîchissement toutes les 30 minutes).</p>
-<h3>3. La base de topologie (LSDB)</h3>
-<p>En rassemblant toutes les LSA, chaque routeur construit la même <b>base de données d'état de liens</b> (LSDB) : la carte complète, avec tous les routeurs, tous les liens et leurs coûts. Tous les routeurs d'une même zone ont exactement la même carte.</p>
-<h3>4. Le calcul SPF : l'algorithme de Dijkstra</h3>
-<p>Il reste à trouver le chemin le moins coûteux vers chaque destination. OSPF utilise l'algorithme <b>SPF</b> (Shortest Path First) inventé par Edsger Dijkstra. Faisons-le à la main sur un petit réseau, du point de vue du routeur A. Les nombres sont les coûts des liens.</p>
-${graph({ note: 'En vert, l\'arbre des plus courts chemins calculé par A.' }, ['AC', 'CD', 'DB', 'BE'])}
-<p>La règle : on part de A avec un coût 0. À chaque tour, on <b>valide</b> le routeur non encore validé qui a le plus petit coût connu, puis on regarde ses voisins : si passer par lui est moins cher que ce qu'on connaissait, on met à jour.</p>
+<p>Résultat : c'est le lien lent, à 100 Mbit/s, qui est mis en réserve. Tout le trafic passe par les liens à 1 Gbit/s. Et il n'y a plus de boucle : de SW3, on ne peut joindre SW1 que par SW2.</p>
+<div class="warn"><b>Et en cas d'égalité ?</b><br>Si deux chemins ont exactement le même coût, STP départage dans cet ordre : le plus petit BID de l'émetteur du BPDU, puis le plus petit identifiant de port de l'émetteur. Par exemple, dans un triangle où tous les liens ont le même coût, sur le segment entre les deux switchs non racines, c'est le switch au plus petit BID qui obtient le port désigné, et l'autre bloque son port.</div>
+
+<h3>Les états d'un port</h3>
+<p>Un port ne passe pas instantanément de « bloqué » à « transmet ». S'il le faisait, pendant le court instant où les switchs ne sont pas encore tous d'accord, une boucle pourrait apparaître. Le STP classique fait donc passer le port par plusieurs <b>états</b>, avec des temporisations prudentes.</p>
+${diagStates({ title: 'D\'un port bloqué à un port qui transmet (STP classique)', blk: 'Blocage', lis: 'Écoute', lrn: 'Apprentissage', fwd: 'Transmission', fwdD: 'trafic normal', total: 'jusqu\'à 50 s sans transmettre de données', note: 'Les 20 s de blocage ne s\'appliquent que si le switch doit attendre l\'expiration des anciennes informations.' })}
 <table class="cmp">
-<tr><th>Tour</th><th>On valide</th><th>Ce qu'on découvre</th><th>Coûts connus après le tour</th></tr>
-<tr><td>1</td><td>A (0)</td><td>B = 0+10 = 10, C = 0+1 = 1</td><td>B 10 · C 1 · D ∞ · E ∞</td></tr>
-<tr><td>2</td><td>C (1)</td><td>D = 1+1 = 2</td><td>B 10 · D 2 · E ∞</td></tr>
-<tr><td>3</td><td>D (2)</td><td>B = 2+1 = <b>3</b> (mieux que 10 !), E = 2+5 = 7</td><td>B 3 · E 7</td></tr>
-<tr><td>4</td><td>B (3)</td><td>E = 3+1 = <b>4</b> (mieux que 7)</td><td>E 4</td></tr>
-<tr><td>5</td><td>E (4)</td><td>plus rien à améliorer</td><td>terminé</td></tr>
+<tr><th>État</th><th>Écoute les BPDU</th><th>Apprend les MAC</th><th>Transmet les données</th></tr>
+<tr><td><b>Blocage</b> (blocking)</td><td class="ok">oui</td><td class="ko">non</td><td class="ko">non</td></tr>
+<tr><td><b>Écoute</b> (listening), 15 s</td><td class="ok">oui, et en envoie</td><td class="ko">non</td><td class="ko">non</td></tr>
+<tr><td><b>Apprentissage</b> (learning), 15 s</td><td class="ok">oui</td><td class="ok">oui</td><td class="ko">non</td></tr>
+<tr><td><b>Transmission</b> (forwarding)</td><td class="ok">oui</td><td class="ok">oui</td><td class="ok">oui</td></tr>
+<tr><td><b>Désactivé</b> (disabled)</td><td colspan="3">port éteint par l'administrateur : ne participe pas</td></tr>
 </table>
-<p>Résultat : pour aller en B, A passe par C puis D (coût 3), et non par le lien direct de coût 10. Pour E, le chemin A → C → D → B → E coûte 4, contre 11 par A → B → E. Dans la table de routage de A, B, D et E ont donc tous le même prochain saut : <b>C</b>. Remarque : RIP, qui compte les sauts, aurait choisi A → B → E (2 sauts), en empruntant le lien lent.</p>
-<div class="warn"><b>Le routeur ne calcule que pour lui</b> : chaque routeur fait tourner Dijkstra en se mettant lui-même à la racine. B obtiendra donc un arbre différent de celui de A, à partir de la même carte.</div>
-<h3>Le coût lié à la bande passante</h3>
-<p>Par défaut chez Cisco, le coût d'un lien vaut <b>bande passante de référence ÷ débit du lien</b>, avec une référence de 100 Mbit/s. Un lien à 10 Mbit/s coûte 100 ÷ 10 = <b>10</b>, un lien à 100 Mbit/s coûte <b>1</b>. Problème : un lien à 1 Gbit/s donnerait 0,1, arrondi à 1, comme le 100 Mbit/s. C'est pourquoi on relève la référence sur les réseaux modernes (par exemple à 10 000 Mbit/s, sur tous les routeurs) pour que la fibre rapide soit bien préférée.</p>
-<h3>Les zones, en bref</h3>
-<p>Sur un très grand réseau, la carte deviendrait énorme et chaque changement ferait recalculer tout le monde. OSPF permet donc de découper le réseau en <b>zones</b> (areas). Tous les routeurs d'une zone partagent la même carte détaillée, mais ne voient qu'un résumé des autres zones. Toutes les zones se rattachent à une zone centrale, la <b>zone 0</b> (backbone). Les routeurs à la frontière s'appellent des ABR. Sur un petit réseau, on met tout en zone 0.</p>
+<ul>
+<li><b>L'écoute</b> laisse le temps aux BPDU de circuler dans tout le réseau, pour que tous les switchs aient la même vision avant que quiconque n'ouvre un port.</li>
+<li><b>L'apprentissage</b> permet de remplir la table MAC avant de transmettre, pour éviter d'inonder le réseau de trames vers des destinations inconnues au moment de l'ouverture.</li>
+</ul>
+<p>Ces délais (15 s par défaut, la « forward delay ») sont volontairement prudents : STP préfère couper le trafic quelques secondes de trop plutôt que de risquer une tempête.</p>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>État de liens : chaque routeur a la carte complète et calcule lui-même ses chemins.</li>
-<li>OSPF : Hello pour les voisins, LSA pour décrire les liens, LSDB identique pour tous, SPF (Dijkstra) pour calculer.</li>
-<li>Métrique : coût = référence ÷ débit. Le chemin le moins coûteux peut traverser plus de routeurs.</li>
-<li>Les zones limitent la taille de la carte. La zone 0 est le cœur.</li></ul></div>` },
+<li>Un port racine par switch non racine (meilleur chemin vers la racine).</li>
+<li>Un port désigné par segment (celui du switch le plus proche de la racine). Tous les ports de la racine sont désignés.</li>
+<li>Les autres ports sont bloqués : ils écoutent les BPDU, mais ne transmettent rien.</li>
+<li>États du STP classique : blocage → écoute (15 s) → apprentissage (15 s) → transmission.</li></ul></div>` },
     {
-      id: 'protocols', title: 'RIP, OSPF, et le routage entre organisations (BGP)', html: () => `
-<p class="lead">Tu connais maintenant les deux grandes familles. Prenons un peu de recul : comment se comparent-elles, et comment fonctionne Internet tout entier, qui relie des dizaines de milliers d'organisations ?</p>
-${diagCompare({ rip1: '« Bouche à oreille » :', rip2: 'chacun répète ce que ses voisins disent', rip3: 'meilleur chemin = le moins de routeurs', ripA: 'simple, lent à réagir, petits réseaux', o1: '« Carte complète » :', o2: 'chacun connaît le plan de tout le réseau', o3: 'meilleur chemin = le moins coûteux', oA: 'rapide et précis, le standard en entreprise' })}
-<table class="cmp">
-<tr><th></th><th>RIP (vecteur de distance)</th><th>OSPF (état de liens)</th></tr>
-<tr><td>Ce que voit un routeur</td><td>une distance et une direction par réseau</td><td>la carte complète de sa zone</td></tr>
-<tr><td>Métrique</td><td>nombre de sauts (max 15)</td><td>coût lié au débit</td></tr>
-<tr><td>Mises à jour</td><td>toute la table, toutes les 30 s</td><td>une LSA quand ça change</td></tr>
-<tr><td>Convergence</td><td class="ko">lente (dizaines de secondes à minutes)</td><td class="ok">rapide (souvent moins d'une seconde à quelques secondes)</td></tr>
-<tr><td>Ressources</td><td class="ok">très peu</td><td class="ko">plus de mémoire et de calcul</td></tr>
-<tr><td>Taille de réseau</td><td>petit</td><td>moyen à très grand (grâce aux zones)</td></tr>
-</table>
-<h3>Les systèmes autonomes</h3>
-<p>Internet n'est pas un seul réseau géré par quelqu'un. C'est un assemblage de dizaines de milliers de réseaux indépendants : opérateurs, hébergeurs, grandes entreprises, universités. Chacun s'appelle un <b>système autonome</b> (AS, Autonomous System) : un ensemble de réseaux géré par une même organisation, avec sa propre politique de routage. Chaque AS a un numéro, l'<b>ASN</b>.</p>
-${diagAS({ igp1: 'OSPF à l\'intérieur', igp2: 'IS-IS à l\'intérieur', igp3: 'OSPF à l\'intérieur', note: 'Chaque AS choisit son IGP. Entre AS, tout le monde parle BGP. (Numéros d\'AS d\'exemple, à usage privé.)' })}
-<h3>IGP et EGP</h3>
-<ul>
-<li>Un <b>IGP</b> (Interior Gateway Protocol) sert <b>à l'intérieur</b> d'un AS : RIP, OSPF, EIGRP, IS-IS. Son but est technique : trouver le chemin le plus rapide.</li>
-<li>Un <b>EGP</b> (Exterior Gateway Protocol) sert <b>entre</b> les AS. Aujourd'hui, il n'y en a qu'un : <b>BGP</b> (Border Gateway Protocol).</li>
-</ul>
-<h3>BGP, conceptuellement</h3>
-<p>BGP n'essaie pas d'abord de trouver le chemin le plus rapide. Il répond à des questions de <b>politique</b> et de business : « par quel opérateur je préfère faire passer mon trafic ? lequel me coûte moins cher ? à qui j'accepte de servir de transit ? ». Quelques idées clés :</p>
-<ul>
-<li>Deux routeurs BGP voisins ouvrent une session TCP (port 179) et s'échangent des préfixes, par exemple « le préfixe 203.0.113.0/24 est joignable chez moi ».</li>
-<li>Chaque annonce porte la liste des AS traversés (l'AS_PATH). On parle de protocole à <b>vecteur de chemin</b>. Un routeur qui voit son propre numéro dans la liste rejette l'annonce : c'est ainsi que BGP évite les boucles entre AS.</li>
-<li>Les administrateurs ajoutent des règles pour préférer ou refuser certaines routes.</li>
-<li>La table BGP d'Internet compte aujourd'hui environ un million de préfixes IPv4. Une erreur d'annonce peut rendre un service mondial injoignable : c'est déjà arrivé à de grands sites.</li>
-</ul>
-<div class="reallife"><b>🏡 Chez toi</b><br>Ta box ne fait tourner aucun de ces protocoles : elle a juste une route par défaut vers ton opérateur. Mais ton opérateur, lui, fait tourner un IGP dans son propre réseau, et BGP avec les autres opérateurs pour que tes paquets trouvent leur chemin jusqu'à n'importe quel site du monde.</div>
-<div data-quiz></div>`, quiz: quizProtoFr },
-    {
-      id: 'converge', title: 'Une panne en direct : la convergence, et le bilan', html: () => `
-<p class="lead">Pour finir, mettons tout ensemble. Reprenons le réseau de la leçon OSPF, et coupons le lien entre C et D. Que se passe-t-il, seconde par seconde ?</p>
-<p>Avant la panne, A envoyait tout ce qui allait vers B, D et E par C (revois le tableau de Dijkstra). Le lien C–D tombe.</p>
-${diagTimeline({ ev: [['t = 0', 'le lien C–D', 'est coupé'], ['détection', 'C et D voient', 'l\'interface tomber'], ['inondation', 'C et D diffusent', 'de nouvelles LSA'], ['calcul', 'chaque routeur', 'relance Dijkstra'], ['convergé', 'nouvelles tables', 'cohérentes partout']], note: 'Si la panne est vue tout de suite, OSPF fait tout cela en moins d\'une seconde à quelques secondes.' })}
+      id: 'converge', title: 'Reconvergence, RSTP, quiz et récapitulatif', html: () => `
+<p>Tout l'intérêt de STP, c'est de garder un lien en réserve. Voyons ce qui se passe quand un lien actif tombe : c'est la <b>reconvergence</b>.</p>
+
+<h3>Panne du lien SW1–SW2</h3>
+<p>Reprenons notre triangle. Un câble est arraché : le lien SW1–SW2 est coupé.</p>
+${diagCost({ cost: 'coût', c2f: 'SW2 passe par SW3 :', c3f: '19 + 4 = 23', legend: 'R = port racine · D = port désigné · plus aucun port bloqué : il n\'y a plus de boucle' }, true)}
 <ol class="steps">
-<li><b>Détection.</b> Si le câble est directement branché entre C et D, leurs interfaces passent à « down » immédiatement. Si un switch se trouve au milieu, l'interface reste allumée : il faut alors attendre que les Hello cessent pendant l'intervalle dead (40 s par défaut). C'est pour ça qu'on règle parfois des timers plus courts.</li>
-<li><b>Inondation.</b> C et D émettent de nouvelles LSA : « je n'ai plus de lien vers D », « je n'ai plus de lien vers C ». Elles se propagent à tous les routeurs.</li>
-<li><b>Recalcul.</b> Chaque routeur met à jour sa LSDB et relance Dijkstra. Pour A, maintenant : B coûte 10 (lien direct), D coûte 10+1 = 11 (via B), E coûte 10+1 = 11 (via B). C reste à 1.</li>
-<li><b>Nouvelle table.</b> A envoie désormais vers B, D et E par le prochain saut <b>B</b>. Le réseau a convergé.</li>
+<li><b>Détection.</b> SW2 voit son port racine passer hors ligne (plus de signal sur le câble). Il a perdu son seul chemin connu vers la racine : il se proclame lui-même racine et l'annonce à SW3.</li>
+<li><b>Recalcul chez SW3.</b> Par SW2, SW3 n'entend plus parler de SW1 avec un coût de 4, mais d'une racine SW2, moins bonne. Or son port bloqué, lui, n'a jamais cessé d'écouter : il reçoit toujours toutes les 2 secondes les BPDU de SW1, coût 0, sur le lien à 100 Mbit/s. Son meilleur chemin est maintenant celui-là : 0 + 19 = <b>19</b>. Ce port devient son <b>port racine</b>.</li>
+<li><b>Recalcul chez SW2.</b> SW3 annonce désormais « racine SW1, coût 19 » à SW2. SW2 calcule 19 + 4 = <b>23</b> : son port vers SW3 devient son port racine. Sur le segment SW2–SW3, c'est maintenant SW3 (19 &lt; 23) qui a le port désigné.</li>
+<li><b>Ouverture prudente.</b> L'ancien port bloqué de SW3 passe par l'écoute (15 s) puis l'apprentissage (15 s) avant de transmettre. Dans ce scénario, il faut donc environ <b>30 secondes</b> avant que le trafic reprenne.</li>
 </ol>
-${graph({ note: 'Après la panne : A passe désormais par le lien direct vers B, plus lent mais seul disponible.' }, ['AB', 'AC', 'DB', 'BE'], 'CD')}
-<h3>Et avec RIP ?</h3>
-<p>Sans mises à jour déclenchées, C et D attendraient la prochaine annonce périodique (jusqu'à 30 secondes). Si un routeur ne remarque pas la panne lui-même, il attend que les routes expirent (180 secondes par défaut). Et pendant ce temps, sans split horizon, une boucle comme celle de la leçon RIP peut apparaître. Le réseau finit par converger, mais il faut parfois plusieurs minutes. Pour un appel vidéo ou un site marchand, c'est très long.</p>
-<div class="warn"><b>Ce qui se passe pendant la convergence</b> : tant que tous les routeurs ne sont pas d'accord, certains paquets sont envoyés vers un chemin qui n'existe plus et se perdent, ou tournent en boucle jusqu'à expiration de leur TTL. C'est normal et temporaire. C'est pour cela qu'on juge un protocole sur la vitesse de sa convergence.</div>
+<p>Si la panne n'est pas visible directement (par exemple, un switch intermédiaire qui plante sans couper le signal électrique), il faut en plus attendre que les anciennes informations expirent, faute de BPDU : c'est le délai « max age », 20 s par défaut. La reconvergence peut alors prendre jusqu'à <b>50 secondes</b>.</p>
+<p>Il y a aussi un effet de bord : après un changement de topologie, les tables MAC des switchs sont fausses (des adresses notées « derrière tel port » sont maintenant ailleurs). STP prévient donc tous les switchs du changement, et ils vident leurs tables plus vite que d'habitude pour les réapprendre.</p>
+<p>30 à 50 secondes de coupure, c'était acceptable dans les années 1990. Aujourd'hui, pour la voix sur IP, la vidéo ou une application métier, c'est beaucoup trop long. D'où une version améliorée.</p>
+
+<h3>RSTP, en bref</h3>
+<p>Le <b>Rapid Spanning Tree Protocol</b> (RSTP, norme 802.1w, aujourd'hui intégrée à 802.1Q) garde la même logique : élection de la racine, coûts, port racine, port désigné. Mais il change la façon de converger.</p>
+<ul>
+<li><b>Des rôles plus fins.</b> Un port bloqué qui offre un chemin de secours vers la racine s'appelle un port <b>alterné</b>. Il est calculé à l'avance : si le port racine tombe, le port alterné prend le relais <b>immédiatement</b>, sans repasser par l'écoute et l'apprentissage. (Il existe aussi un rôle « backup », rare.)</li>
+<li><b>Moins d'états.</b> Blocage et écoute sont fusionnés en un seul état, <b>rejet</b> (discarding). Restent apprentissage et transmission.</li>
+<li><b>Une négociation directe.</b> Au lieu d'attendre des minuteries, deux switchs voisins s'échangent une proposition et un accord pour ouvrir un lien en toute sécurité, en quelques millisecondes.</li>
+<li><b>Les ports de bordure.</b> Un port relié à un PC ne peut pas créer de boucle. On le déclare « port de bordure » (edge port ; sur Cisco, on parle de <b>PortFast</b>) : il passe directement en transmission dès qu'on branche le câble, au lieu de faire attendre le PC 30 secondes.</li>
+</ul>
+<p>Résultat : une reconvergence en général <b>inférieure à une seconde ou deux</b>. RSTP reste compatible avec les vieux switchs STP. C'est le mode utilisé par défaut, ou recommandé, sur la plupart des switchs actuels. Dans un réseau avec des VLAN, on utilise souvent une variante qui calcule un arbre par VLAN (ou par groupe de VLAN) : on peut ainsi choisir une racine différente selon le VLAN, pour que les liens bloqués pour certains VLAN servent aux autres.</p>
+<div class="warn"><b>Protéger les ports de bordure</b><br>Un port de bordure ne devrait jamais recevoir de BPDU, puisqu'il est censé être relié à un PC. On active donc souvent une protection (sur Cisco, <b>BPDU Guard</b>) qui coupe le port dès qu'un BPDU y arrive : quelqu'un vient d'y brancher un switch. C'est exactement ce qui protège contre le câble branché « pour voir » entre deux prises.</div>
+
 <h3>Récapitulatif du chapitre</h3>
+<table class="cmp">
+<tr><th>Notion</th><th>En une phrase</th></tr>
+<tr><td>Redondance</td><td>des liens de secours pour survivre à une panne, mais qui créent des boucles</td></tr>
+<tr><td>Boucle de niveau 2</td><td>tempête de broadcast, table MAC instable, trames dupliquées (pas de TTL en Ethernet)</td></tr>
+<tr><td>BPDU</td><td>message entre switchs : racine, coût, émetteur ; envoyé toutes les 2 s</td></tr>
+<tr><td>Pont racine</td><td>plus petit BID : priorité (32768 par défaut), puis MAC</td></tr>
+<tr><td>Coût</td><td>dépend de la vitesse (1 Gbit/s = 4, 100 Mbit/s = 19) ; on additionne jusqu'à la racine</td></tr>
+<tr><td>Rôles</td><td>racine (un par switch), désigné (un par segment), bloqué / alterné (les autres)</td></tr>
+<tr><td>États</td><td>blocage → écoute → apprentissage → transmission ; 30 à 50 s en STP classique</td></tr>
+<tr><td>RSTP</td><td>même logique, ports alternés prêts, négociation directe : convergence en une à deux secondes</td></tr>
+</table>
 <div class="keypoint"><b>À retenir</b><ul>
-<li><b>Statique</b> : simple et prévisible, mais ne s'adapte pas. <b>Dynamique</b> : les routeurs découvrent les réseaux, maintiennent leurs tables, choisissent le meilleur chemin et convergent après une panne.</li>
-<li><b>Métrique</b> : compare les chemins d'un même protocole. <b>Distance administrative</b> : compare des sources différentes (connecté 0, statique 1, OSPF 110, RIP 120). Le préfixe le plus long passe avant tout.</li>
-<li><b>RIP</b> (vecteur de distance) : sauts, maximum 15, mises à jour toutes les 30 s. Risque de boucle et de comptage à l'infini, limité par le split horizon.</li>
-<li><b>OSPF</b> (état de liens) : Hello, LSA, LSDB, Dijkstra. Coût lié au débit, zones autour de la zone 0, convergence rapide.</li>
-<li><b>IGP</b> dans un système autonome, <b>BGP</b> entre systèmes autonomes, avec des règles de politique.</li></ul></div>
-<p class="small">Dans le simulateur, toutes les routes sont statiques. Bon exercice : sur un réseau à plusieurs routeurs, débranche mentalement un lien et demande-toi quelles routes il faudrait réécrire à la main. C'est exactement le travail qu'un protocole dynamique t'épargnerait.</p>
+<li>STP permet d'avoir des liens redondants sans boucle, en bloquant les ports en trop.</li>
+<li>Pour comprendre une topologie STP : élire la racine, calculer les coûts, trouver les ports racines, puis les ports désignés ; le reste est bloqué.</li>
+<li>Choisis toi-même le pont racine en réglant sa priorité.</li>
+<li>Aujourd'hui, on utilise RSTP, avec des ports de bordure protégés pour les PC.</li></ul></div>
+<p class="small">Le simulateur n'implémente pas le Spanning Tree : évite d'y créer des boucles de switchs.</p>
 <div data-quiz></div>`, quiz: quizFr },
   ],
   en: [
     {
-      id: 'why', title: 'Static or dynamic: why let routers decide', html: () => `
-<p class="lead">In chapter 5, you wrote routes by hand. With two routers, that takes two minutes. But picture a company with fifty routers spread over several sites, and links that fail now and then. Who is going to recompute every table at three in the morning when a digger tears out a cable?</p>
-<p><b>Dynamic routing</b> answers: the routers themselves. Instead of getting their routes from a human, they talk to each other using a <b>routing protocol</b>, and each one derives its own table.</p>
-${diagDyn({ b1: 'R1: “I know 10.1.0.0”', b2: 'R3: “I know 10.3.0.0”', note: 'Routers announce their networks to each other and build their tables by themselves.' })}
-<h3>The two approaches, honestly compared</h3>
-<p>Dynamic routing isn't “better” in absolute terms. Each has its strengths, and real networks almost always mix both.</p>
+      id: 'loop', title: 'Redundancy and the danger of loops', html: () => `
+<p class="lead">In a company, an hour without the network is an hour when nobody works. And networks break: a cable torn out during building work, a port that burns out, a switch that reboots. So we want <b>redundancy</b>.</p>
+
+<h3>Why redundancy?</h3>
+<p>Look at the left-hand diagram. Switches B and C are each linked to switch A by a single cable. If the A–C cable is cut, everything plugged into C is isolated: that cable is a <b>single point of failure</b>. On the right, a link between B and C has been added. If A–C fails, C's traffic can go through B to reach A.</p>
+${diagRedundancy({ t1: 'Without redundancy', t2: 'With a backup link', ko: 'A–C cut: C is isolated', ok: 'A–C cut: C goes via B' })}
+<p>In real company networks this is done systematically: each floor switch is linked by <b>two</b> cables to two different core switches, and the core switches are linked to each other. No single cable or switch should be able to cut off a floor.</p>
+<p>Except… by adding the B–C link, we've created a <b>cycle</b>: A, B and C form a triangle. There are now two paths between every pair of switches. For routers, that would be perfect. For switches, it's a disaster, and here's why.</p>
+
+<h3>Problem 1: the broadcast storm</h3>
+${diagLoop({ storm: 'Broadcast storm', storm2: 'the frame circles endlessly' }, false)}
+<p>Remember: a switch receiving a <b>broadcast</b> copies it out of all its other ports. Let's follow a single ARP request sent by a PC plugged into A:</p>
+<ol class="steps">
+<li>A receives the broadcast and copies it to B and to C.</li>
+<li>B receives its copy and copies it to C (and to its PCs). C receives its own and copies it to B.</li>
+<li>B receives the copy from C and sends it back to A. C receives the one from B and sends it back to A.</li>
+<li>A receives two copies and copies each to B and C… and round we go again. Forever.</li>
+</ol>
+<p>Nothing stops these frames. An IP packet has a <b>TTL</b>, decremented at each router, which eventually kills it (chapter 4). An Ethernet frame has <b>no TTL</b>: it can circle forever. And every new broadcast sent by a PC adds to the previous ones. Within seconds, links are saturated, switches are overwhelmed, and every PC receives thousands of copies per second that it has to examine. The network is unusable, and the only way to stop the storm is to unplug a cable in the loop.</p>
+
+<h3>Problem 2: MAC table instability</h3>
+<p>For every frame it receives, a switch learns “source address X is behind this port”. In a loop, copies of the same frame from X reach C sometimes directly from A (port 1), sometimes via B (port 2).</p>
+${diagFlap({ table: 'C\'s MAC table', caption: 'Copies arrive from two sides: C keeps rewriting its entry for X.' })}
+<p>So C keeps rewriting its entry for X. When a frame for X arrives, it goes out of whichever port is recorded at that moment, which isn't necessarily the right one. The switch spends its time correcting its table, and traffic goes left one moment, right the next.</p>
+
+<h3>Problem 3: duplicate frames</h3>
+<p>Even without broadcasts, a loop creates duplicates. When a switch doesn't yet know a frame's destination MAC address, it floods it out of all its ports, like a broadcast. In a triangle, the frame then reaches its destination <b>by two paths</b>: the recipient gets two copies of the same message. Many protocols cope badly with receiving data twice.</p>
+<div class="reallife"><b>🏢 It really happens</b><br>The classic accident: someone finds a spare cable and plugs it between two wall sockets in the same office, “just to see”, or plugs a small desk switch into the network twice. Without protection, the whole floor loses the network within seconds. It has happened in countless companies and schools.</div>
+<div class="keypoint"><b>Key points</b><ul>
+<li>We want redundant links so that a failed cable or switch doesn't cut the network.</li>
+<li>But redundant links between switches create layer 2 loops.</li>
+<li>Three problems: broadcast storm (no TTL in Ethernet), MAC table instability, duplicate frames.</li></ul></div>
+<p class="small">The simulator has no loop protection: avoid connecting switches in a loop there.</p>
+<div data-quiz></div>`, quiz: quizLoopEn },
+    {
+      id: 'stp', title: 'Spanning Tree: BPDUs, root bridge and cost', html: () => `
+<p>So we want two contradictory things: backup cables, and no loops. The solution is called the <b>Spanning Tree Protocol</b> (STP, IEEE 802.1D), invented in the 1980s. The idea: switches talk to each other and agree to <b>block</b> just enough ports that no loop remains, while every switch stays reachable.</p>
+${diagLoop({ ok: 'No more loop', ok2: 'the B–C link waits in reserve' }, true)}
+<p>The name comes from mathematics: a <b>spanning tree</b> is a set of links that connects every point in a network without forming any cycle. Blocked cables stay plugged in but carry no data. If an active link fails, STP recalculates the tree and reactivates a blocked link.</p>
+
+<h3>BPDUs: how switches talk</h3>
+<p>To reach agreement, switches exchange small messages called <b>BPDUs</b> (Bridge Protocol Data Units). They're sent to a special multicast MAC address that only switches listen to, and are never forwarded as-is: each switch reads the ones it receives and sends its own. A BPDU mainly contains:</p>
+<ul>
+<li>the identifier of the switch the sender considers to be the <b>root</b>;</li>
+<li>the <b>cost</b> of the path between the sender and that root;</li>
+<li>the sender's own identifier, and the number of the port it's sending from;</li>
+<li>a few timers.</li>
+</ul>
+<p>Once the tree is established, the root bridge sends a BPDU <b>every 2 seconds</b>, and those BPDUs travel down the tree hop by hop. As long as they keep arriving, all is well. If they stop, a link has failed somewhere.</p>
+<p class="small">“Bridge” is the old name for switches: so “root bridge” and “root switch” mean the same thing.</p>
+
+<h3>Step 1: electing the root bridge</h3>
+<p>A tree needs a starting point. So the switches first elect a <b>root bridge</b>. Each switch has a <b>Bridge ID</b> (BID), made of two parts:</p>
+<ul>
+<li>a <b>priority</b>, a number the administrator can set, which defaults to <b>32768</b>;</li>
+<li>its <b>MAC address</b>, unique, used to break ties.</li>
+</ul>
+<p>The rule: <b>the lowest BID wins</b>. Priorities are compared first; only if they're equal are MAC addresses compared. At start-up, each switch declares itself root and sends BPDUs saying so. As soon as it receives a BPDU announcing a better root than itself, it gives way, and from then on relays that root. After a few seconds, everyone agrees.</p>
+<p><b>Worked example.</b> Three switches, all with the default priority:</p>
+${diagElection({ prio: 'Priority', caption: 'Equal priorities: the lowest MAC wins, SW2 becomes root.' }, [32768, 32768, 32768])}
+<ol class="steps">
+<li>All three priorities are equal (32768): they can't break the tie.</li>
+<li>Compare the MACs: <code>…:00:05</code> &lt; <code>…:00:0C</code> &lt; <code>…:00:21</code>.</li>
+<li>SW2 has the lowest MAC: it becomes root bridge.</li>
+</ol>
+<p>Problem: the lowest MAC often belongs to the <b>oldest</b> switch, not necessarily the best placed or most powerful. The root bridge should be a central switch, at the core of the network, since all traffic will be organised around it. So the administrator chooses by lowering the priority of the desired switch. Let's set SW1 to <b>4096</b>:</p>
+${diagElection({ prio: 'Priority', caption: 'SW1 has the lowest priority: it wins, whatever its MAC.' }, [4096, 32768, 32768])}
+<p>Now the comparison stops at the priority: 4096 &lt; 32768, SW1 is root. Its MAC no longer matters.</p>
+<p class="small">On most current switches, priority is set in steps of 4096 (0, 4096, 8192… 61440), because part of the field is used for the VLAN number. That's why a Cisco switch often shows a priority of 32769 in VLAN 1: 32768 + 1.</p>
+
+<h3>Step 2: calculating the cost to the root</h3>
+<p>Each switch then looks for its <b>best path to the root</b>. “Best” doesn't mean “fewest hops”, but “lowest total <b>cost</b>”. Each link has a cost that depends on its speed: the faster it is, the less it costs.</p>
 <table class="cmp">
-<tr><th></th><th>Static routes</th><th>Dynamic routing</th></tr>
-<tr><td>Setting up</td><td class="ok">Very simple on a small network</td><td class="ko">You must understand and configure a protocol</td></tr>
-<tr><td>When a link fails</td><td class="ko">Nothing changes: someone must step in by hand</td><td class="ok">Routers find another path by themselves</td></tr>
-<tr><td>When the network grows</td><td class="ko">Work explodes: every new network touches every router</td><td class="ok">You declare the network on one router, the others learn it</td></tr>
-<tr><td>Resources</td><td class="ok">None: no computing, no extra traffic</td><td class="ko">CPU, memory and some bandwidth for the announcements</td></tr>
-<tr><td>Security, predictability</td><td class="ok">The path is exactly the one you wrote</td><td class="ko">A misconfigured (or malicious) router can announce anything, hence authenticated announcements</td></tr>
+<tr><th>Link speed</th><th>STP cost (short scale, 802.1D-1998)</th></tr>
+<tr><td>10 Mbit/s</td><td>100</td></tr>
+<tr><td>100 Mbit/s</td><td>19</td></tr>
+<tr><td>1 Gbit/s</td><td>4</td></tr>
+<tr><td>10 Gbit/s</td><td>2</td></tr>
 </table>
-<p>In practice: a static route for the single exit of a small site (exactly what your home router does with its default route), and a dynamic protocol as soon as there are several possible paths or many networks.</p>
-<h3>What a routing protocol actually does</h3>
-<p>Whatever the protocol, it always carries out the same four tasks:</p>
-${diagJobs({ jobs: [['Discover', 'find its neighbours', 'and their networks'], ['Maintain', 'keep the table', 'up to date'], ['Choose', 'keep the best path', 'for each network'], ['Converge', 'agree again', 'after a failure']], note: 'All this happens between routers, before a single one of your packets goes through.' })}
-<ol class="steps">
-<li><b>Discover remote networks.</b> Each router knows its directly connected networks from the start. It announces them to its neighbours, who announce them to theirs, and so on.</li>
-<li><b>Maintain the tables.</b> A network appears, a link fails, a router reboots: the announcements change, and the tables follow.</li>
-<li><b>Choose the best path.</b> If there are two ways to reach a network, the protocol compares their <b>metric</b> (next lesson) and keeps only the best one in the table.</li>
-<li><b>Converge.</b> A network has <b>converged</b> when every router has a consistent view of the topology. Between the failure and convergence, packets can be lost: the faster the convergence, the better.</li>
-</ol>
+<p class="small">There's also a “long” scale, introduced by 802.1t (2001) and adopted by RSTP, with much larger values (for example 20,000 for 1 Gbit/s, 2,000 for 10 Gbit/s) to tell very fast links apart. Cisco switches generally keep the short scale by default. The principle is the same.</p>
+<p>Cost spreads through BPDUs. The root announces a cost of 0. Each switch receiving a BPDU adds the cost of the port it arrived on, and announces this new total to its neighbours.</p>
+${diagBpdu({ b1a: 'root = SW1', b1b: 'announced cost: 0', b2a: 'root = SW1', b2b: 'announced cost: 0 + 4 = 4', c: '1 Gbit/s link: cost 4' })}
+<p>Here, SW2 receives “cost 0” on a 1 Gbit/s link: its cost to the root is 0 + 4 = 4. It announces 4 to SW3, which computes 4 + 4 = 8. If a switch receives BPDUs on several ports, it compares them and keeps the one giving the lowest total. We'll look at this in detail in the next lesson.</p>
 <div class="keypoint"><b>Key points</b><ul>
-<li>A routing protocol does not carry your data. It only helps routers <b>fill their table</b>. Packet forwarding then works exactly as you learned in chapter 5.</li>
-<li>Static: simple, light, predictable, but frozen. Dynamic: adapts and scales, but needs resources and rigour.</li>
-<li>Both are often combined: dynamic inside, a static default route towards the exit.</li></ul></div>
-<p class="small">The simulator only supports static routes: this chapter is theory. The tables you filled in by hand are exactly what a dynamic protocol would fill in by itself.</p>` },
+<li>STP blocks just enough ports to remove every loop, while keeping all switches reachable.</li>
+<li>Switches exchange BPDUs; the root sends one every 2 seconds.</li>
+<li>Root bridge = lowest BID (priority first, then MAC). The administrator sets the priority to choose.</li>
+<li>The best path to the root is the one with the lowest total cost, not the fewest hops.</li></ul></div>` },
     {
-      id: 'metric', title: 'Metric and administrative distance: how the router chooses', html: () => `
-<p class="lead">As soon as there are several paths, a question comes up: which one to take? And a trickier one: what if two different sources of information each offer their own route to the same network? Two notions answer these, and they often get mixed up.</p>
-<h3>The metric: comparing two paths from the same protocol</h3>
-<p>The <b>metric</b> is a score the protocol gives each path. The smaller it is, the better the path. Each protocol computes it its own way:</p>
+      id: 'roles', title: 'Port roles and states', html: () => `
+<p>The root bridge is elected, and each switch knows its cost to it. It remains to decide, port by port, who forwards and who stays quiet. STP gives each port a <b>role</b>.</p>
+
+<h3>The three roles</h3>
 <ul>
-<li><b>RIP</b> counts <b>hops</b>, that is the number of routers to cross. Simple but blind: a slow 2 Mbit/s link counts as much as a 10 Gbit/s fibre.</li>
-<li><b>OSPF</b> adds up a <b>cost</b> per link, computed from the bandwidth: the faster the link, the lower its cost.</li>
-<li>Other protocols, such as Cisco's EIGRP, combine several criteria (bandwidth, delay).</li>
+<li><b>Root port</b> (R): on every switch <b>except the root</b>, the port leading to the root by the cheapest path. There's exactly one per switch.</li>
+<li><b>Designated port</b> (D): on each <b>segment</b> (each cable between two switches), the port offering the best path to the root. There's exactly one per segment. It's the one responsible for forwarding on that cable. All the root bridge's ports are designated, since their cost to the root is 0.</li>
+<li><b>Blocked port</b> (B), called an <b>alternate port</b> in recent versions: all the others. It receives and listens to BPDUs, but forwards no data frames. It's what breaks the loop.</li>
 </ul>
-<p>An example. To reach a network, there are two paths: the first crosses 2 routers over 10 Mbit/s links, the second crosses 4 routers over 1 Gbit/s links. RIP picks the first (2 hops versus 4). OSPF very likely picks the second, because slow links are expensive. Neither is “right” in absolute terms: they simply don't define “best” the same way.</p>
-<p>If two paths have exactly the same metric, many routers keep both and share the traffic between them: this is <b>equal-cost multi-path</b> load balancing (ECMP).</p>
-<h3>Administrative distance: settling between different sources</h3>
-<p>The problem: a router may run RIP and OSPF at the same time, and also have a static route. If RIP says “10.5.0.0/16, 2 hops away” and OSPF says “10.5.0.0/16, cost 30”, how do you compare 2 hops and a cost of 30? You can't: they're not the same units.</p>
-<p>So the router uses a <b>trust</b> score given to each source: the <b>administrative distance</b> (AD). The lowest wins. Here are Cisco's default values, the ones taught in courses:</p>
+
+<h3>A full example, step by step</h3>
+<p>Take three switches in a triangle. SW1 is the root (priority 4096). SW1–SW2 and SW2–SW3 are 1 Gbit/s links (cost 4). SW1–SW3 is an old 100 Mbit/s link (cost 19). And remember that SW2 has a lower MAC than SW3.</p>
+${diagCost({ cost: 'cost', c2: 'SW3 goes via SW2:', c3: '4 + 4 = 8 &lt; 19', legend: 'R = root port · D = designated port · B = blocked (alternate) port' }, false)}
+<ol class="steps">
+<li><b>The root.</b> SW1 is root: both its ports are <b>designated</b> (D).</li>
+<li><b>SW2's root port.</b> Via the direct link: 0 + 4 = <b>4</b>. Via SW3: 4 (SW2–SW3 link) + 19 (SW3–SW1 link) = 23. (SW3's cost of 8 doesn't count here: it goes through SW2 itself.) The port towards SW1 is its <b>root port</b> (R).</li>
+<li><b>SW3's root port.</b> Via the direct 100 Mbit/s link: 0 + 19 = <b>19</b>. Via SW2: 4 (SW2's cost) + 4 = <b>8</b>. 8 &lt; 19: its root port is the one towards <b>SW2</b>, even though it's one hop more. The fastest path wins.</li>
+<li><b>Segment SW2–SW3.</b> Which is designated? Whichever of the two has the lower cost to the root: SW2 (4) versus SW3 (8). SW2's port is <b>designated</b>. (On SW3's side, it's its root port.)</li>
+<li><b>Segment SW1–SW3.</b> On SW1's side, designated port (it's the root). On SW3's side, the port is neither root nor designated: it's <b>blocked</b> (B).</li>
+</ol>
+<p>Result: it's the slow 100 Mbit/s link that's held in reserve. All traffic goes over the 1 Gbit/s links. And there's no loop any more: from SW3, SW1 can only be reached via SW2.</p>
+<div class="warn"><b>And if there's a tie?</b><br>If two paths have exactly the same cost, STP breaks the tie in this order: the lowest BID of the BPDU's sender, then the sender's lowest port identifier. For example, in a triangle where all links have the same cost, on the segment between the two non-root switches, the switch with the lower BID gets the designated port, and the other blocks its port.</div>
+
+<h3>Port states</h3>
+<p>A port doesn't go instantly from “blocked” to “forwarding”. If it did, during the brief moment when the switches don't all agree yet, a loop could appear. Classic STP therefore takes the port through several <b>states</b>, with cautious timers.</p>
+${diagStates({ title: 'From a blocked port to a forwarding port (classic STP)', blk: 'Blocking', lis: 'Listening', lrn: 'Learning', fwd: 'Forwarding', fwdD: 'normal traffic', total: 'up to 50 s without forwarding data', note: 'The 20 s of blocking only apply if the switch has to wait for old information to expire.' })}
 <table class="cmp">
-<tr><th>Route source</th><th>Administrative distance</th></tr>
-<tr><td>Directly connected network</td><td>0</td></tr>
-<tr><td>Static route</td><td>1</td></tr>
-<tr><td>External BGP (eBGP)</td><td>20</td></tr>
-<tr><td>EIGRP (internal routes)</td><td>90</td></tr>
-<tr><td>OSPF</td><td>110</td></tr>
-<tr><td>RIP</td><td>120</td></tr>
-<tr><td>EIGRP (external routes)</td><td>170</td></tr>
-<tr><td>Internal BGP (iBGP)</td><td>200</td></tr>
+<tr><th>State</th><th>Listens to BPDUs</th><th>Learns MACs</th><th>Forwards data</th></tr>
+<tr><td><b>Blocking</b></td><td class="ok">yes</td><td class="ko">no</td><td class="ko">no</td></tr>
+<tr><td><b>Listening</b>, 15 s</td><td class="ok">yes, and sends them</td><td class="ko">no</td><td class="ko">no</td></tr>
+<tr><td><b>Learning</b>, 15 s</td><td class="ok">yes</td><td class="ok">yes</td><td class="ko">no</td></tr>
+<tr><td><b>Forwarding</b></td><td class="ok">yes</td><td class="ok">yes</td><td class="ok">yes</td></tr>
+<tr><td><b>Disabled</b></td><td colspan="3">port shut down by the administrator: doesn't take part</td></tr>
 </table>
-${diagAD({ rip1: 'RIP announcement', rip2: '10.5.0.0/16 · 2 hops · AD 120', ospf1: 'OSPF announcement', ospf2: '10.5.0.0/16 · cost 30 · AD 110', table: 'R1 routing table', via: 'learned through OSPF', why: '110 &lt; 120: OSPF wins', note: 'You never compare 2 hops with a cost of 30: you compare trust in the source.' })}
-<p>On a Cisco router, the installed line looks like <code>O 10.5.0.0/16 [110/30] via 10.0.0.2</code>. Read it left to right: <code>O</code> for OSPF, the network, then in brackets <b>[administrative distance / metric]</b>, and finally the next hop. The RIP route isn't lost: it waits in reserve, and would come back if OSPF no longer knew that network.</p>
-<div class="analogy"><b>🧭 A handy trick: the floating static route</b><br>You can give a static route an administrative distance higher than the protocol's, say 130. As long as OSPF knows the network (110), the static route stays hidden. If OSPF loses it, the static route “floats up” and serves as a backup. This is widely used for a 4G backup link.</div>
-<h3>The full decision order</h3>
-<div class="warn"><b>The classic trap</b>: administrative distance only settles between routes to <b>exactly the same prefix</b>. If the router has a route to <code>10.5.0.0/16</code> and another to <code>10.5.3.0/24</code>, there's nothing to settle: for a packet to <code>10.5.3.7</code>, the most specific route (/24) always wins, whatever its source.</div>
-<ol class="steps">
-<li>The <b>longest prefix</b> first: among the routes matching the destination, the most specific (the largest /N) wins. The default route 0.0.0.0/0, which matches everything, is therefore only a last resort.</li>
-<li>For the same prefix from different sources: the lowest <b>administrative distance</b>.</li>
-<li>Within one protocol: the lowest <b>metric</b>.</li>
-</ol>
-<div class="keypoint"><b>Key points</b><ul>
-<li><b>Metric</b>: compares paths offered by the same protocol (hops for RIP, cost for OSPF).</li>
-<li><b>Administrative distance</b>: compares different sources for the same prefix. Connected 0, static 1, OSPF 110, RIP 120.</li>
-<li>In both cases, the lowest value wins.</li></ul></div>` },
-    {
-      id: 'rip', title: 'Distance vector: RIP and its traps', html: () => `
-<p class="lead">Routing protocols fall into two big families. The first, and oldest, is called <b>distance vector</b>. Its best-known member is <b>RIP</b> (Routing Information Protocol). Its principle fits in one sentence: each router tells its neighbours what it knows, and believes what they tell it.</p>
-<h3>The principle: word of mouth</h3>
-<p>“Distance vector” means that for each network, the router only knows two things: a <b>distance</b> (the metric) and a <b>direction</b> (the neighbour to send to). It doesn't see the network map. It just knows “10.3.0.0 is 2 hops away, that way”.</p>
-${diagRip({ net: 'network', ann3: 'R3: “10.3.0.0 at 0 hops”', ann2: 'R2: “10.3.0.0 at 1 hop”', t1: '10.3/16: 2 · via R2', t2: '10.3/16: 1 · via R3', t3: '10.3/16: 0 · direct', note: 'Each router adds 1 to what its neighbour announces and keeps the smallest value.' })}
-<p>Let's follow it step by step, counting the Cisco way: a route's metric is the number of routers to cross after yourself. (A small detail: in the real RIP message, this “+1” is already added by the sender, so R3 actually sends the value 1. The resulting tables are the same.)</p>
-<ol class="steps">
-<li>R3 is directly connected to <code>10.3.0.0/16</code>. It announces it to R2: “I reach it at 0 hops”.</li>
-<li>R2 adds 1 (it has to go through R3) and records: <code>10.3.0.0/16</code>, metric 1, via R3. Then it announces it to R1: “I reach it at 1 hop”.</li>
-<li>R1 adds 1 and records: metric 2, via R2.</li>
-<li>If R1 ever learns another path with a smaller metric, it replaces this one. Otherwise, it keeps it.</li>
-</ol>
-<h3>RIP's characteristics</h3>
 <ul>
-<li><b>Metric = hop count</b>, ignoring bandwidth.</li>
-<li><b>15-hop limit.</b> A metric of 16 means “unreachable”. RIP therefore only suits modest-sized networks. We'll see this limit has a real reason to exist.</li>
-<li><b>Periodic updates</b>: every <b>30 seconds</b>, each router sends its <b>whole table</b> to its neighbours, even if nothing has changed. Simple, but chatty.</li>
-<li><b>Slow failure detection</b>: if a neighbour goes quiet, the router waits 180 seconds by default before declaring its routes invalid. Several minutes can pass before everyone agrees.</li>
-<li><b>Two versions</b>: RIPv1, very old, doesn't carry masks (it can't handle the subnetting of chapter 11). RIPv2 carries masks and sends its announcements by multicast to <code>224.0.0.9</code> instead of broadcast.</li>
+<li><b>Listening</b> gives BPDUs time to travel across the whole network, so all switches share the same view before anyone opens a port.</li>
+<li><b>Learning</b> fills the MAC table before forwarding, to avoid flooding the network with frames to unknown destinations at the moment the port opens.</li>
 </ul>
-<h3>The big trap: the routing loop</h3>
-<p>Hang on, this is the subtlest part of the chapter, but it explains a lot. Back to R2 and R3. The link between R3 and network X fails.</p>
-${diagLoop({ a1: 'R2 → R3: “X? I have it at 1 hop!”', a2: 'R3 → R2: “Then I have it at 2”', count: 'R3: 2 → R2: 3 → R3: 4 → R2: 5 → … → 16 = unreachable', note: 'All this time, packets to X bounce back and forth between R2 and R3.' })}
-<ol class="steps">
-<li>R3 notices the failure: X is no longer reachable for it.</li>
-<li>But before R3 has warned anyone, R2 sends its usual update: “X, I reach it at 1 hop”. R2 doesn't know that this path went precisely through R3.</li>
-<li>R3 thinks: “Oh, R2 found a path!” It records X at 2 hops, via R2.</li>
-<li>Now R2 sends its packets for X to R3, and R3 sends them back to R2. This is a <b>routing loop</b>. Packets go round until their TTL drops to 0 (you saw this mechanism with <code>tracert</code>).</li>
-<li>Worse: with each exchange, the metric grows. R3 announces 2, R2 goes to 3, R3 to 4… This is <b>counting to infinity</b>.</li>
-</ol>
-<p>That's what the 15 limit is for: without it, the counting would never stop. With it, as soon as 16 is reached, everyone considers X unreachable, and the loop ends.</p>
-<h3>The countermeasures</h3>
-<ul>
-<li><b>Split horizon</b>: a router never advertises a route back out of the interface it learned it on. R2 got X from R3? It will never talk about X to R3. The loop above becomes impossible.</li>
-<li><b>Route poisoning</b>: when R3 loses X, it immediately announces “X at 16” instead of staying silent. Everyone learns about the failure quickly.</li>
-<li><b>Triggered updates</b>: when something changes, don't wait 30 seconds, warn right away.</li>
-<li><b>Hold-down</b>: for a while after a failure, be wary of “good news” about that network.</li>
-</ul>
+<p>These delays (15 s by default, the “forward delay”) are deliberately cautious: STP would rather cut traffic a few seconds too long than risk a storm.</p>
 <div class="keypoint"><b>Key points</b><ul>
-<li>Distance vector: each router only knows a distance and a direction, and trusts its neighbours.</li>
-<li>RIP: metric in hops, maximum 15 (16 = unreachable), full table sent every 30 s.</li>
-<li>Risk: routing loop and counting to infinity. Countermeasures: split horizon, poisoning, triggered updates.</li></ul></div>` },
+<li>One root port per non-root switch (best path to the root).</li>
+<li>One designated port per segment (on the switch closest to the root). All the root's ports are designated.</li>
+<li>The other ports are blocked: they listen to BPDUs but forward nothing.</li>
+<li>Classic STP states: blocking → listening (15 s) → learning (15 s) → forwarding.</li></ul></div>` },
     {
-      id: 'ospf', title: 'Link state: OSPF and Dijkstra\'s algorithm', html: () => `
-<p class="lead">The second family works quite differently. Instead of believing what neighbours say, each router receives a description of the <b>whole</b> network and computes its paths itself. This is <b>link state</b>, and its flagship protocol, the standard in companies, is <b>OSPF</b> (Open Shortest Path First).</p>
-<p>With RIP, it's like asking passers-by for directions: “the station? three streets that way”. With OSPF, everyone has the full city map and plans their own route. More work up front, but nobody gets misled by an outdated rumour.</p>
-${diagOspf({ steps: [['Hello', 'find neighbours', 'and stay in touch'], ['LSA', 'describe its links', 'and flood them'], ['LSDB', 'everyone has', 'the same map'], ['SPF', 'Dijkstra computes', 'the best paths']], note: 'Steps 1 to 3 build the map. Step 4 turns it into the routing table.' })}
-<h3>1. Neighbours and Hello packets</h3>
-<p>An OSPF router regularly sends <b>Hello</b> packets on its interfaces, to the multicast address <code>224.0.0.5</code> (by default every 10 seconds on an Ethernet network). Two routers that hear each other and have compatible settings become <b>neighbours</b>, then exchange their information. If a neighbour stays silent for 40 seconds (the “dead” interval), it's considered gone.</p>
-<h3>2. LSAs</h3>
-<p>Each router describes its own links in <b>LSAs</b> (Link State Advertisements): “I'm R4, I have a link to R2 with cost 1, a link to R5 with cost 5, and network 10.4.0.0/16”. These LSAs are <b>flooded</b>: each router passes them on to its neighbours until everyone has them. Unlike RIP, you don't send the whole table every 30 seconds: you send an LSA when something changes (plus a refresh every 30 minutes).</p>
-<h3>3. The topology database (LSDB)</h3>
-<p>By gathering all the LSAs, each router builds the same <b>link-state database</b> (LSDB): the complete map, with every router, every link and their costs. All routers in the same area have exactly the same map.</p>
-<h3>4. The SPF computation: Dijkstra's algorithm</h3>
-<p>What remains is finding the cheapest path to each destination. OSPF uses the <b>SPF</b> (Shortest Path First) algorithm invented by Edsger Dijkstra. Let's run it by hand on a small network, from router A's point of view. The numbers are link costs.</p>
-${graph({ note: 'In green, the shortest-path tree computed by A.' }, ['AC', 'CD', 'DB', 'BE'])}
-<p>The rule: start from A with cost 0. Each round, <b>confirm</b> the not-yet-confirmed router with the smallest known cost, then look at its neighbours: if going through it is cheaper than what you knew, update.</p>
+      id: 'converge', title: 'Reconvergence, RSTP, quiz and recap', html: () => `
+<p>The whole point of STP is to keep a link in reserve. Let's see what happens when an active link fails: that's <b>reconvergence</b>.</p>
+
+<h3>The SW1–SW2 link fails</h3>
+<p>Back to our triangle. A cable is torn out: the SW1–SW2 link is cut.</p>
+${diagCost({ cost: 'cost', c2f: 'SW2 goes via SW3:', c3f: '19 + 4 = 23', legend: 'R = root port · D = designated port · no blocked port left: there\'s no loop any more' }, true)}
+<ol class="steps">
+<li><b>Detection.</b> SW2 sees its root port go down (no more signal on the cable). It has lost its only known path to the root: it declares itself root and announces this to SW3.</li>
+<li><b>SW3 recalculates.</b> Via SW2, SW3 no longer hears about SW1 at cost 4, but about a root SW2, which is worse. Yet its blocked port never stopped listening: every 2 seconds it still receives SW1's BPDUs, cost 0, on the 100 Mbit/s link. Its best path is now that one: 0 + 19 = <b>19</b>. That port becomes its <b>root port</b>.</li>
+<li><b>SW2 recalculates.</b> SW3 now announces “root SW1, cost 19” to SW2. SW2 computes 19 + 4 = <b>23</b>: its port towards SW3 becomes its root port. On the SW2–SW3 segment, it's now SW3 (19 &lt; 23) that has the designated port.</li>
+<li><b>Cautious opening.</b> SW3's former blocked port goes through listening (15 s) then learning (15 s) before forwarding. In this scenario, it therefore takes about <b>30 seconds</b> before traffic resumes.</li>
+</ol>
+<p>If the failure isn't directly visible (for example, an intermediate switch that crashes without cutting the electrical signal), you also have to wait for the old information to expire for lack of BPDUs: that's the “max age” delay, 20 s by default. Reconvergence can then take up to <b>50 seconds</b>.</p>
+<p>There's also a side effect: after a topology change, the switches' MAC tables are wrong (addresses recorded as “behind this port” are now elsewhere). So STP notifies all switches of the change, and they flush their tables faster than usual to relearn them.</p>
+<p>30 to 50 seconds of outage was acceptable in the 1990s. Today, for voice over IP, video or a business application, it's far too long. Hence an improved version.</p>
+
+<h3>RSTP, briefly</h3>
+<p>The <b>Rapid Spanning Tree Protocol</b> (RSTP, 802.1w, now part of 802.1Q) keeps the same logic: root election, costs, root port, designated port. But it changes how convergence happens.</p>
+<ul>
+<li><b>Finer roles.</b> A blocked port offering a backup path to the root is called an <b>alternate</b> port. It's computed in advance: if the root port fails, the alternate port takes over <b>immediately</b>, without going through listening and learning again. (There's also a rare “backup” role.)</li>
+<li><b>Fewer states.</b> Blocking and listening are merged into a single state, <b>discarding</b>. Learning and forwarding remain.</li>
+<li><b>Direct negotiation.</b> Instead of waiting for timers, two neighbouring switches exchange a proposal and an agreement to open a link safely, in a few milliseconds.</li>
+<li><b>Edge ports.</b> A port connected to a PC can't create a loop. It's declared an “edge port” (on Cisco, <b>PortFast</b>): it goes straight to forwarding as soon as the cable is plugged in, instead of making the PC wait 30 seconds.</li>
+</ul>
+<p>Result: reconvergence usually <b>under a second or two</b>. RSTP remains compatible with old STP switches. It's the default, or recommended, mode on most current switches. In a network with VLANs, a variant that computes one tree per VLAN (or per group of VLANs) is often used: you can then pick a different root per VLAN, so that links blocked for some VLANs are used by others.</p>
+<div class="warn"><b>Protecting edge ports</b><br>An edge port should never receive a BPDU, since it's supposed to be connected to a PC. So a protection is often enabled (on Cisco, <b>BPDU Guard</b>) that shuts the port down as soon as a BPDU arrives: someone has just plugged a switch into it. That's exactly what protects against the cable plugged “just to see” between two sockets.</div>
+
+<h3>Chapter recap</h3>
 <table class="cmp">
-<tr><th>Round</th><th>Confirm</th><th>What we discover</th><th>Known costs after the round</th></tr>
-<tr><td>1</td><td>A (0)</td><td>B = 0+10 = 10, C = 0+1 = 1</td><td>B 10 · C 1 · D ∞ · E ∞</td></tr>
-<tr><td>2</td><td>C (1)</td><td>D = 1+1 = 2</td><td>B 10 · D 2 · E ∞</td></tr>
-<tr><td>3</td><td>D (2)</td><td>B = 2+1 = <b>3</b> (better than 10!), E = 2+5 = 7</td><td>B 3 · E 7</td></tr>
-<tr><td>4</td><td>B (3)</td><td>E = 3+1 = <b>4</b> (better than 7)</td><td>E 4</td></tr>
-<tr><td>5</td><td>E (4)</td><td>nothing left to improve</td><td>done</td></tr>
+<tr><th>Concept</th><th>In one sentence</th></tr>
+<tr><td>Redundancy</td><td>backup links to survive a failure, but they create loops</td></tr>
+<tr><td>Layer 2 loop</td><td>broadcast storm, unstable MAC table, duplicate frames (no TTL in Ethernet)</td></tr>
+<tr><td>BPDU</td><td>message between switches: root, cost, sender; sent every 2 s</td></tr>
+<tr><td>Root bridge</td><td>lowest BID: priority (32768 by default), then MAC</td></tr>
+<tr><td>Cost</td><td>depends on speed (1 Gbit/s = 4, 100 Mbit/s = 19); added up to the root</td></tr>
+<tr><td>Roles</td><td>root (one per switch), designated (one per segment), blocked / alternate (the rest)</td></tr>
+<tr><td>States</td><td>blocking → listening → learning → forwarding; 30 to 50 s in classic STP</td></tr>
+<tr><td>RSTP</td><td>same logic, alternate ports ready, direct negotiation: convergence in a second or two</td></tr>
 </table>
-<p>Result: to reach B, A goes through C then D (cost 3), not through the direct link costing 10. For E, the path A → C → D → B → E costs 4, versus 11 via A → B → E. In A's routing table, B, D and E therefore all have the same next hop: <b>C</b>. Note: RIP, which counts hops, would have picked A → B → E (2 hops), using the slow link.</p>
-<div class="warn"><b>A router only computes for itself</b>: each router runs Dijkstra with itself as the root. B will therefore get a different tree from A's, from the same map.</div>
-<h3>Cost linked to bandwidth</h3>
-<p>By default on Cisco, a link's cost is <b>reference bandwidth ÷ link speed</b>, with a 100 Mbit/s reference. A 10 Mbit/s link costs 100 ÷ 10 = <b>10</b>, a 100 Mbit/s link costs <b>1</b>. The catch: a 1 Gbit/s link would give 0.1, rounded up to 1, same as 100 Mbit/s. That's why the reference is raised on modern networks (for example to 10,000 Mbit/s, on every router) so that fast fibre is clearly preferred.</p>
-<h3>Areas, briefly</h3>
-<p>On a very large network, the map would become huge and every change would make everyone recompute. So OSPF lets you split the network into <b>areas</b>. All routers in an area share the same detailed map, but only see a summary of the other areas. Every area attaches to a central one, <b>area 0</b> (the backbone). Routers on the border are called ABRs. On a small network, everything goes in area 0.</p>
 <div class="keypoint"><b>Key points</b><ul>
-<li>Link state: each router has the full map and computes its own paths.</li>
-<li>OSPF: Hello for neighbours, LSAs to describe links, the same LSDB for all, SPF (Dijkstra) to compute.</li>
-<li>Metric: cost = reference ÷ speed. The cheapest path may cross more routers.</li>
-<li>Areas limit the size of the map. Area 0 is the core.</li></ul></div>` },
-    {
-      id: 'protocols', title: 'RIP, OSPF, and routing between organisations (BGP)', html: () => `
-<p class="lead">You now know the two big families. Let's step back: how do they compare, and how does the whole Internet work, linking tens of thousands of organisations?</p>
-${diagCompare({ rip1: '“Word of mouth”:', rip2: 'each repeats what its neighbours say', rip3: 'best path = fewest routers', ripA: 'simple, slow to react, small networks', o1: '“Full map”:', o2: 'each knows the whole network\'s layout', o3: 'best path = lowest cost', oA: 'fast and precise, the company standard' })}
-<table class="cmp">
-<tr><th></th><th>RIP (distance vector)</th><th>OSPF (link state)</th></tr>
-<tr><td>What a router sees</td><td>a distance and a direction per network</td><td>the full map of its area</td></tr>
-<tr><td>Metric</td><td>hop count (max 15)</td><td>cost linked to speed</td></tr>
-<tr><td>Updates</td><td>the whole table every 30 s</td><td>an LSA when something changes</td></tr>
-<tr><td>Convergence</td><td class="ko">slow (tens of seconds to minutes)</td><td class="ok">fast (often under a second to a few seconds)</td></tr>
-<tr><td>Resources</td><td class="ok">very few</td><td class="ko">more memory and computing</td></tr>
-<tr><td>Network size</td><td>small</td><td>medium to very large (thanks to areas)</td></tr>
-</table>
-<h3>Autonomous systems</h3>
-<p>The Internet isn't one network run by someone. It's an assembly of tens of thousands of independent networks: operators, hosting companies, large firms, universities. Each one is called an <b>autonomous system</b> (AS): a set of networks run by a single organisation, with its own routing policy. Each AS has a number, the <b>ASN</b>.</p>
-${diagAS({ igp1: 'OSPF inside', igp2: 'IS-IS inside', igp3: 'OSPF inside', note: 'Each AS picks its own IGP. Between ASes, everyone speaks BGP. (Example AS numbers, for private use.)' })}
-<h3>IGP and EGP</h3>
-<ul>
-<li>An <b>IGP</b> (Interior Gateway Protocol) works <b>inside</b> an AS: RIP, OSPF, EIGRP, IS-IS. Its goal is technical: find the fastest path.</li>
-<li>An <b>EGP</b> (Exterior Gateway Protocol) works <b>between</b> ASes. Today there's only one: <b>BGP</b> (Border Gateway Protocol).</li>
-</ul>
-<h3>BGP, conceptually</h3>
-<p>BGP doesn't primarily try to find the fastest path. It answers questions of <b>policy</b> and business: “which operator do I prefer to send my traffic through? which one costs me less? for whom do I agree to provide transit?”. A few key ideas:</p>
-<ul>
-<li>Two neighbouring BGP routers open a TCP session (port 179) and exchange prefixes, for example “prefix 203.0.113.0/24 can be reached through me”.</li>
-<li>Each announcement carries the list of ASes crossed (the AS_PATH). It's called a <b>path vector</b> protocol. A router that sees its own number in the list rejects the announcement: that's how BGP avoids loops between ASes.</li>
-<li>Administrators add rules to prefer or refuse certain routes.</li>
-<li>The Internet's BGP table today holds about a million IPv4 prefixes. A wrong announcement can make a global service unreachable: it has already happened to big websites.</li>
-</ul>
-<div class="reallife"><b>🏡 At home</b><br>Your home router runs none of these protocols: it just has a default route to your provider. But your provider runs an IGP inside its own network, and BGP with other operators, so that your packets find their way to any site in the world.</div>
-<div data-quiz></div>`, quiz: quizProtoEn },
-    {
-      id: 'converge', title: 'A live failure: convergence, and the wrap-up', html: () => `
-<p class="lead">To finish, let's put it all together. Take the network from the OSPF lesson and cut the link between C and D. What happens, second by second?</p>
-<p>Before the failure, A sent everything for B, D and E through C (look back at the Dijkstra table). The C–D link goes down.</p>
-${diagTimeline({ ev: [['t = 0', 'the C–D link', 'is cut'], ['detection', 'C and D see', 'the interface drop'], ['flooding', 'C and D send', 'new LSAs'], ['computing', 'every router', 'reruns Dijkstra'], ['converged', 'new tables', 'consistent everywhere']], note: 'If the failure is seen at once, OSPF does all this in under a second to a few seconds.' })}
-<ol class="steps">
-<li><b>Detection.</b> If the cable runs directly between C and D, their interfaces go “down” immediately. If there's a switch in between, the interface stays up: you then have to wait for the Hellos to stop for the dead interval (40 s by default). That's why shorter timers are sometimes configured.</li>
-<li><b>Flooding.</b> C and D send new LSAs: “I no longer have a link to D”, “I no longer have a link to C”. They spread to every router.</li>
-<li><b>Recomputing.</b> Each router updates its LSDB and reruns Dijkstra. For A, now: B costs 10 (direct link), D costs 10+1 = 11 (via B), E costs 10+1 = 11 (via B). C stays at 1.</li>
-<li><b>New table.</b> A now sends towards B, D and E via next hop <b>B</b>. The network has converged.</li>
-</ol>
-${graph({ note: 'After the failure: A now uses the direct link to B, slower but the only one left.' }, ['AB', 'AC', 'DB', 'BE'], 'CD')}
-<h3>And with RIP?</h3>
-<p>Without triggered updates, C and D would wait for the next periodic announcement (up to 30 seconds). If a router doesn't notice the failure itself, it waits for routes to expire (180 seconds by default). And meanwhile, without split horizon, a loop like the one in the RIP lesson can appear. The network does converge in the end, but it can take several minutes. For a video call or an online shop, that's a very long time.</p>
-<div class="warn"><b>What happens during convergence</b>: until all routers agree, some packets are sent down a path that no longer exists and get lost, or loop until their TTL expires. That's normal and temporary. It's why a protocol is judged on how fast it converges.</div>
-<h3>Chapter summary</h3>
-<div class="keypoint"><b>Key points</b><ul>
-<li><b>Static</b>: simple and predictable, but doesn't adapt. <b>Dynamic</b>: routers discover networks, maintain their tables, choose the best path and converge after a failure.</li>
-<li><b>Metric</b>: compares paths from the same protocol. <b>Administrative distance</b>: compares different sources (connected 0, static 1, OSPF 110, RIP 120). The longest prefix comes before everything.</li>
-<li><b>RIP</b> (distance vector): hops, maximum 15, updates every 30 s. Risk of loops and counting to infinity, limited by split horizon.</li>
-<li><b>OSPF</b> (link state): Hello, LSA, LSDB, Dijkstra. Cost linked to speed, areas around area 0, fast convergence.</li>
-<li><b>IGP</b> inside an autonomous system, <b>BGP</b> between autonomous systems, with policy rules.</li></ul></div>
-<p class="small">In the simulator, all routes are static. A good exercise: on a network with several routers, mentally unplug a link and ask yourself which routes you'd have to rewrite by hand. That's exactly the work a dynamic protocol would save you.</p>
+<li>STP allows redundant links without loops, by blocking the extra ports.</li>
+<li>To work out an STP topology: elect the root, compute costs, find the root ports, then the designated ports; the rest is blocked.</li>
+<li>Choose the root bridge yourself by setting its priority.</li>
+<li>Today, RSTP is used, with protected edge ports for PCs.</li></ul></div>
+<p class="small">The simulator does not implement Spanning Tree: avoid creating switch loops in it.</p>
 <div data-quiz></div>`, quiz: quizEn },
   ],
 };
 
 export default {
-  id: 'dynrouting', icon: '🗺️', part: 2,
-  title: { fr: 'Le routage dynamique', en: 'Dynamic routing' },
-  summary: { fr: 'Quand les routeurs construisent eux-mêmes leurs tables et contournent les pannes : métrique, distance administrative, RIP, OSPF et Dijkstra, BGP et la convergence.', en: 'When routers build their own tables and route around failures: metric, administrative distance, RIP, OSPF and Dijkstra, BGP and convergence.' },
+  id: 'stp', icon: '🔁', part: 2,
+  title: { fr: 'Boucles et Spanning Tree', en: 'Loops and Spanning Tree' },
+  summary: { fr: 'Pourquoi un câble de secours peut faire tomber tout un réseau, et comment le Spanning Tree élit une racine, calcule les chemins et bloque les liens en trop.', en: 'Why a backup cable can bring down a whole network, and how Spanning Tree elects a root, computes paths and blocks the extra links.' },
   lessons: LESSONS,
 };

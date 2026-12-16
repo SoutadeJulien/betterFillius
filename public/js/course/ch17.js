@@ -1,130 +1,124 @@
-// Chapitre 17 — Les boucles et le Spanning Tree
-import { svg, txt, box, cable, arrow, envelope, dev, C } from './kit.js';
+// Chapitre 17 — Les VLAN
+import { svg, txt, box, cable, arrow, envelope, step, dev, C } from './kit.js';
 
 // ---------- Petits outils locaux ----------
-const badge = (x, y, s, col) => `<circle cx="${x}" cy="${y}" r="11" fill="${col}" stroke="#fff" stroke-width="2"/>${txt(x, y + 4, s, { size: 11, weight: 800, fill: '#fff' })}`;
-const dashed = (x1, y1, x2, y2, col = '#cbd5e1') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="5" stroke-dasharray="8 6" stroke-linecap="round"/>`;
-const cross = (x, y) => `<path d="M${x - 10} ${y - 10} L${x + 10} ${y + 10} M${x + 10} ${y - 10} L${x - 10} ${y + 10}" stroke="${C.red}" stroke-width="4" stroke-linecap="round"/>`;
+const wire = (x1, y1, x2, y2, col, w = 4) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>`;
+const tag = (x, y, s, col, fill) => `${box(x - 34, y - 13, 68, 24, fill, col, 6)}${txt(x, y + 4, s, { mono: true, size: 11, weight: 700, fill: col })}`;
 
 // ---------- Schémas ----------
 
-// Pourquoi la redondance : un arbre simple vs un triangle
-const diagRedundancy = L => {
-  const panel = (ox, title, extra) => `
-    ${txt(ox + 165, 22, title, { size: 12, weight: 700, fill: extra ? C.green : C.red })}
-    ${cable(ox + 165, 70, ox + 80, 180)}${extra ? cable(ox + 80, 180, ox + 250, 180) : ''}${dashed(ox + 165, 70, ox + 250, 180, C.red)}
-    ${cross(ox + 207, 125)}
-    ${dev('switch', ox + 165, 65, 'A', '', 48)}${dev('switch', ox + 80, 180, 'B', '', 48)}${dev('switch', ox + 250, 180, 'C', '', 48)}
-    ${extra ? arrow(ox + 230, 205, ox + 100, 205, 'green', { dash: false }) + arrow(ox + 72, 150, ox + 140, 80, 'green', { dash: false }) : ''}
-    ${txt(ox + 165, 248, extra ? L.ok : L.ko, { size: 11.5, fill: extra ? C.green : C.red, weight: 700 })}`;
-  return svg(680, 260, `${panel(0, L.t1, false)}<line x1="340" y1="10" x2="340" y2="250" stroke="#e2e8f0" stroke-width="2"/>${panel(340, L.t2, true)}`);
-};
-
-// La tempête de broadcast (boucle) ou le réseau apaisé (lien bloqué)
-const diagLoop = (L, blocked) => svg(680, 250, `
-  ${cable(200, 70, 480, 70)}${cable(200, 70, 340, 200)}
-  ${blocked ? `${dashed(480, 70, 340, 200)}${txt(440, 150, '✋', { size: 22 })}` : cable(480, 70, 340, 200)}
-  ${dev('switch', 200, 70, 'A' + (blocked ? ' 👑' : ''), '', 58)}${dev('switch', 480, 70, 'B', '', 58)}${dev('switch', 340, 200, 'C', '', 58)}
-  ${blocked ? '' : `${arrow(240, 50, 440, 50, 'red', { dash: false })}${arrow(470, 100, 370, 180, 'red', { dash: false })}${arrow(310, 180, 210, 100, 'red', { dash: false })}`}
-  ${txt(590, 120, blocked ? L.ok : L.storm, { size: 12, weight: 700, fill: blocked ? C.green : C.red })}
-  ${txt(590, 140, blocked ? L.ok2 : L.storm2, { size: 11, fill: C.slate })}
-`);
-
-// L'instabilité de la table MAC
-const diagFlap = L => svg(680, 290, `
-  ${cable(90, 70, 200, 70)}${cable(200, 70, 480, 70)}${cable(200, 70, 340, 200)}${cable(480, 70, 340, 200)}
-  ${dev('pc', 90, 70, 'X', '', 44)}
-  ${dev('switch', 200, 70, 'A', '', 54)}${dev('switch', 480, 70, 'B', '', 54)}${dev('switch', 340, 200, 'C', '', 54)}
-  ${txt(280, 160, 'port 1', { size: 11, mono: true, fill: C.slate, anchor: 'end' })}${txt(400, 160, 'port 2', { size: 11, mono: true, fill: C.slate, anchor: 'start' })}
-  ${envelope(260, 125, C.red)}${envelope(420, 125, C.red)}
-  ${box(490, 160, 180, 96, '#fff', '#cbd5e1', 10)}${txt(580, 180, L.table, { size: 11.5, weight: 700 })}
-  ${txt(504, 202, 'X → port 1', { anchor: 'start', mono: true, size: 11, fill: C.slate })}
-  ${txt(504, 222, 'X → port 2  ⚠', { anchor: 'start', mono: true, size: 11, fill: C.red })}
-  ${txt(504, 242, 'X → port 1  ⚠', { anchor: 'start', mono: true, size: 11, fill: C.red })}
-  ${txt(340, 282, L.caption, { size: 11, fill: C.muted })}
-`);
-
-// L'élection du pont racine
-const diagElection = (L, prios) => {
-  const sw = [['SW1', 120, '00:1A:2B:00:00:0C'], ['SW2', 340, '00:1A:2B:00:00:05'], ['SW3', 560, '00:1A:2B:00:00:21']];
-  const bid = sw.map(([, , m], i) => [prios[i], m]);
-  let win = 0;
-  bid.forEach((b, i) => { if (b[0] < bid[win][0] || (b[0] === bid[win][0] && b[1] < bid[win][1])) win = i; });
-  return svg(680, 210, `
-    ${sw.map(([n, x, m], i) => `${dev('switch', x, 60, n + (i === win ? ' 👑' : ''), '', 52)}
-      ${box(x - 95, 112, 190, 54, i === win ? '#dcfce7' : '#f8fafc', i === win ? C.green : '#cbd5e1', 8)}
-      ${txt(x, 133, L.prio + ' ' + prios[i], { size: 11, weight: 700, fill: prios[i] !== 32768 ? C.purple : C.slate })}
-      ${txt(x, 153, 'MAC ' + m, { size: 10.5, mono: true, fill: C.slate })}`).join('')}
-    ${txt(340, 195, L.caption, { size: 11.5, weight: 700, fill: C.green })}
+// Un réseau « à plat » : un broadcast atteint tout le monde
+const diagFlat = L => {
+  const xs = [70, 180, 290, 390, 500, 610];
+  return svg(680, 270, `
+    ${xs.map(x => cable(340, 70, x, 175)).join('')}
+    ${dev('switch', 340, 60, '', '', 58)}
+    ${xs.map((x, i) => dev(i === 5 ? 'laptop' : 'pc', x, 190, L.names[i], '', 42)).join('')}
+    ${xs.slice(1).map(x => envelope(340 + (x - 340) * 0.6, 70 + 105 * 0.6, C.red)).join('')}
+    ${txt(70, 140, L.src, { size: 11, weight: 700, fill: C.red })}
+    ${txt(340, 18, L.title, { size: 12, weight: 700, fill: C.slate })}
+    ${txt(340, 260, L.caption, { size: 11, fill: C.muted })}
   `);
 };
 
-// La propagation des BPDU et du coût
-const diagBpdu = L => svg(680, 200, `
-  ${cable(100, 130, 580, 130)}
-  ${dev('switch', 100, 130, 'SW1 👑', '', 52)}${dev('switch', 340, 130, 'SW2', '', 52)}${dev('switch', 580, 130, 'SW3', '', 52)}
-  ${box(130, 22, 180, 52, '#ede9fe', C.purple, 8)}${txt(220, 42, L.b1a, { size: 11, weight: 700, fill: C.purple })}${txt(220, 62, L.b1b, { size: 11, fill: C.slate })}
-  ${box(370, 22, 180, 52, '#ede9fe', C.purple, 8)}${txt(460, 42, L.b2a, { size: 11, weight: 700, fill: C.purple })}${txt(460, 62, L.b2b, { size: 11, fill: C.slate })}
-  ${arrow(140, 100, 300, 100, 'purple', { dash: false })}${arrow(380, 100, 540, 100, 'purple', { dash: false })}
-  ${txt(220, 150, L.c, { size: 10.5, fill: C.muted })}${txt(460, 150, L.c, { size: 10.5, fill: C.muted })}
+// Un switch, deux VLAN
+const diagVlan = L => svg(680, 260, `
+  ${wire(340, 130, 120, 60, C.blue)}${wire(340, 130, 120, 200, C.blue)}${wire(340, 130, 560, 60, C.orange)}${wire(340, 130, 560, 200, C.orange)}
+  ${dev('switch', 340, 130, L.sw, '', 64)}
+  ${dev('pc', 120, 60, L.c1, '', 44)}${dev('pc', 120, 200, L.c2, '', 44)}${dev('pc', 560, 60, L.g1, '', 44)}${dev('laptop', 560, 200, L.g2, '', 44)}
+  ${box(30, 228, 200, 26, '#dbeafe', C.blue, 6)}${txt(130, 246, 'VLAN 10 · ' + L.compta, { size: 11.5, weight: 700, fill: C.blue })}
+  ${box(450, 228, 200, 26, '#ffedd5', C.orange, 6)}${txt(550, 246, 'VLAN 20 · ' + L.guests, { size: 11.5, weight: 700, fill: C.orange })}
+  <circle cx="300" cy="112" r="6" fill="${C.blue}"/><circle cx="300" cy="150" r="6" fill="${C.blue}"/><circle cx="380" cy="112" r="6" fill="${C.orange}"/><circle cx="380" cy="150" r="6" fill="${C.orange}"/>
+  ${txt(340, 20, L.one, { size: 11.5, fill: C.slate })}
 `);
 
-// L'exemple chiffré : coûts et rôles des ports (normal ou après panne de SW1–SW2)
-const diagCost = (L, failed) => {
-  const A = [170, 70], B = [510, 70], S = [340, 210];
-  return svg(680, 300, `
-    ${failed ? dashed(...A, ...B, '#fca5a5') + cross(340, 70) : cable(...A, ...B)}
-    ${cable(...B, ...S)}
-    ${failed ? cable(...A, ...S) : dashed(...A, ...S)}
-    ${dev('switch', ...A, 'SW1 👑', '', 56)}${dev('switch', ...B, 'SW2', '', 56)}${dev('switch', ...S, 'SW3', '', 56)}
-    ${txt(340, 96, '1 Gbit/s · ' + L.cost + ' 4', { size: 11, fill: C.slate })}
-    ${txt(452, 172, '1 Gbit/s · ' + L.cost + ' 4', { size: 11, fill: C.slate, anchor: 'start' })}
-    ${txt(228, 172, '100 Mbit/s · ' + L.cost + ' 19', { size: 11, fill: C.slate, anchor: 'end' })}
-    ${failed ? '' : badge(235, 52, 'D', C.blue) + badge(445, 52, 'R', C.green)}
-    ${badge(468, 130, failed ? 'R' : 'D', failed ? C.green : C.blue)}${badge(395, 190, failed ? 'D' : 'R', failed ? C.blue : C.green)}
-    ${badge(212, 131, 'D', C.blue)}${badge(285, 190, failed ? 'R' : 'B', failed ? C.green : C.red)}
-    ${txt(620, 210, failed ? L.c2f : L.c2, { size: 11, fill: C.slate, anchor: 'middle' })}
-    ${txt(620, 228, failed ? L.c3f : L.c3, { size: 11, fill: C.slate, anchor: 'middle' })}
-    ${txt(340, 290, L.legend, { size: 11, fill: C.muted })}
+// Le trajet d'une trame à travers un trunk
+const diagTrunk = L => svg(680, 300, `
+  ${wire(200, 90, 480, 90, C.purple, 7)}
+  ${wire(200, 90, 110, 200, C.blue)}${wire(200, 90, 270, 200, C.orange)}${wire(480, 90, 410, 200, C.blue)}${wire(480, 90, 570, 200, C.orange)}
+  ${dev('switch', 200, 90, '', '', 58)}${dev('switch', 480, 90, '', '', 58)}${txt(200, 46, L.sw1, { weight: 700 })}${txt(480, 46, L.sw2, { weight: 700 })}
+  ${dev('pc', 110, 210, 'A', 'VLAN 10', 42)}${dev('pc', 270, 210, 'B', 'VLAN 20', 42)}${dev('pc', 410, 210, 'C', 'VLAN 10', 42)}${dev('pc', 570, 210, 'D', 'VLAN 20', 42)}
+  ${step(155, 145, '1', C.blue)}${txt(138, 132, L.s1, { size: 10.5, fill: C.blue, anchor: 'end' })}
+  ${tag(350, 68, 'tag 10', C.blue, '#dbeafe')}${step(300, 68, '2', C.blue)}
+  ${step(445, 145, '3', C.blue)}${txt(428, 160, L.s3, { size: 10.5, fill: C.blue, anchor: 'end' })}
+  ${txt(340, 120, L.trunk, { size: 12, weight: 700, fill: C.purple })}
+  ${txt(340, 284, L.caption, { size: 11, fill: C.muted })}
+`);
+
+// L'étiquette 802.1Q dans la trame Ethernet
+const diagTag = L => {
+  const f = [[30, 100, 'MAC dest.', '6'], [130, 100, 'MAC source', '6'], [230, 90, '802.1Q', '4'], [320, 60, 'Type', '2'], [380, 210, L.data, '46 – 1500'], [590, 60, 'FCS', '4']];
+  const t = [[40, 240, 'TPID = 0x8100', '16 bits'], [280, 60, 'PCP', '3 bits'], [340, 40, 'DEI', '1'], [380, 260, L.vid, L.vidD]];
+  return svg(680, 260, `
+    ${f.map(([x, w, n, b], i) => `${box(x, 40, w, 50, i === 2 ? '#ede9fe' : '#f8fafc', i === 2 ? C.purple : '#94a3b8', 4)}${txt(x + w / 2, 62, n, { size: 11, weight: 700, fill: i === 2 ? C.purple : C.slate })}${txt(x + w / 2, 80, b + ' ' + L.bytes, { size: 10, fill: C.muted })}`).join('')}
+    ${txt(340, 24, L.frame, { size: 12, weight: 700 })}
+    <path d="M230 92 L40 148 M320 92 L640 148" stroke="${C.purple}" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
+    ${t.map(([x, w, n, b], i) => `${box(x, 150, w, 54, i === 3 ? '#ede9fe' : '#fff', C.purple, 4)}${txt(x + w / 2, 172, n, { size: 11, weight: 700, fill: C.purple, mono: i === 0 })}${txt(x + w / 2, 192, b, { size: 10, fill: C.slate })}`).join('')}
+    ${txt(340, 236, L.caption, { size: 11, fill: C.muted })}
   `);
 };
 
-// Les états d'un port en STP classique
-const diagStates = L => {
-  const seg = (x, w, col, n, d) => `${box(x, 50, w, 56, col + '22', col, 6)}${txt(x + w / 2, 74, n, { size: 12, weight: 700, fill: col })}${txt(x + w / 2, 94, d, { size: 11, fill: C.slate })}`;
-  return svg(680, 190, `
-    ${seg(30, 180, C.red, L.blk, 'max age : 20 s')}${seg(215, 135, C.orange, L.lis, '15 s')}${seg(355, 135, C.yellow, L.lrn, '15 s')}${seg(495, 155, C.green, L.fwd, L.fwdD)}
-    <path d="M30 118 v8 h460 v-8" fill="none" stroke="${C.slate}" stroke-width="2"/>
-    ${txt(260, 144, L.total, { size: 11.5, weight: 700, fill: C.slate })}
-    ${txt(340, 30, L.title, { size: 12, weight: 700 })}
-    ${txt(340, 175, L.note, { size: 11, fill: C.muted })}
+// Router-on-a-stick : un seul câble, des sous-interfaces
+const diagRoas = L => svg(680, 310, `
+  ${wire(340, 60, 340, 160, C.purple, 7)}
+  ${wire(340, 160, 150, 240, C.blue)}${wire(340, 160, 530, 240, C.orange)}
+  ${dev('router', 340, 52, '', '', 56)}${dev('switch', 340, 165, '', '', 56)}
+  ${txt(400, 34, 'G0/0.10 → 192.168.10.1', { anchor: 'start', mono: true, size: 11, fill: C.blue, weight: 700 })}
+  ${txt(400, 54, 'G0/0.20 → 192.168.20.1', { anchor: 'start', mono: true, size: 11, fill: C.orange, weight: 700 })}
+  ${txt(400, 74, L.sub, { anchor: 'start', size: 10.5, fill: C.muted })}
+  ${txt(280, 34, L.router, { anchor: 'end', size: 12, weight: 700 })}${txt(280, 175, L.sw, { anchor: 'end', size: 12, weight: 700 })}
+  ${arrow(305, 140, 305, 90, 'blue', { dash: false })}${txt(293, 120, 'tag 10', { anchor: 'end', mono: true, size: 11, fill: C.blue })}
+  ${arrow(375, 90, 375, 140, 'orange', { dash: false })}${txt(387, 120, 'tag 20', { anchor: 'start', mono: true, size: 11, fill: C.orange })}
+  ${dev('pc', 150, 250, 'PC1', '192.168.10.11', 44)}${dev('pc', 530, 250, 'PC2', '192.168.20.12', 44)}
+  ${txt(150, 212, 'VLAN 10', { size: 11, weight: 700, fill: C.blue })}${txt(530, 212, 'VLAN 20', { size: 11, weight: 700, fill: C.orange })}
+`);
+
+// Switch de niveau 3 avec ses SVI
+const diagL3 = L => svg(680, 250, `
+  ${wire(340, 130, 150, 200, C.blue)}${wire(340, 130, 530, 200, C.orange)}
+  ${box(220, 70, 240, 110, '#f8fafc', '#94a3b8', 14)}
+  ${dev('switch', 340, 140, '', '', 52)}
+  ${txt(340, 92, L.l3, { size: 12, weight: 700 })}
+  ${box(20, 30, 190, 40, '#dbeafe', C.blue, 8)}${txt(115, 48, 'interface vlan 10', { mono: true, size: 11, weight: 700, fill: C.blue })}${txt(115, 63, '192.168.10.1', { mono: true, size: 10.5, fill: C.slate })}
+  ${box(470, 30, 190, 40, '#ffedd5', C.orange, 8)}${txt(565, 48, 'interface vlan 20', { mono: true, size: 11, weight: 700, fill: C.orange })}${txt(565, 63, '192.168.20.1', { mono: true, size: 10.5, fill: C.slate })}
+  ${arrow(210, 60, 240, 100, 'blue', { dash: true })}${arrow(470, 60, 440, 100, 'orange', { dash: true })}
+  ${dev('pc', 150, 205, '', '', 40)}${dev('pc', 530, 205, '', '', 40)}
+  ${txt(150, 245, 'VLAN 10', { size: 11, weight: 700, fill: C.blue })}${txt(530, 245, 'VLAN 20', { size: 11, weight: 700, fill: C.orange })}
+  ${txt(340, 215, L.inside, { size: 11, fill: C.muted })}
+`);
+
+// Réseau d'entreprise complet
+const diagCompany = L => {
+  const dots = (x, y, list) => list.map(([c, n], i) => `<circle cx="${x - (list.length - 1) * 22 + i * 44}" cy="${y}" r="13" fill="${c}"/>${txt(x - (list.length - 1) * 22 + i * 44, y + 4, n, { size: 10, weight: 700, fill: '#fff' })}`).join('');
+  const V = { 10: C.blue, 20: C.green, 30: C.yellow, 40: C.orange, 50: C.purple, 99: C.slate };
+  return svg(680, 330, `
+    ${wire(340, 50, 340, 140, C.slate)}
+    ${wire(340, 140, 140, 230, C.purple, 6)}${wire(340, 140, 340, 230, C.purple, 6)}${wire(340, 140, 540, 230, C.purple, 6)}
+    ${dev('router', 340, 45, '', '', 48)}${txt(380, 38, L.router, { anchor: 'start', size: 11.5, weight: 700 })}${txt(380, 54, L.routerD, { anchor: 'start', size: 10.5, fill: C.muted })}
+    ${dev('switch', 340, 140, '', '', 56)}${txt(384, 136, L.core, { anchor: 'start', size: 11.5, weight: 700 })}${txt(384, 152, L.coreD, { anchor: 'start', size: 10.5, fill: C.muted })}
+    ${dev('switch', 140, 235, L.f1, '', 50)}${dev('switch', 340, 235, L.f2, '', 50)}${dev('server', 540, 235, L.srv, '', 50)}
+    ${dots(140, 300, [[V[10], '10'], [V[20], '20'], [V[40], '40']])}
+    ${dots(340, 300, [[V[30], '30'], [V[40], '40']])}
+    ${dots(540, 300, [[V[50], '50']])}
+    ${txt(230, 185, L.trunks, { size: 11, fill: C.purple, weight: 700, anchor: 'end' })}
   `);
 };
 
 // ---------- Quiz ----------
 
-const quizLoopFr = [
-  { q: 'Pourquoi une boucle entre switchs est-elle si grave, alors qu\'une boucle entre routeurs l\'est moins ?', a: ['Les trames Ethernet n\'ont pas de TTL : rien ne les arrête', 'Les switchs sont plus lents', 'Les routeurs ne font jamais de boucles'], ok: 0, why: 'Un paquet IP meurt quand son TTL tombe à 0 (chapitre 4). Une trame Ethernet, elle, peut tourner indéfiniment, et chaque broadcast est recopié à chaque tour.' },
-  { q: 'Dans une boucle, le switch C voit arriver les trames de X tantôt par le port 1, tantôt par le port 2. Quel problème cela crée-t-il ?', a: ['La table MAC change sans arrêt et les trames vers X partent du mauvais côté', 'X change d\'adresse IP', 'Aucun, le switch choisit le port le plus rapide'], ok: 0, why: 'Le switch apprend l\'adresse source de chaque trame reçue. Si les copies arrivent par deux ports, il réécrit son entrée en permanence : c\'est l\'instabilité de la table MAC.' },
-];
-const quizLoopEn = [
-  { q: 'Why is a loop between switches so serious, while a loop between routers is less so?', a: ['Ethernet frames have no TTL: nothing stops them', 'Switches are slower', 'Routers never loop'], ok: 0, why: 'An IP packet dies when its TTL reaches 0 (chapter 4). An Ethernet frame can circle forever, and each broadcast is copied on every lap.' },
-  { q: 'In a loop, switch C sees X\'s frames arrive sometimes on port 1, sometimes on port 2. What problem does that cause?', a: ['The MAC table keeps changing and frames for X go out the wrong side', 'X changes its IP address', 'None, the switch picks the fastest port'], ok: 0, why: 'The switch learns the source address of every frame it receives. If copies arrive on two ports, it keeps rewriting its entry: that\'s MAC table instability.' },
-];
-
 const quizFr = [
-  { q: 'Trois switchs : SW-A (priorité 32768, MAC …:0A), SW-B (32768, …:05), SW-C (28672, …:FF). Lequel devient pont racine ?', a: ['SW-A', 'SW-B, il a la plus petite MAC', 'SW-C, il a la plus petite priorité'], ok: 2, why: 'On compare d\'abord la priorité : 28672 est plus petit que 32768, SW-C gagne. La MAC ne sert qu\'à départager des priorités égales.' },
-  { q: 'Pour atteindre la racine, SW3 a deux chemins : un lien direct à 100 Mbit/s (coût 19), ou deux liens à 1 Gbit/s via SW2 (coût 4 chacun). Quel est son port racine ?', a: ['Le lien direct : un seul saut', 'Le port vers SW2 : coût total 8, plus petit que 19'], ok: 1, why: 'STP ne compte pas les sauts mais additionne les coûts : 4 + 4 = 8 contre 19. Le chemin le plus rapide gagne, même s\'il est plus long.' },
-  { q: 'Sur un segment entre deux switchs, quel port est « désigné » ?', a: ['Celui du switch qui a le plus petit coût vers la racine', 'Celui qui a le plus grand numéro', 'Les deux'], ok: 0, why: 'Chaque segment a un seul port désigné : celui qui offre le meilleur chemin vers la racine. Tous les ports du pont racine sont désignés.' },
-  { q: 'Un port bloqué par STP…', a: ['ne reçoit plus rien du tout', 'continue d\'écouter les BPDU, mais ne transmet aucune trame de données', 'est éteint électriquement'], ok: 1, why: 'Il reste à l\'écoute des BPDU pour savoir si la topologie change. C\'est ce qui lui permet de prendre le relais si un lien actif tombe.' },
-  { q: 'Pourquoi RSTP converge-t-il bien plus vite que le STP classique ?', a: ['Parce qu\'il désactive la redondance', 'Parce que les switchs négocient directement avec leurs voisins et qu\'un port alterné est prêt à prendre le relais, au lieu d\'attendre des minuteries', 'Parce qu\'il envoie les BPDU plus fort'], ok: 1, why: 'Le STP classique attend des temporisations (jusqu\'à 50 s). RSTP s\'appuie sur un échange proposition / accord entre voisins et sur des ports alternés pré-calculés : une seconde ou deux suffisent en général.' },
+  { q: 'Deux PC sont branchés sur le même switch, mais dans des VLAN différents. Peuvent-ils se pinger directement ?', a: ['Oui, ils sont sur le même switch', 'Non, il faut passer par un routeur ou un switch de niveau 3'], ok: 1, why: 'Chaque VLAN est un réseau local séparé, avec son propre sous-réseau IP. Le switch ne fait jamais passer une trame d\'un VLAN à l\'autre : il faut router.' },
+  { q: 'Le numéro de VLAN est codé sur 12 bits dans l\'étiquette 802.1Q. Combien de VLAN peut-on utiliser ?', a: ['256', '4094', '65 536'], ok: 1, why: '12 bits donnent 2¹² = 4096 valeurs. Les valeurs 0 et 4095 sont réservées, il reste donc les VLAN 1 à 4094.' },
+  { q: 'Un PC branché sur un port d\'accès du VLAN 20 envoie une trame. Comment arrive-t-elle au switch ?', a: ['Sans étiquette : c\'est le switch qui sait que ce port est dans le VLAN 20', 'Avec une étiquette 802.1Q 20 ajoutée par le PC', 'Avec une étiquette 1, le VLAN par défaut'], ok: 0, why: 'Sur un port d\'accès, le PC ne sait même pas que les VLAN existent. L\'étiquette n\'apparaît que sur les liens trunk.' },
+  { q: 'En router-on-a-stick, quelle commande indique qu\'une sous-interface traite le VLAN 30 ?', a: ['ip address 192.168.30.1 255.255.255.0', 'encapsulation dot1Q 30', 'switchport access vlan 30'], ok: 1, why: 'encapsulation dot1Q 30 dit à la sous-interface : « les trames étiquetées 30 sont pour moi, et j\'étiquette 30 celles que j\'envoie ». L\'adresse IP en fait ensuite la passerelle du VLAN.' },
+  { q: 'Quelle est une bonne pratique de sécurité pour le VLAN natif d\'un trunk ?', a: ['Le laisser en VLAN 1 et y mettre les utilisateurs', 'Le changer pour un VLAN inutilisé, identique aux deux bouts du trunk', 'Le supprimer, il ne sert à rien'], ok: 1, why: 'Un VLAN natif dédié et vide empêche l\'attaque par double étiquetage et évite de mélanger des trames non étiquetées avec le trafic des utilisateurs. Il doit être le même des deux côtés.' },
 ];
 const quizEn = [
-  { q: 'Three switches: SW-A (priority 32768, MAC …:0A), SW-B (32768, …:05), SW-C (28672, …:FF). Which becomes root bridge?', a: ['SW-A', 'SW-B, it has the lowest MAC', 'SW-C, it has the lowest priority'], ok: 2, why: 'Priority is compared first: 28672 is lower than 32768, so SW-C wins. The MAC only breaks ties between equal priorities.' },
-  { q: 'To reach the root, SW3 has two paths: a direct 100 Mbit/s link (cost 19), or two 1 Gbit/s links via SW2 (cost 4 each). Which is its root port?', a: ['The direct link: a single hop', 'The port towards SW2: total cost 8, lower than 19'], ok: 1, why: 'STP doesn\'t count hops, it adds up costs: 4 + 4 = 8 versus 19. The fastest path wins, even if it\'s longer.' },
-  { q: 'On a segment between two switches, which port is “designated”?', a: ['The one on the switch with the lowest cost to the root', 'The one with the highest number', 'Both'], ok: 0, why: 'Each segment has exactly one designated port: the one offering the best path to the root. All the root bridge\'s ports are designated.' },
-  { q: 'A port blocked by STP…', a: ['receives nothing at all any more', 'keeps listening to BPDUs, but forwards no data frames', 'is electrically switched off'], ok: 1, why: 'It keeps listening to BPDUs to know whether the topology changes. That\'s what lets it take over if an active link fails.' },
-  { q: 'Why does RSTP converge much faster than classic STP?', a: ['Because it disables redundancy', 'Because switches negotiate directly with their neighbours and an alternate port is ready to take over, instead of waiting for timers', 'Because it sends BPDUs louder'], ok: 1, why: 'Classic STP waits for timers (up to 50 s). RSTP relies on a proposal / agreement exchange between neighbours and on precomputed alternate ports: a second or two is usually enough.' },
+  { q: 'Two PCs are on the same switch but in different VLANs. Can they ping each other directly?', a: ['Yes, they\'re on the same switch', 'No, traffic must go through a router or a layer 3 switch'], ok: 1, why: 'Each VLAN is a separate local network, with its own IP subnet. The switch never passes a frame from one VLAN to another: routing is required.' },
+  { q: 'The VLAN number is coded on 12 bits in the 802.1Q tag. How many VLANs can be used?', a: ['256', '4094', '65,536'], ok: 1, why: '12 bits give 2¹² = 4096 values. Values 0 and 4095 are reserved, which leaves VLANs 1 to 4094.' },
+  { q: 'A PC plugged into a VLAN 20 access port sends a frame. How does it reach the switch?', a: ['Untagged: the switch knows this port belongs to VLAN 20', 'With an 802.1Q tag 20 added by the PC', 'With tag 1, the default VLAN'], ok: 0, why: 'On an access port, the PC doesn\'t even know VLANs exist. Tags only appear on trunk links.' },
+  { q: 'In router-on-a-stick, which command tells a sub-interface to handle VLAN 30?', a: ['ip address 192.168.30.1 255.255.255.0', 'encapsulation dot1Q 30', 'switchport access vlan 30'], ok: 1, why: 'encapsulation dot1Q 30 tells the sub-interface: “frames tagged 30 are for me, and I tag 30 the ones I send”. The IP address then makes it the VLAN\'s gateway.' },
+  { q: 'What is a good security practice for a trunk\'s native VLAN?', a: ['Leave it as VLAN 1 and put users in it', 'Change it to an unused VLAN, identical at both ends of the trunk', 'Delete it, it\'s useless'], ok: 1, why: 'A dedicated, empty native VLAN blocks the double-tagging attack and avoids mixing untagged frames with user traffic. It must be the same on both sides.' },
 ];
 
 // ---------- Leçons ----------
@@ -132,375 +126,483 @@ const quizEn = [
 const LESSONS = {
   fr: [
     {
-      id: 'loop', title: 'La redondance et le danger des boucles', html: () => `
-<p class="lead">Dans une entreprise, une heure sans réseau, c'est une heure où personne ne travaille. Et un réseau, ça casse : un câble arraché pendant des travaux, un port qui grille, un switch qui redémarre. Alors on veut de la <b>redondance</b>.</p>
+      id: 'why', title: 'Le problème : un grand réseau à plat', html: () => `
+<p class="lead">Imagine une petite entreprise de 80 personnes. Au début, quelqu'un a branché tous les ordinateurs sur des switchs reliés entre eux, avec un seul réseau IP, disons <code>192.168.1.0/24</code>. Ça marche. Tout le monde se voit, tout le monde a Internet. Où est le problème ?</p>
+<p>Il y en a trois, et ils grossissent avec la taille du réseau.</p>
 
-<h3>Pourquoi la redondance ?</h3>
-<p>Regarde le schéma de gauche. Les switchs B et C sont chacun reliés au switch A par un seul câble. Si le câble A–C est coupé, tout ce qui est branché sur C est isolé : on dit que ce câble est un <b>point unique de défaillance</b>. À droite, on a ajouté un lien entre B et C. Si A–C tombe, le trafic de C peut passer par B pour rejoindre A.</p>
-${diagRedundancy({ t1: 'Sans redondance', t2: 'Avec un lien de secours', ko: 'A–C coupé : C est isolé', ok: 'A–C coupé : C passe par B' })}
-<p>Dans les vrais réseaux d'entreprise, on fait systématiquement ça : chaque switch d'étage est relié par <b>deux</b> câbles à deux switchs différents du cœur de réseau, et les switchs du cœur sont reliés entre eux. Aucun câble, aucun switch ne doit pouvoir à lui seul couper un étage.</p>
-<p>Sauf que… en ajoutant le lien B–C, on a créé un <b>cycle</b> : A, B et C forment un triangle. Il existe maintenant deux chemins entre chaque paire de switchs. Pour des routeurs, ce serait parfait. Pour des switchs, c'est une catastrophe, et voici pourquoi.</p>
+<h3>1. Un seul domaine de broadcast</h3>
+<p>Souviens-toi : quand un switch reçoit une trame de <b>broadcast</b> (adresse de destination <code>FF:FF:FF:FF:FF:FF</code>), il la recopie sur <b>tous</b> ses autres ports. Si plusieurs switchs sont reliés, chacun fait pareil. Seul un <b>routeur</b> arrête un broadcast : il ne le fait jamais passer d'un réseau à un autre. L'ensemble des machines atteintes par un broadcast s'appelle un <b>domaine de broadcast</b>. Dans notre entreprise, il n'y en a qu'un, et il contient tout le monde.</p>
+${diagFlat({ names: ['Compta', 'Compta', 'Direction', 'Technique', 'Technique', 'Invité'], src: 'émetteur', title: 'Un seul réseau : la requête ARP d\'un PC arrive sur toutes les machines', caption: 'Chaque machine doit recevoir la trame, la lire, et constater qu\'elle ne la concerne pas.' })}
+<p>Or les broadcasts sont fréquents : chaque requête ARP (« qui a l'adresse 192.168.1.42 ? »), chaque demande DHCP, et bien des annonces de services en envoient. Chaque machine du domaine doit recevoir la trame, l'examiner et la jeter si elle ne la concerne pas. Avec 10 machines, c'est négligeable. Avec 500, ça commence à faire du bruit permanent sur tous les câbles, et un incident (une carte réseau qui s'emballe, une boucle, on en reparle au chapitre suivant) touche absolument tout le monde en même temps.</p>
 
-<h3>Problème n°1 : la tempête de broadcast</h3>
-${diagLoop({ storm: 'Tempête de broadcast', storm2: 'la trame tourne sans fin' }, false)}
-<p>Souviens-toi : un switch qui reçoit un <b>broadcast</b> le recopie sur tous ses autres ports. Suivons une seule requête ARP envoyée par un PC branché sur A :</p>
-<ol class="steps">
-<li>A reçoit le broadcast et le recopie vers B et vers C.</li>
-<li>B reçoit sa copie et la recopie vers C (et vers ses PC). C reçoit la sienne et la recopie vers B.</li>
-<li>B reçoit la copie venue de C et la renvoie vers A. C reçoit celle venue de B et la renvoie vers A.</li>
-<li>A reçoit deux copies et les recopie chacune vers B et C… et on repart pour un tour. Pour toujours.</li>
-</ol>
-<p>Rien n'arrête ces trames. Un paquet IP a un <b>TTL</b>, décrémenté à chaque routeur, qui finit par le tuer (chapitre 4). Une trame Ethernet <b>n'a pas de TTL</b> : elle peut tourner indéfiniment. Et chaque nouveau broadcast émis par un PC s'ajoute aux précédents. En quelques secondes, les liens sont saturés, les switchs sont débordés, et chaque PC reçoit des milliers de copies par seconde qu'il doit toutes examiner. Le réseau est inutilisable, et la seule façon d'arrêter la tempête est de débrancher un câble de la boucle.</p>
+<h3>2. La sécurité</h3>
+<p>Dans un réseau à plat, le portable d'un visiteur est dans le même réseau que le serveur de paie. Il peut le joindre directement, sans passer par aucun point de contrôle : le trafic va de switch en switch sans jamais traverser un routeur, donc sans jamais passer par un pare-feu. Il reçoit aussi tous les broadcasts, ce qui lui donne une jolie liste des machines présentes. Et certaines attaques, comme l'usurpation ARP (se faire passer pour la passerelle en répondant à sa place), ne marchent justement qu'entre machines d'un même réseau local.</p>
 
-<h3>Problème n°2 : l'instabilité de la table MAC</h3>
-<p>Un switch apprend, pour chaque trame reçue, « l'adresse source X se trouve derrière tel port ». Dans une boucle, les copies d'une même trame de X arrivent à C tantôt directement par A (port 1), tantôt via B (port 2).</p>
-${diagFlap({ table: 'Table MAC de C', caption: 'Les copies arrivent par deux côtés : C réécrit sans arrêt son entrée pour X.' })}
-<p>C réécrit donc son entrée pour X en permanence. Quand une trame destinée à X arrive, elle part par le port qu'il a noté à cet instant, qui n'est pas forcément le bon. Le switch passe son temps à corriger sa table, et le trafic part un coup à gauche, un coup à droite.</p>
+<h3>3. L'organisation</h3>
+<p>On aimerait appliquer des règles par groupe : « la compta accède au serveur de paie, les techniciens non », « les invités n'ont qu'Internet ». Pour ça, il faut que chaque groupe soit dans son propre réseau IP, pour pouvoir filtrer entre eux. Mais les gens ne sont pas rangés par étage selon leur service : un comptable travaille au 1er, un autre au 2e, et la salle de réunion accueille tout le monde.</p>
 
-<h3>Problème n°3 : les trames dupliquées</h3>
-<p>Même sans broadcast, une boucle crée des doublons. Quand un switch ne connaît pas encore l'adresse MAC de destination d'une trame, il l'inonde sur tous ses ports, comme un broadcast. Dans un triangle, la trame atteint alors sa destination <b>par deux chemins</b> : le destinataire reçoit deux exemplaires du même message. Beaucoup de protocoles supportent mal de recevoir des données en double.</p>
-<div class="reallife"><b>🏢 Ça arrive vraiment</b><br>L'accident classique : quelqu'un trouve un câble qui traîne et le branche entre deux prises murales du même bureau, « pour voir », ou branche un petit switch de bureau deux fois sur le réseau. Sans protection, tout l'étage perd le réseau en quelques secondes. C'est arrivé dans un nombre incalculable d'entreprises et d'écoles.</div>
+<h3>La solution « à l'ancienne »</h3>
+<p>Avant les VLAN, la réponse était physique : un switch par groupe, et un routeur entre les groupes. C'est exactement ce que tu sais faire dans le simulateur : deux réseaux, deux switchs, un routeur au milieu. Ça fonctionne parfaitement, mais :</p>
+<ul>
+<li>il faut acheter un switch par groupe et par étage, même s'il n'y a que trois personnes du groupe à cet étage ;</li>
+<li>il faut tirer un câble par groupe entre les étages ;</li>
+<li>quand quelqu'un change de service, il faut aller dans le local technique déplacer son câble d'un switch à l'autre.</li>
+</ul>
+<p>Ce qu'on voudrait, c'est garder le même matériel et le même câblage, mais <b>découper logiquement</b> le réseau en plusieurs domaines de broadcast. C'est précisément ce que font les VLAN, et c'est l'objet de ce chapitre.</p>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>On veut des liens redondants pour qu'un câble ou un switch en panne ne coupe pas le réseau.</li>
-<li>Mais des liens redondants entre switchs créent des boucles de niveau 2.</li>
-<li>Trois problèmes : tempête de broadcast (pas de TTL en Ethernet), instabilité de la table MAC, trames dupliquées.</li></ul></div>
-<p class="small">Le simulateur n'implémente pas de protection contre les boucles : évite d'y relier des switchs en boucle.</p>
-<div data-quiz></div>`, quiz: quizLoopFr },
+<li>Un switch propage les broadcasts partout ; seul un routeur les arrête. Un domaine de broadcast = tout ce qu'un broadcast atteint.</li>
+<li>Un grand réseau à plat pose trois problèmes : trop de broadcasts, aucune séparation de sécurité, impossible de filtrer par groupe.</li>
+<li>Séparer physiquement (un switch par groupe + un routeur) marche, mais coûte cher et manque de souplesse.</li></ul></div>` },
     {
-      id: 'stp', title: 'Le Spanning Tree : BPDU, pont racine et coût', html: () => `
-<p>On veut donc deux choses contradictoires : des câbles de secours, et aucune boucle. La solution s'appelle le <b>Spanning Tree Protocol</b> (STP, norme IEEE 802.1D), inventé dans les années 1980. L'idée : les switchs discutent entre eux et se mettent d'accord pour <b>bloquer</b> juste assez de ports pour qu'il ne reste aucune boucle, tout en continuant à joindre tous les switchs.</p>
-${diagLoop({ ok: 'Plus de boucle', ok2: 'le lien B–C attend en réserve' }, true)}
-<p>Le nom vient des mathématiques : un <b>arbre couvrant</b> (spanning tree) est un ensemble de liens qui relie tous les points d'un réseau sans former aucun cycle. Les câbles bloqués restent branchés, mais ne transmettent aucune donnée. Si un lien actif tombe, STP recalcule l'arbre et réactive un lien bloqué.</p>
-
-<h3>Les BPDU : comment les switchs discutent</h3>
-<p>Pour se mettre d'accord, les switchs échangent de petits messages appelés <b>BPDU</b> (Bridge Protocol Data Units). Ils sont envoyés à une adresse MAC multicast spéciale, que seuls les switchs écoutent, et ne sont jamais retransmis tels quels : chaque switch lit ceux qu'il reçoit et envoie les siens. Un BPDU contient principalement :</p>
+      id: 'vlan', title: 'Le VLAN : plusieurs réseaux sur un même switch', html: () => `
+<p>Un <b>VLAN</b> (Virtual LAN, réseau local virtuel) est un groupe de ports d'un switch qui forment ensemble un réseau local à part. On configure le switch en lui disant, par exemple : « les ports 1 à 12 sont dans le VLAN 10, les ports 13 à 24 dans le VLAN 20 ». À partir de là, il se comporte comme <b>deux switchs séparés</b> rangés dans le même boîtier.</p>
+${diagVlan({ sw: 'Switch', c1: 'Compta-1', c2: 'Compta-2', g1: 'Visiteur-1', g2: 'Visiteur-2', compta: 'Compta', guests: 'Visiteurs', one: 'Un seul switch physique, deux réseaux qui s\'ignorent complètement' })}
+<p>Concrètement, qu'est-ce qui change dans le fonctionnement du switch ?</p>
 <ul>
-<li>l'identifiant du switch que l'émetteur considère comme <b>racine</b> ;</li>
-<li>le <b>coût</b> du chemin entre l'émetteur et cette racine ;</li>
-<li>l'identifiant de l'émetteur lui-même, et le numéro du port par lequel il l'envoie ;</li>
-<li>quelques temporisations.</li>
+<li><b>Les broadcasts restent dans leur VLAN.</b> Un broadcast reçu sur un port du VLAN 10 n'est recopié que sur les autres ports du VLAN 10. Chaque VLAN est un domaine de broadcast distinct.</li>
+<li><b>La table MAC est séparée par VLAN.</b> Le switch apprend « telle adresse MAC, sur tel port, dans tel VLAN ». Quand une trame arrive du VLAN 20, il ne cherche sa destination que parmi les adresses du VLAN 20.</li>
+<li><b>Aucune trame ne passe d'un VLAN à l'autre.</b> Même si un visiteur connaît l'adresse MAC du PC de la compta et lui envoie une trame directement, le switch ne la fera pas sortir par un port du VLAN 10. Pour lui, cette adresse n'existe tout simplement pas dans le VLAN 20.</li>
 </ul>
-<p>Une fois l'arbre établi, le pont racine envoie un BPDU <b>toutes les 2 secondes</b>, et ces BPDU descendent l'arbre de proche en proche. Tant qu'ils arrivent, tout va bien. S'ils s'arrêtent, c'est qu'un lien est tombé quelque part.</p>
-<p class="small">« Pont » (bridge) est l'ancien nom des switchs : on parle donc de « pont racine » ou de « switch racine », c'est la même chose.</p>
+<div class="analogy"><b>🏢 Des cloisons amovibles</b><br>Un grand open space qu'on divise en bureaux avec des cloisons : même bâtiment, même électricité, mais on ne s'entend plus d'un bureau à l'autre. Et on peut déplacer les cloisons sans refaire les murs : changer un port de VLAN, c'est une ligne de configuration, pas un déménagement de câble.</div>
 
-<h3>Étape 1 : élire le pont racine</h3>
-<p>Un arbre a besoin d'un point de départ. Les switchs commencent donc par élire un <b>pont racine</b> (root bridge). Chaque switch a un <b>identifiant de pont</b> (Bridge ID, ou BID), formé de deux parties :</p>
-<ul>
-<li>une <b>priorité</b>, un nombre réglable par l'administrateur, qui vaut <b>32768</b> par défaut ;</li>
-<li>son <b>adresse MAC</b>, unique, qui sert à départager les égalités.</li>
-</ul>
-<p>La règle : <b>le plus petit BID gagne</b>. On compare d'abord les priorités ; seulement en cas d'égalité, on compare les adresses MAC. Au démarrage, chaque switch se proclame racine et envoie des BPDU qui le disent. Dès qu'il reçoit un BPDU annonçant une racine meilleure que lui, il s'incline, et relaie désormais cette racine-là. Au bout de quelques secondes, tout le monde est d'accord.</p>
-<p><b>Exemple chiffré.</b> Trois switchs, tous avec la priorité par défaut :</p>
-${diagElection({ prio: 'Priorité', caption: 'Priorités égales : la plus petite MAC gagne, SW2 devient racine.' }, [32768, 32768, 32768])}
-<ol class="steps">
-<li>Les trois priorités sont égales (32768) : on ne peut pas départager avec elles.</li>
-<li>On compare les MAC : <code>…:00:05</code> &lt; <code>…:00:0C</code> &lt; <code>…:00:21</code>.</li>
-<li>SW2 a la plus petite MAC : il devient pont racine.</li>
-</ol>
-<p>Problème : la plus petite MAC est souvent celle du switch le plus <b>ancien</b>, pas forcément le mieux placé ni le plus puissant. Le pont racine doit être un switch central, au cœur du réseau, puisque tout le trafic va s'organiser autour de lui. L'administrateur choisit donc lui-même en baissant la priorité du switch voulu. Mettons SW1 à <b>4096</b> :</p>
-${diagElection({ prio: 'Priorité', caption: 'SW1 a la plus petite priorité : il gagne, quelle que soit sa MAC.' }, [4096, 32768, 32768])}
-<p>Maintenant, la comparaison s'arrête dès la priorité : 4096 &lt; 32768, SW1 est racine. Sa MAC ne compte plus.</p>
-<p class="small">Sur la plupart des switchs actuels, la priorité se règle par pas de 4096 (0, 4096, 8192… 61440), car une partie du champ sert à indiquer le numéro de VLAN. C'est pour ça qu'un switch Cisco affiche souvent une priorité de 32769 dans le VLAN 1 : 32768 + 1.</p>
-
-<h3>Étape 2 : calculer le coût vers la racine</h3>
-<p>Chaque switch cherche ensuite son <b>meilleur chemin vers la racine</b>. « Meilleur » ne veut pas dire « le moins de sauts », mais « le plus petit <b>coût</b> total ». Chaque lien a un coût qui dépend de sa vitesse : plus il est rapide, moins il coûte.</p>
+<h3>Un VLAN = un sous-réseau IP</h3>
+<p>Puisque chaque VLAN est un réseau local séparé, on lui donne en général son <b>propre sous-réseau IP</b>. C'est la règle à suivre presque toujours : un VLAN, un sous-réseau, un domaine de broadcast. Par exemple :</p>
 <table class="cmp">
-<tr><th>Vitesse du lien</th><th>Coût STP (échelle courte, 802.1D-1998)</th></tr>
-<tr><td>10 Mbit/s</td><td>100</td></tr>
-<tr><td>100 Mbit/s</td><td>19</td></tr>
-<tr><td>1 Gbit/s</td><td>4</td></tr>
-<tr><td>10 Gbit/s</td><td>2</td></tr>
+<tr><th>VLAN</th><th>Nom</th><th>Sous-réseau</th><th>Passerelle</th></tr>
+<tr><td>10</td><td>Compta</td><td><code>192.168.10.0/24</code></td><td><code>192.168.10.1</code></td></tr>
+<tr><td>20</td><td>Visiteurs</td><td><code>192.168.20.0/24</code></td><td><code>192.168.20.1</code></td></tr>
 </table>
-<p class="small">Il existe aussi une échelle « longue », introduite par 802.1t (2001) et reprise par RSTP, avec des valeurs bien plus grandes (par exemple 20 000 pour 1 Gbit/s, 2 000 pour 10 Gbit/s) pour distinguer les liens très rapides. Les switchs Cisco gardent en général l'échelle courte par défaut. Le principe est le même.</p>
-<p>Le coût se propage grâce aux BPDU. La racine annonce un coût de 0. Chaque switch qui reçoit un BPDU ajoute le coût du port par lequel il l'a reçu, et annonce ce nouveau total à ses voisins.</p>
-${diagBpdu({ b1a: 'racine = SW1', b1b: 'coût annoncé : 0', b2a: 'racine = SW1', b2b: 'coût annoncé : 0 + 4 = 4', c: 'lien 1 Gbit/s : coût 4' })}
-<p>Ici, SW2 reçoit « coût 0 » sur un lien à 1 Gbit/s : son coût vers la racine est 0 + 4 = 4. Il annonce 4 à SW3, qui calcule 4 + 4 = 8. Si un switch reçoit des BPDU par plusieurs ports, il les compare et garde celui qui donne le plus petit total. On voit cela en détail dans la leçon suivante.</p>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>STP bloque juste assez de ports pour supprimer toutes les boucles, en gardant tous les switchs joignables.</li>
-<li>Les switchs échangent des BPDU ; la racine en émet toutes les 2 secondes.</li>
-<li>Pont racine = plus petit BID (priorité d'abord, puis MAC). L'administrateur fixe la priorité pour choisir.</li>
-<li>Le meilleur chemin vers la racine est celui de plus petit coût total, pas celui qui a le moins de sauts.</li></ul></div>` },
-    {
-      id: 'roles', title: 'Les rôles et les états des ports', html: () => `
-<p>Le pont racine est élu, chaque switch connaît son coût vers lui. Reste à décider, port par port, qui transmet et qui se tait. STP donne à chaque port un <b>rôle</b>.</p>
+<p>Faire correspondre le numéro de VLAN et le troisième octet de l'adresse, comme ici, n'est pas obligatoire, mais c'est une habitude très pratique : en voyant <code>192.168.20.37</code>, on sait tout de suite qu'il s'agit d'un visiteur.</p>
 
-<h3>Les trois rôles</h3>
-<ul>
-<li><b>Port racine</b> (root port, R) : sur chaque switch <b>sauf la racine</b>, le port qui mène à la racine par le chemin le moins coûteux. Il y en a exactement un par switch.</li>
-<li><b>Port désigné</b> (designated port, D) : sur chaque <b>segment</b> (chaque câble entre deux switchs), le port qui offre le meilleur chemin vers la racine. Il y en a exactement un par segment. C'est lui qui est chargé de transmettre sur ce câble. Tous les ports du pont racine sont désignés, puisque leur coût vers la racine est 0.</li>
-<li><b>Port bloqué</b> (B), appelé <b>port alterné</b> dans les versions récentes : tous les autres. Il reçoit et écoute les BPDU, mais ne transmet aucune trame de données. C'est lui qui casse la boucle.</li>
-</ul>
-
-<h3>Exemple complet, pas à pas</h3>
-<p>Prenons trois switchs en triangle. SW1 est la racine (priorité 4096). SW1–SW2 et SW2–SW3 sont des liens à 1 Gbit/s (coût 4). SW1–SW3 est un vieux lien à 100 Mbit/s (coût 19). Et rappelons que SW2 a une plus petite MAC que SW3.</p>
-${diagCost({ cost: 'coût', c2: 'SW3 passe par SW2 :', c3: '4 + 4 = 8 &lt; 19', legend: 'R = port racine · D = port désigné · B = port bloqué (alterné)' }, false)}
-<ol class="steps">
-<li><b>La racine.</b> SW1 est racine : ses deux ports sont <b>désignés</b> (D).</li>
-<li><b>Port racine de SW2.</b> Par le lien direct : 0 + 4 = <b>4</b>. Par SW3 : 4 (lien SW2–SW3) + 19 (lien SW3–SW1) = 23. (Le coût 8 de SW3 ne compte pas ici : il passe justement par SW2.) Le port vers SW1 est son <b>port racine</b> (R).</li>
-<li><b>Port racine de SW3.</b> Par le lien direct à 100 Mbit/s : 0 + 19 = <b>19</b>. Par SW2 : 4 (coût de SW2) + 4 = <b>8</b>. 8 &lt; 19 : son port racine est celui vers <b>SW2</b>, même si ça fait un saut de plus. Le chemin le plus rapide gagne.</li>
-<li><b>Segment SW2–SW3.</b> Qui est désigné ? Celui des deux qui a le plus petit coût vers la racine : SW2 (4) contre SW3 (8). Le port de SW2 est <b>désigné</b>. (Côté SW3, c'est son port racine.)</li>
-<li><b>Segment SW1–SW3.</b> Côté SW1, port désigné (c'est la racine). Côté SW3, le port n'est ni racine ni désigné : il est <b>bloqué</b> (B).</li>
-</ol>
-<p>Résultat : c'est le lien lent, à 100 Mbit/s, qui est mis en réserve. Tout le trafic passe par les liens à 1 Gbit/s. Et il n'y a plus de boucle : de SW3, on ne peut joindre SW1 que par SW2.</p>
-<div class="warn"><b>Et en cas d'égalité ?</b><br>Si deux chemins ont exactement le même coût, STP départage dans cet ordre : le plus petit BID de l'émetteur du BPDU, puis le plus petit identifiant de port de l'émetteur. Par exemple, dans un triangle où tous les liens ont le même coût, sur le segment entre les deux switchs non racines, c'est le switch au plus petit BID qui obtient le port désigné, et l'autre bloque son port.</div>
-
-<h3>Les états d'un port</h3>
-<p>Un port ne passe pas instantanément de « bloqué » à « transmet ». S'il le faisait, pendant le court instant où les switchs ne sont pas encore tous d'accord, une boucle pourrait apparaître. Le STP classique fait donc passer le port par plusieurs <b>états</b>, avec des temporisations prudentes.</p>
-${diagStates({ title: 'D\'un port bloqué à un port qui transmet (STP classique)', blk: 'Blocage', lis: 'Écoute', lrn: 'Apprentissage', fwd: 'Transmission', fwdD: 'trafic normal', total: 'jusqu\'à 50 s sans transmettre de données', note: 'Les 20 s de blocage ne s\'appliquent que si le switch doit attendre l\'expiration des anciennes informations.' })}
+<h3>Les ports d'accès</h3>
+<p>Un port relié à un appareil final (PC, imprimante, téléphone) est configuré en <b>port d'accès</b> (access port). Il appartient à <b>un seul VLAN</b>. Les trames y circulent normalement, sans aucune information de VLAN : le PC ne sait même pas que les VLAN existent. C'est le switch qui sait que « tout ce qui arrive par le port 3 appartient au VLAN 10 », et qui ne fera ressortir par ce port que des trames du VLAN 10.</p>
+<p>Pour te donner une idée, voici à quoi ressemble cette configuration sur un switch Cisco (les autres marques ont des commandes différentes mais la même logique) :</p>
 <table class="cmp">
-<tr><th>État</th><th>Écoute les BPDU</th><th>Apprend les MAC</th><th>Transmet les données</th></tr>
-<tr><td><b>Blocage</b> (blocking)</td><td class="ok">oui</td><td class="ko">non</td><td class="ko">non</td></tr>
-<tr><td><b>Écoute</b> (listening), 15 s</td><td class="ok">oui, et en envoie</td><td class="ko">non</td><td class="ko">non</td></tr>
-<tr><td><b>Apprentissage</b> (learning), 15 s</td><td class="ok">oui</td><td class="ok">oui</td><td class="ko">non</td></tr>
-<tr><td><b>Transmission</b> (forwarding)</td><td class="ok">oui</td><td class="ok">oui</td><td class="ok">oui</td></tr>
-<tr><td><b>Désactivé</b> (disabled)</td><td colspan="3">port éteint par l'administrateur : ne participe pas</td></tr>
+<tr><th>Commande</th><th>Ce qu'elle fait</th></tr>
+<tr><td><code>vlan 10</code> puis <code>name Compta</code></td><td>crée le VLAN 10 et lui donne un nom</td></tr>
+<tr><td><code>interface fa0/3</code></td><td>sélectionne le port 3</td></tr>
+<tr><td><code>switchport mode access</code></td><td>en fait un port d'accès</td></tr>
+<tr><td><code>switchport access vlan 10</code></td><td>le place dans le VLAN 10</td></tr>
 </table>
-<ul>
-<li><b>L'écoute</b> laisse le temps aux BPDU de circuler dans tout le réseau, pour que tous les switchs aient la même vision avant que quiconque n'ouvre un port.</li>
-<li><b>L'apprentissage</b> permet de remplir la table MAC avant de transmettre, pour éviter d'inonder le réseau de trames vers des destinations inconnues au moment de l'ouverture.</li>
-</ul>
-<p>Ces délais (15 s par défaut, la « forward delay ») sont volontairement prudents : STP préfère couper le trafic quelques secondes de trop plutôt que de risquer une tempête.</p>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>Un port racine par switch non racine (meilleur chemin vers la racine).</li>
-<li>Un port désigné par segment (celui du switch le plus proche de la racine). Tous les ports de la racine sont désignés.</li>
-<li>Les autres ports sont bloqués : ils écoutent les BPDU, mais ne transmettent rien.</li>
-<li>États du STP classique : blocage → écoute (15 s) → apprentissage (15 s) → transmission.</li></ul></div>` },
-    {
-      id: 'converge', title: 'Reconvergence, RSTP, quiz et récapitulatif', html: () => `
-<p>Tout l'intérêt de STP, c'est de garder un lien en réserve. Voyons ce qui se passe quand un lien actif tombe : c'est la <b>reconvergence</b>.</p>
+<p>Par défaut, sur la plupart des switchs, <b>tous les ports sont dans le VLAN 1</b>. C'est pour ça qu'un switch neuf, sorti du carton, se comporte comme un seul grand réseau : tout le monde est dans le même VLAN.</p>
 
-<h3>Panne du lien SW1–SW2</h3>
-<p>Reprenons notre triangle. Un câble est arraché : le lien SW1–SW2 est coupé.</p>
-${diagCost({ cost: 'coût', c2f: 'SW2 passe par SW3 :', c3f: '19 + 4 = 23', legend: 'R = port racine · D = port désigné · plus aucun port bloqué : il n\'y a plus de boucle' }, true)}
+<h3>Suivons une trame</h3>
 <ol class="steps">
-<li><b>Détection.</b> SW2 voit son port racine passer hors ligne (plus de signal sur le câble). Il a perdu son seul chemin connu vers la racine : il se proclame lui-même racine et l'annonce à SW3.</li>
-<li><b>Recalcul chez SW3.</b> Par SW2, SW3 n'entend plus parler de SW1 avec un coût de 4, mais d'une racine SW2, moins bonne. Or son port bloqué, lui, n'a jamais cessé d'écouter : il reçoit toujours toutes les 2 secondes les BPDU de SW1, coût 0, sur le lien à 100 Mbit/s. Son meilleur chemin est maintenant celui-là : 0 + 19 = <b>19</b>. Ce port devient son <b>port racine</b>.</li>
-<li><b>Recalcul chez SW2.</b> SW3 annonce désormais « racine SW1, coût 19 » à SW2. SW2 calcule 19 + 4 = <b>23</b> : son port vers SW3 devient son port racine. Sur le segment SW2–SW3, c'est maintenant SW3 (19 &lt; 23) qui a le port désigné.</li>
-<li><b>Ouverture prudente.</b> L'ancien port bloqué de SW3 passe par l'écoute (15 s) puis l'apprentissage (15 s) avant de transmettre. Dans ce scénario, il faut donc environ <b>30 secondes</b> avant que le trafic reprenne.</li>
+<li>Compta-1 (<code>192.168.10.11</code>) veut joindre Compta-2 (<code>192.168.10.12</code>). Il ne connaît pas son adresse MAC : il envoie une requête ARP en broadcast.</li>
+<li>Le switch la reçoit sur un port du VLAN 10. Il note la MAC de Compta-1 dans sa table, <b>pour le VLAN 10</b>.</li>
+<li>Il recopie le broadcast sur les autres ports du VLAN 10 seulement. Les visiteurs ne le voient pas.</li>
+<li>Compta-2 répond. La suite est identique à ce que tu connais déjà, mais tout se passe à l'intérieur du VLAN 10.</li>
 </ol>
-<p>Si la panne n'est pas visible directement (par exemple, un switch intermédiaire qui plante sans couper le signal électrique), il faut en plus attendre que les anciennes informations expirent, faute de BPDU : c'est le délai « max age », 20 s par défaut. La reconvergence peut alors prendre jusqu'à <b>50 secondes</b>.</p>
-<p>Il y a aussi un effet de bord : après un changement de topologie, les tables MAC des switchs sont fausses (des adresses notées « derrière tel port » sont maintenant ailleurs). STP prévient donc tous les switchs du changement, et ils vident leurs tables plus vite que d'habitude pour les réapprendre.</p>
-<p>30 à 50 secondes de coupure, c'était acceptable dans les années 1990. Aujourd'hui, pour la voix sur IP, la vidéo ou une application métier, c'est beaucoup trop long. D'où une version améliorée.</p>
+<div class="warn"><b>Piège classique</b><br>Changer le VLAN d'un port sans changer l'adresse IP du PC qui y est branché : le PC se retrouve dans un VLAN dont il n'a pas le bon sous-réseau, et plus rien ne marche (pas de réponse ARP de la passerelle, pas de DHCP adapté). VLAN et adressage IP vont toujours ensemble.</div>
+<div class="keypoint"><b>À retenir</b><ul>
+<li>Un VLAN découpe un switch en plusieurs réseaux locaux indépendants : broadcasts, table MAC et trafic restent dans leur VLAN.</li>
+<li>Un VLAN = un sous-réseau IP = un domaine de broadcast.</li>
+<li>Un port d'accès appartient à un seul VLAN, et l'appareil branché n'en sait rien. Par défaut, tout est dans le VLAN 1.</li></ul></div>` },
+    {
+      id: 'trunk', title: 'Les trunks et l\'étiquette 802.1Q', html: () => `
+<p>Un VLAN sur un seul switch, c'est bien. Mais notre comptabilité est répartie sur deux étages, chacun avec son switch. Comment faire pour que Compta-1, au 1er, et Compta-3, au 2e, soient dans le même VLAN ?</p>
+<p>Première idée : relier les deux switchs par un câble branché sur un port du VLAN 10, et par un autre câble pour le VLAN 20. Ça marche, mais avec 8 VLAN, il faut 8 câbles entre chaque paire de switchs, et 8 ports gaspillés de chaque côté. On fait autrement : un seul câble, qui transporte <b>tous les VLAN</b> à la fois. C'est un lien <b>trunk</b>.</p>
 
-<h3>RSTP, en bref</h3>
-<p>Le <b>Rapid Spanning Tree Protocol</b> (RSTP, norme 802.1w, aujourd'hui intégrée à 802.1Q) garde la même logique : élection de la racine, coûts, port racine, port désigné. Mais il change la façon de converger.</p>
+<h3>Le problème à résoudre</h3>
+<p>Si les trames de tous les VLAN passent par le même câble, le switch d'en face doit pouvoir savoir à quel VLAN appartient chacune d'elles. Une trame Ethernet normale ne contient aucune information de ce genre. Solution : sur un trunk, on ajoute dans chaque trame une petite <b>étiquette</b> (tag) qui porte le numéro de VLAN. La norme qui définit cette étiquette s'appelle <b>IEEE 802.1Q</b> (on dit souvent « dot1Q »).</p>
+${diagTrunk({ sw1: 'Switch étage 1', sw2: 'Switch étage 2', s1: 'trame normale', s3: 'étiquette retirée', trunk: 'Lien trunk : tous les VLAN', caption: 'A parle à C : l\'étiquette n\'existe que sur le trunk. Les PC ne la voient jamais.' })}
+<ol class="steps">
+<li>A (VLAN 10) envoie une trame normale, sans étiquette, sur son port d'accès.</li>
+<li>Le switch de l'étage 1 doit la faire passer par le trunk. Il <b>ajoute l'étiquette 10</b> avant de l'envoyer.</li>
+<li>Le switch de l'étage 2 lit l'étiquette : VLAN 10. Il la <b>retire</b> et remet la trame, redevenue normale, uniquement sur les ports du VLAN 10, donc à C. D, dans le VLAN 20, ne la voit jamais.</li>
+</ol>
+
+<h3>Ce que contient l'étiquette 802.1Q</h3>
+<p>L'étiquette fait <b>4 octets</b>. Elle s'insère dans la trame juste après l'adresse MAC source, avant le champ Type.</p>
+${diagTag({ data: 'Données', bytes: 'o', frame: 'Trame Ethernet étiquetée (tailles en octets)', vid: 'VID : numéro de VLAN', vidD: '12 bits → VLAN 1 à 4094', caption: 'La trame grossit de 4 octets, et le FCS est recalculé.' })}
 <ul>
-<li><b>Des rôles plus fins.</b> Un port bloqué qui offre un chemin de secours vers la racine s'appelle un port <b>alterné</b>. Il est calculé à l'avance : si le port racine tombe, le port alterné prend le relais <b>immédiatement</b>, sans repasser par l'écoute et l'apprentissage. (Il existe aussi un rôle « backup », rare.)</li>
-<li><b>Moins d'états.</b> Blocage et écoute sont fusionnés en un seul état, <b>rejet</b> (discarding). Restent apprentissage et transmission.</li>
-<li><b>Une négociation directe.</b> Au lieu d'attendre des minuteries, deux switchs voisins s'échangent une proposition et un accord pour ouvrir un lien en toute sécurité, en quelques millisecondes.</li>
-<li><b>Les ports de bordure.</b> Un port relié à un PC ne peut pas créer de boucle. On le déclare « port de bordure » (edge port ; sur Cisco, on parle de <b>PortFast</b>) : il passe directement en transmission dès qu'on branche le câble, au lieu de faire attendre le PC 30 secondes.</li>
+<li><b>TPID</b> (16 bits) : toujours la valeur <code>0x8100</code>. Elle est placée exactement là où se trouve d'habitude le champ Type. En la lisant, le switch sait : « attention, ceci est une trame étiquetée, le vrai Type arrive 4 octets plus loin ».</li>
+<li><b>PCP</b> (3 bits) : une priorité de 0 à 7, utilisée pour la qualité de service (par exemple pour faire passer la voix sur IP avant un téléchargement).</li>
+<li><b>DEI</b> (1 bit) : indique si la trame peut être jetée en priorité en cas d'encombrement.</li>
+<li><b>VID</b> (12 bits) : le <b>numéro de VLAN</b>. C'est le champ qui nous intéresse.</li>
 </ul>
-<p>Résultat : une reconvergence en général <b>inférieure à une seconde ou deux</b>. RSTP reste compatible avec les vieux switchs STP. C'est le mode utilisé par défaut, ou recommandé, sur la plupart des switchs actuels. Dans un réseau avec des VLAN, on utilise souvent une variante qui calcule un arbre par VLAN (ou par groupe de VLAN) : on peut ainsi choisir une racine différente selon le VLAN, pour que les liens bloqués pour certains VLAN servent aux autres.</p>
-<div class="warn"><b>Protéger les ports de bordure</b><br>Un port de bordure ne devrait jamais recevoir de BPDU, puisqu'il est censé être relié à un PC. On active donc souvent une protection (sur Cisco, <b>BPDU Guard</b>) qui coupe le port dès qu'un BPDU y arrive : quelqu'un vient d'y brancher un switch. C'est exactement ce qui protège contre le câble branché « pour voir » entre deux prises.</div>
+<p><b>Combien de VLAN possibles ?</b> Faisons le calcul : 12 bits donnent 2¹² = <b>4096</b> valeurs, de 0 à 4095. Les deux extrêmes sont réservés (0 signifie « pas de VLAN, juste une priorité », 4095 est réservé par la norme). Il reste donc les VLAN <b>1 à 4094</b>. Largement assez pour une entreprise.</p>
+<p>Comme on ajoute 4 octets, la trame grossit : sa taille maximale passe de 1518 à 1522 octets. Et comme le contenu a changé, le switch doit recalculer le <b>FCS</b>, le code de contrôle en fin de trame.</p>
+
+<h3>Le VLAN natif, en bref</h3>
+<p>Sur un trunk, il existe une exception : <b>un</b> VLAN dont les trames circulent <b>sans étiquette</b>. C'est le <b>VLAN natif</b> (par défaut, le VLAN 1). Toute trame reçue sans étiquette sur un trunk est considérée comme appartenant au VLAN natif. Cela servait à l'origine à garder la compatibilité avec des équipements qui ne comprenaient pas les étiquettes.</p>
+<p>Deux règles à retenir : le VLAN natif doit être <b>le même aux deux bouts</b> du trunk (sinon, les trames non étiquetées changent de VLAN en traversant le lien, et deux réseaux censés être séparés se retrouvent mélangés), et pour des raisons de sécurité on le remplace en général par un VLAN <b>inutilisé</b>. On verra pourquoi dans la dernière leçon.</p>
+
+<h3>Configurer un trunk</h3>
+<table class="cmp">
+<tr><th>Commande (Cisco)</th><th>Ce qu'elle fait</th></tr>
+<tr><td><code>interface gi0/1</code></td><td>sélectionne le port qui relie les deux switchs</td></tr>
+<tr><td><code>switchport mode trunk</code></td><td>en fait un trunk 802.1Q (sur certains modèles qui connaissent aussi l'ancien ISL, il faut d'abord taper <code>switchport trunk encapsulation dot1q</code>)</td></tr>
+<tr><td><code>switchport trunk native vlan 999</code></td><td>change le VLAN natif</td></tr>
+<tr><td><code>switchport trunk allowed vlan 10,20,30</code></td><td>limite les VLAN autorisés à passer</td></tr>
+</table>
+<p>Un trunk ne relie pas forcément deux switchs. On en utilise aussi vers un routeur (leçon suivante), vers un serveur qui doit être présent dans plusieurs VLAN, ou vers un <b>point d'accès Wi‑Fi</b> : un même point d'accès peut diffuser le SSID « Personnel », associé au VLAN 10, et le SSID « Invités », associé au VLAN 40. Il étiquette chaque trame selon le SSID par lequel elle est arrivée.</p>
+<div class="keypoint"><b>À retenir</b><ul>
+<li>Un trunk transporte plusieurs VLAN sur un seul câble. Chaque trame y porte une étiquette 802.1Q de 4 octets.</li>
+<li>Le numéro de VLAN (VID) est sur 12 bits : VLAN 1 à 4094.</li>
+<li>L'étiquette est ajoutée en entrant sur le trunk et retirée en sortant : les PC ne la voient jamais.</li>
+<li>Le VLAN natif circule sans étiquette sur le trunk ; il doit être identique aux deux bouts.</li></ul></div>` },
+    {
+      id: 'intervlan', title: 'Le routage entre VLAN', html: () => `
+<p>Les VLAN séparent les groupes, c'est leur rôle. Mais la compta doit quand même pouvoir imprimer sur l'imprimante partagée, ou joindre le serveur de fichiers, qui est dans un autre VLAN. Comment faire communiquer deux VLAN, <b>quand on le décide</b> ?</p>
+<p>Tu connais déjà la réponse, depuis le chapitre 1 : deux VLAN sont deux réseaux IP différents, et pour passer d'un réseau à un autre, il faut un <b>routeur</b>. Le PC voit que la destination n'est pas dans son réseau, il envoie le paquet à sa <b>passerelle</b>, et c'est elle qui le fait passer de l'autre côté. Il n'y a rien de nouveau dans le principe. La seule question est : où mettre ce routeur, et comment le relier aux VLAN ?</p>
+
+<h3>Première solution : une interface de routeur par VLAN</h3>
+<p>On peut relier le routeur au switch avec un câble par VLAN, chacun branché sur un port d'accès du bon VLAN. C'est simple à comprendre, mais on retombe dans le problème des câbles : 10 VLAN, 10 câbles, et un routeur avec 10 interfaces. On ne le fait que pour 2 ou 3 VLAN.</p>
+
+<h3>Deuxième solution : le router-on-a-stick</h3>
+<p>Puisqu'un trunk transporte tous les VLAN sur un seul câble, pourquoi ne pas relier le routeur au switch par un trunk ? C'est le <b>router-on-a-stick</b> (« routeur sur un bâton », à cause du schéma : un routeur posé au bout d'un seul câble).</p>
+${diagRoas({ router: 'Routeur', sw: 'Switch', sub: 'deux sous-interfaces, un seul port physique' })}
+<p>L'interface physique du routeur est découpée en <b>sous-interfaces</b>, une par VLAN. Chacune se comporte comme une interface à part entière, avec sa propre adresse IP : celle de la passerelle du VLAN.</p>
+<table class="cmp">
+<tr><th>Commande (Cisco)</th><th>Ce qu'elle fait</th></tr>
+<tr><td><code>interface g0/0.10</code></td><td>crée la sous-interface numéro 10 sur le port G0/0</td></tr>
+<tr><td><code>encapsulation dot1Q 10</code></td><td>l'associe au VLAN 10 : elle reçoit les trames étiquetées 10 et étiquette 10 ce qu'elle envoie</td></tr>
+<tr><td><code>ip address 192.168.10.1 255.255.255.0</code></td><td>lui donne l'adresse de passerelle du VLAN 10</td></tr>
+<tr><td><code>interface g0/0.20</code> …</td><td>même chose pour le VLAN 20, avec <code>192.168.20.1</code></td></tr>
+</table>
+<p class="small">Le numéro après le point (.10) est libre ; c'est la commande encapsulation qui fixe vraiment le VLAN. On prend le même numéro pour s'y retrouver.</p>
+<p><b>Suivons un ping</b> de PC1 (<code>192.168.10.11</code>, VLAN 10) vers PC2 (<code>192.168.20.12</code>, VLAN 20) :</p>
+<ol class="steps">
+<li>PC1 compare : <code>192.168.20.12</code> n'est pas dans son réseau <code>192.168.10.0/24</code>. Il doit passer par sa passerelle <code>192.168.10.1</code>. Il fait un ARP pour trouver la MAC de la passerelle, dans le VLAN 10.</li>
+<li>Il envoie le paquet dans une trame adressée à la MAC du routeur. Le switch la fait monter sur le trunk avec l'<b>étiquette 10</b>.</li>
+<li>Le routeur la reçoit sur <code>g0/0.10</code>. Il consulte sa table de routage : <code>192.168.20.0/24</code> est directement connecté via <code>g0/0.20</code>.</li>
+<li>Il fait (si besoin) un ARP dans le VLAN 20 pour trouver la MAC de PC2, puis renvoie la trame sur le même câble, avec l'<b>étiquette 20</b>.</li>
+<li>Le switch retire l'étiquette et délivre la trame à PC2. La réponse fait le chemin inverse.</li>
+</ol>
+<p>Le paquet a donc traversé le même câble <b>deux fois</b> : une fois en montant, une fois en redescendant. C'est la limite du router-on-a-stick : tout le trafic entre VLAN se partage un seul lien, et passe par le processeur du routeur. Parfait pour une petite structure, insuffisant quand le trafic entre VLAN est important.</p>
+
+<h3>Troisième solution : le switch de niveau 3</h3>
+<p>Un <b>switch de niveau 3</b> (ou switch multicouche) est un switch qui sait aussi router. On lui crée une interface virtuelle par VLAN, appelée <b>SVI</b> (Switch Virtual Interface), qui porte l'adresse de passerelle du VLAN.</p>
+${diagL3({ l3: 'Switch de niveau 3', inside: 'le routage se fait à l\'intérieur du switch' })}
+<table class="cmp">
+<tr><th>Commande (Cisco)</th><th>Ce qu'elle fait</th></tr>
+<tr><td><code>ip routing</code></td><td>active la fonction de routage du switch</td></tr>
+<tr><td><code>interface vlan 10</code></td><td>crée la SVI du VLAN 10</td></tr>
+<tr><td><code>ip address 192.168.10.1 255.255.255.0</code></td><td>lui donne l'adresse de passerelle</td></tr>
+</table>
+<p>Le routage se fait directement dans le switch, par des circuits électroniques spécialisés, à la vitesse des ports. Plus de câble partagé, plus de détour. C'est la solution standard dans les réseaux d'entreprise de taille moyenne et grande. On garde quand même un routeur (ou un pare-feu) vers Internet.</p>
+<table class="cmp">
+<tr><th></th><th>Router-on-a-stick</th><th>Switch de niveau 3</th></tr>
+<tr><td>Matériel</td><td>un routeur + un switch ordinaire</td><td>un switch plus cher</td></tr>
+<tr><td>Performance</td><td class="ko">un seul lien partagé, routage par le processeur</td><td class="ok">routage matériel, à la vitesse des ports</td></tr>
+<tr><td>Usage typique</td><td>petite entreprise, laboratoire</td><td>cœur de réseau d'entreprise</td></tr>
+</table>
+
+<h3>Un point de contrôle</h3>
+<p>Le grand avantage de faire passer le trafic par un routeur, c'est qu'on peut y <b>filtrer</b>. Sur le routeur ou le switch de niveau 3, on ajoute des règles (des listes de contrôle d'accès, ou un vrai pare-feu) : « les visiteurs vont vers Internet, jamais vers la compta », « seule la compta joint le serveur de paie ». C'est là que la séparation en VLAN prend tout son sens.</p>
+<div class="warn"><b>Et le DHCP ?</b><br>Une demande DHCP est un broadcast : elle ne sort pas de son VLAN. Si le serveur DHCP est dans un autre VLAN, il ne l'entend pas. Il faut alors configurer un <b>relais DHCP</b> sur la passerelle de chaque VLAN : elle récupère la demande et la transmet au serveur en unicast. Le simulateur ne gère pas le relais : son serveur DHCP doit être dans le même réseau que ses clients.</div>
+<div class="tryit"><b>🧪 Dans le simulateur</b><br>Le simulateur ne gère pas les VLAN, mais tu peux reproduire exactement la logique du routage inter-VLAN : deux switchs (un par « VLAN »), un routeur avec une interface dans chaque réseau, des passerelles bien configurées sur les PC. Ajoute ensuite une règle de pare-feu sur le routeur pour bloquer un sens, et observe dans l'onglet Échanges que le paquet passe bien par la passerelle.</div>
+<div class="keypoint"><b>À retenir</b><ul>
+<li>Passer d'un VLAN à un autre = changer de réseau IP = passer par une passerelle qui route.</li>
+<li>Router-on-a-stick : un trunk vers le routeur, une sous-interface par VLAN (<code>encapsulation dot1Q</code> + adresse IP).</li>
+<li>Switch de niveau 3 : une SVI par VLAN, routage matériel, la solution des réseaux d'entreprise.</li>
+<li>Ce passage obligé est l'endroit idéal pour filtrer le trafic entre groupes.</li></ul></div>` },
+    {
+      id: 'design', title: 'Bonnes pratiques, exemple complet, quiz et récapitulatif', html: () => `
+<p>Tu as maintenant toutes les pièces. Voyons comment on les assemble proprement dans une vraie entreprise, et quels réglages éviter.</p>
+
+<h3>Un exemple complet</h3>
+<p>Reprenons notre entreprise de 80 personnes, sur deux étages, avec une petite salle serveur. Voici un plan possible.</p>
+${diagCompany({ router: 'Routeur / pare-feu', routerD: 'vers Internet', core: 'Switch de niveau 3', coreD: 'passerelle de tous les VLAN', f1: 'Étage 1', f2: 'Étage 2', srv: 'Serveurs', trunks: 'trunks 802.1Q' })}
+<table class="cmp">
+<tr><th>VLAN</th><th>Usage</th><th>Sous-réseau</th><th>Passerelle (SVI)</th></tr>
+<tr><td>10</td><td>Direction</td><td><code>192.168.10.0/24</code></td><td><code>192.168.10.1</code></td></tr>
+<tr><td>20</td><td>Comptabilité</td><td><code>192.168.20.0/24</code></td><td><code>192.168.20.1</code></td></tr>
+<tr><td>30</td><td>Technique</td><td><code>192.168.30.0/24</code></td><td><code>192.168.30.1</code></td></tr>
+<tr><td>40</td><td>Wi‑Fi invités</td><td><code>192.168.40.0/24</code></td><td><code>192.168.40.1</code></td></tr>
+<tr><td>50</td><td>Serveurs</td><td><code>192.168.50.0/24</code></td><td><code>192.168.50.1</code></td></tr>
+<tr><td>99</td><td>Administration des équipements</td><td><code>192.168.99.0/24</code></td><td><code>192.168.99.1</code></td></tr>
+<tr><td>998</td><td>Parking (ports inutilisés)</td><td colspan="2">aucune adresse</td></tr>
+<tr><td>999</td><td>VLAN natif des trunks</td><td colspan="2">aucune adresse, aucun appareil</td></tr>
+</table>
+<p>Comment lire ce plan :</p>
+<ul>
+<li>Les switchs d'étage ne portent que les VLAN dont ils ont besoin : l'étage 1 a la direction, la compta et des points d'accès Wi‑Fi (VLAN 40) ; l'étage 2, la technique et le Wi‑Fi.</li>
+<li>Tous les switchs d'étage remontent par un <b>trunk</b> vers le switch de niveau 3 central, qui porte une SVI par VLAN et route entre eux.</li>
+<li>Le switch central envoie le trafic destiné à Internet vers le routeur / pare-feu, par une route par défaut.</li>
+<li>Les règles de filtrage traduisent la politique de l'entreprise : le VLAN 40 (invités) ne va que vers Internet ; seuls la direction et la compta joignent le serveur de paie du VLAN 50 ; seul le VLAN 99 peut se connecter à l'interface d'administration des switchs.</li>
+<li>Le serveur DHCP est dans le VLAN 50, et la passerelle de chaque VLAN sert de relais DHCP.</li>
+</ul>
+<p><b>Exemple de raisonnement.</b> Un nouveau comptable s'installe au 2e étage, port 14. Que faut-il faire ? Simplement passer le port 14 du switch de l'étage 2 en accès dans le VLAN 20, et ajouter le VLAN 20 à la liste des VLAN autorisés sur le trunk de l'étage 2. Son PC obtient une adresse en <code>192.168.20.x</code> par DHCP, et il a exactement les mêmes droits que ses collègues du 1er. Aucun câble déplacé.</p>
+
+<h3>Les bonnes pratiques</h3>
+<ul>
+<li><b>Un VLAN = un sous-réseau</b>, et une numérotation parlante (VLAN 20 ↔ <code>192.168.20.0/24</code>).</li>
+<li><b>Ne laisse pas les utilisateurs dans le VLAN 1.</b> C'est le VLAN par défaut de tous les ports et de beaucoup de protocoles de gestion : tout ce qui n'a pas été configuré s'y retrouve.</li>
+<li><b>Un VLAN dédié à l'administration</b> des équipements (ici le 99), auquel seuls les administrateurs ont accès.</li>
+<li><b>Change le VLAN natif</b> pour un VLAN inutilisé (ici le 999), le même aux deux bouts de chaque trunk.</li>
+<li><b>Désactive les ports inutilisés</b> et range-les dans un VLAN « parking » vide : quelqu'un qui branche un câble dans une prise libre n'obtient rien.</li>
+<li><b>Configure les trunks explicitement</b> et désactive la négociation automatique du mode trunk (sur Cisco, le protocole DTP) sur les ports d'accès.</li>
+<li><b>Limite les VLAN autorisés</b> sur chaque trunk à ceux qui sont vraiment nécessaires.</li>
+</ul>
+
+<h3>Pourquoi ces règles ? Le saut de VLAN</h3>
+<p>Plusieurs de ces règles protègent contre une famille d'attaques appelée <b>saut de VLAN</b> (VLAN hopping), dont le but est d'atteindre un VLAN où l'on n'a pas le droit d'être.</p>
+<ul>
+<li><b>L'usurpation de switch.</b> Si un port d'accès accepte de négocier automatiquement un trunk, un attaquant peut faire croire à son portable qu'il est un switch, obtenir un trunk… et accéder à tous les VLAN. Parade : ports d'accès configurés en dur, négociation désactivée.</li>
+<li><b>Le double étiquetage.</b> L'attaquant, placé dans le VLAN natif, envoie une trame avec <b>deux</b> étiquettes : la première porte le numéro du VLAN natif, la seconde celui de la victime. Le premier switch retire la première (normal : le VLAN natif circule sans étiquette sur le trunk) et transmet la trame… qui porte encore la seconde. Le switch suivant la lit et livre la trame dans le VLAN de la victime. L'attaque ne marche que dans un sens, mais elle suffit pour envoyer des paquets malveillants. Parade : un VLAN natif où personne n'est branché.</li>
+</ul>
+<div class="warn"><b>Les VLAN ne remplacent pas un pare-feu</b><br>Les VLAN séparent les réseaux, mais dès qu'on route entre eux, tout passe, sauf si on a ajouté des règles de filtrage. Un VLAN invités sans règle sur la passerelle peut joindre la compta comme avant.</div>
 
 <h3>Récapitulatif du chapitre</h3>
 <table class="cmp">
 <tr><th>Notion</th><th>En une phrase</th></tr>
-<tr><td>Redondance</td><td>des liens de secours pour survivre à une panne, mais qui créent des boucles</td></tr>
-<tr><td>Boucle de niveau 2</td><td>tempête de broadcast, table MAC instable, trames dupliquées (pas de TTL en Ethernet)</td></tr>
-<tr><td>BPDU</td><td>message entre switchs : racine, coût, émetteur ; envoyé toutes les 2 s</td></tr>
-<tr><td>Pont racine</td><td>plus petit BID : priorité (32768 par défaut), puis MAC</td></tr>
-<tr><td>Coût</td><td>dépend de la vitesse (1 Gbit/s = 4, 100 Mbit/s = 19) ; on additionne jusqu'à la racine</td></tr>
-<tr><td>Rôles</td><td>racine (un par switch), désigné (un par segment), bloqué / alterné (les autres)</td></tr>
-<tr><td>États</td><td>blocage → écoute → apprentissage → transmission ; 30 à 50 s en STP classique</td></tr>
-<tr><td>RSTP</td><td>même logique, ports alternés prêts, négociation directe : convergence en une à deux secondes</td></tr>
+<tr><td>VLAN</td><td>un réseau local logique : un domaine de broadcast, un sous-réseau IP</td></tr>
+<tr><td>Port d'accès</td><td>un seul VLAN, trames sans étiquette, l'appareil branché n'en sait rien</td></tr>
+<tr><td>Trunk</td><td>plusieurs VLAN sur un câble, chaque trame étiquetée</td></tr>
+<tr><td>802.1Q</td><td>étiquette de 4 octets, dont le VID sur 12 bits (VLAN 1 à 4094)</td></tr>
+<tr><td>VLAN natif</td><td>circule sans étiquette sur le trunk ; à changer pour un VLAN inutilisé</td></tr>
+<tr><td>Routage inter-VLAN</td><td>router-on-a-stick (sous-interfaces) ou switch de niveau 3 (SVI)</td></tr>
 </table>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>STP permet d'avoir des liens redondants sans boucle, en bloquant les ports en trop.</li>
-<li>Pour comprendre une topologie STP : élire la racine, calculer les coûts, trouver les ports racines, puis les ports désignés ; le reste est bloqué.</li>
-<li>Choisis toi-même le pont racine en réglant sa priorité.</li>
-<li>Aujourd'hui, on utilise RSTP, avec des ports de bordure protégés pour les PC.</li></ul></div>
-<p class="small">Le simulateur n'implémente pas le Spanning Tree : évite d'y créer des boucles de switchs.</p>
+<li>Les VLAN découpent logiquement un réseau sans changer le câblage : moins de broadcasts, plus de sécurité, une organisation souple.</li>
+<li>Passer d'un VLAN à l'autre exige un routage, et c'est là qu'on filtre.</li>
+<li>Bonnes pratiques : pas d'utilisateurs dans le VLAN 1, VLAN natif inutilisé, ports libres désactivés, trunks configurés en dur.</li></ul></div>
 <div data-quiz></div>`, quiz: quizFr },
   ],
   en: [
     {
-      id: 'loop', title: 'Redundancy and the danger of loops', html: () => `
-<p class="lead">In a company, an hour without the network is an hour when nobody works. And networks break: a cable torn out during building work, a port that burns out, a switch that reboots. So we want <b>redundancy</b>.</p>
+      id: 'why', title: 'The problem: one big flat network', html: () => `
+<p class="lead">Picture a small company of 80 people. At first, someone plugged all the computers into switches linked together, with a single IP network, say <code>192.168.1.0/24</code>. It works. Everyone can see everyone, everyone has the Internet. So what's the problem?</p>
+<p>There are three, and they grow with the size of the network.</p>
 
-<h3>Why redundancy?</h3>
-<p>Look at the left-hand diagram. Switches B and C are each linked to switch A by a single cable. If the A–C cable is cut, everything plugged into C is isolated: that cable is a <b>single point of failure</b>. On the right, a link between B and C has been added. If A–C fails, C's traffic can go through B to reach A.</p>
-${diagRedundancy({ t1: 'Without redundancy', t2: 'With a backup link', ko: 'A–C cut: C is isolated', ok: 'A–C cut: C goes via B' })}
-<p>In real company networks this is done systematically: each floor switch is linked by <b>two</b> cables to two different core switches, and the core switches are linked to each other. No single cable or switch should be able to cut off a floor.</p>
-<p>Except… by adding the B–C link, we've created a <b>cycle</b>: A, B and C form a triangle. There are now two paths between every pair of switches. For routers, that would be perfect. For switches, it's a disaster, and here's why.</p>
+<h3>1. A single broadcast domain</h3>
+<p>Remember: when a switch receives a <b>broadcast</b> frame (destination address <code>FF:FF:FF:FF:FF:FF</code>), it copies it out of <b>all</b> its other ports. If several switches are linked, each does the same. Only a <b>router</b> stops a broadcast: it never passes it from one network to another. The set of machines reached by a broadcast is called a <b>broadcast domain</b>. In our company there is only one, and it contains everybody.</p>
+${diagFlat({ names: ['Acct', 'Acct', 'Mgmt', 'Tech', 'Tech', 'Guest'], src: 'sender', title: 'A single network: one PC\'s ARP request reaches every machine', caption: 'Every machine must receive the frame, read it, and notice it isn\'t for them.' })}
+<p>And broadcasts are frequent: every ARP request (“who has 192.168.1.42?”), every DHCP request, and many service announcements send them. Every machine in the domain has to receive the frame, examine it and drop it if it isn't concerned. With 10 machines, that's negligible. With 500, it starts to create constant noise on every cable, and an incident (a network card going haywire, a loop, more on that in the next chapter) hits absolutely everyone at once.</p>
 
-<h3>Problem 1: the broadcast storm</h3>
-${diagLoop({ storm: 'Broadcast storm', storm2: 'the frame circles endlessly' }, false)}
-<p>Remember: a switch receiving a <b>broadcast</b> copies it out of all its other ports. Let's follow a single ARP request sent by a PC plugged into A:</p>
-<ol class="steps">
-<li>A receives the broadcast and copies it to B and to C.</li>
-<li>B receives its copy and copies it to C (and to its PCs). C receives its own and copies it to B.</li>
-<li>B receives the copy from C and sends it back to A. C receives the one from B and sends it back to A.</li>
-<li>A receives two copies and copies each to B and C… and round we go again. Forever.</li>
-</ol>
-<p>Nothing stops these frames. An IP packet has a <b>TTL</b>, decremented at each router, which eventually kills it (chapter 4). An Ethernet frame has <b>no TTL</b>: it can circle forever. And every new broadcast sent by a PC adds to the previous ones. Within seconds, links are saturated, switches are overwhelmed, and every PC receives thousands of copies per second that it has to examine. The network is unusable, and the only way to stop the storm is to unplug a cable in the loop.</p>
+<h3>2. Security</h3>
+<p>In a flat network, a visitor's laptop is in the same network as the payroll server. It can reach it directly, without going through any checkpoint: traffic goes from switch to switch without ever crossing a router, so without ever going through a firewall. It also receives every broadcast, which gives it a nice list of the machines present. And some attacks, like ARP spoofing (pretending to be the gateway by answering in its place), only work between machines on the same local network.</p>
 
-<h3>Problem 2: MAC table instability</h3>
-<p>For every frame it receives, a switch learns “source address X is behind this port”. In a loop, copies of the same frame from X reach C sometimes directly from A (port 1), sometimes via B (port 2).</p>
-${diagFlap({ table: 'C\'s MAC table', caption: 'Copies arrive from two sides: C keeps rewriting its entry for X.' })}
-<p>So C keeps rewriting its entry for X. When a frame for X arrives, it goes out of whichever port is recorded at that moment, which isn't necessarily the right one. The switch spends its time correcting its table, and traffic goes left one moment, right the next.</p>
+<h3>3. Organisation</h3>
+<p>We'd like to apply rules per group: “accounting can reach the payroll server, technicians can't”, “guests only get the Internet”. For that, each group needs its own IP network, so traffic between them can be filtered. But people aren't arranged by floor according to their department: one accountant works on the 1st floor, another on the 2nd, and the meeting room hosts everyone.</p>
 
-<h3>Problem 3: duplicate frames</h3>
-<p>Even without broadcasts, a loop creates duplicates. When a switch doesn't yet know a frame's destination MAC address, it floods it out of all its ports, like a broadcast. In a triangle, the frame then reaches its destination <b>by two paths</b>: the recipient gets two copies of the same message. Many protocols cope badly with receiving data twice.</p>
-<div class="reallife"><b>🏢 It really happens</b><br>The classic accident: someone finds a spare cable and plugs it between two wall sockets in the same office, “just to see”, or plugs a small desk switch into the network twice. Without protection, the whole floor loses the network within seconds. It has happened in countless companies and schools.</div>
+<h3>The “old-school” solution</h3>
+<p>Before VLANs, the answer was physical: one switch per group, and a router between groups. That's exactly what you know how to do in the simulator: two networks, two switches, a router in the middle. It works perfectly, but:</p>
+<ul>
+<li>you have to buy a switch per group and per floor, even if there are only three people from that group on that floor;</li>
+<li>you have to run one cable per group between floors;</li>
+<li>when someone changes department, someone has to go to the wiring closet and move their cable from one switch to another.</li>
+</ul>
+<p>What we want is to keep the same hardware and the same cabling, but <b>logically split</b> the network into several broadcast domains. That's exactly what VLANs do, and it's the subject of this chapter.</p>
 <div class="keypoint"><b>Key points</b><ul>
-<li>We want redundant links so that a failed cable or switch doesn't cut the network.</li>
-<li>But redundant links between switches create layer 2 loops.</li>
-<li>Three problems: broadcast storm (no TTL in Ethernet), MAC table instability, duplicate frames.</li></ul></div>
-<p class="small">The simulator has no loop protection: avoid connecting switches in a loop there.</p>
-<div data-quiz></div>`, quiz: quizLoopEn },
+<li>A switch spreads broadcasts everywhere; only a router stops them. A broadcast domain = everything a broadcast reaches.</li>
+<li>A big flat network has three problems: too many broadcasts, no security separation, no way to filter per group.</li>
+<li>Separating physically (one switch per group + a router) works, but is expensive and inflexible.</li></ul></div>` },
     {
-      id: 'stp', title: 'Spanning Tree: BPDUs, root bridge and cost', html: () => `
-<p>So we want two contradictory things: backup cables, and no loops. The solution is called the <b>Spanning Tree Protocol</b> (STP, IEEE 802.1D), invented in the 1980s. The idea: switches talk to each other and agree to <b>block</b> just enough ports that no loop remains, while every switch stays reachable.</p>
-${diagLoop({ ok: 'No more loop', ok2: 'the B–C link waits in reserve' }, true)}
-<p>The name comes from mathematics: a <b>spanning tree</b> is a set of links that connects every point in a network without forming any cycle. Blocked cables stay plugged in but carry no data. If an active link fails, STP recalculates the tree and reactivates a blocked link.</p>
-
-<h3>BPDUs: how switches talk</h3>
-<p>To reach agreement, switches exchange small messages called <b>BPDUs</b> (Bridge Protocol Data Units). They're sent to a special multicast MAC address that only switches listen to, and are never forwarded as-is: each switch reads the ones it receives and sends its own. A BPDU mainly contains:</p>
+      id: 'vlan', title: 'The VLAN: several networks on one switch', html: () => `
+<p>A <b>VLAN</b> (Virtual LAN) is a group of switch ports that together form a separate local network. You configure the switch by telling it, for example: “ports 1 to 12 are in VLAN 10, ports 13 to 24 in VLAN 20”. From then on it behaves like <b>two separate switches</b> sharing the same box.</p>
+${diagVlan({ sw: 'Switch', c1: 'Acct-1', c2: 'Acct-2', g1: 'Guest-1', g2: 'Guest-2', compta: 'Accounting', guests: 'Guests', one: 'One physical switch, two networks completely unaware of each other' })}
+<p>In practice, what changes in the way the switch works?</p>
 <ul>
-<li>the identifier of the switch the sender considers to be the <b>root</b>;</li>
-<li>the <b>cost</b> of the path between the sender and that root;</li>
-<li>the sender's own identifier, and the number of the port it's sending from;</li>
-<li>a few timers.</li>
+<li><b>Broadcasts stay in their VLAN.</b> A broadcast received on a VLAN 10 port is only copied to the other VLAN 10 ports. Each VLAN is a distinct broadcast domain.</li>
+<li><b>The MAC table is separated per VLAN.</b> The switch learns “this MAC address, on this port, in this VLAN”. When a frame arrives from VLAN 20, it only looks up the destination among VLAN 20 addresses.</li>
+<li><b>No frame goes from one VLAN to another.</b> Even if a guest knows the MAC address of the accounting PC and sends it a frame directly, the switch won't send it out of a VLAN 10 port. As far as it's concerned, that address simply doesn't exist in VLAN 20.</li>
 </ul>
-<p>Once the tree is established, the root bridge sends a BPDU <b>every 2 seconds</b>, and those BPDUs travel down the tree hop by hop. As long as they keep arriving, all is well. If they stop, a link has failed somewhere.</p>
-<p class="small">“Bridge” is the old name for switches: so “root bridge” and “root switch” mean the same thing.</p>
+<div class="analogy"><b>🏢 Movable partitions</b><br>A big open-plan office split into rooms with partitions: same building, same power, but you no longer hear one room from the next. And the partitions can be moved without rebuilding walls: moving a port to another VLAN is one line of configuration, not a cable move.</div>
 
-<h3>Step 1: electing the root bridge</h3>
-<p>A tree needs a starting point. So the switches first elect a <b>root bridge</b>. Each switch has a <b>Bridge ID</b> (BID), made of two parts:</p>
-<ul>
-<li>a <b>priority</b>, a number the administrator can set, which defaults to <b>32768</b>;</li>
-<li>its <b>MAC address</b>, unique, used to break ties.</li>
-</ul>
-<p>The rule: <b>the lowest BID wins</b>. Priorities are compared first; only if they're equal are MAC addresses compared. At start-up, each switch declares itself root and sends BPDUs saying so. As soon as it receives a BPDU announcing a better root than itself, it gives way, and from then on relays that root. After a few seconds, everyone agrees.</p>
-<p><b>Worked example.</b> Three switches, all with the default priority:</p>
-${diagElection({ prio: 'Priority', caption: 'Equal priorities: the lowest MAC wins, SW2 becomes root.' }, [32768, 32768, 32768])}
-<ol class="steps">
-<li>All three priorities are equal (32768): they can't break the tie.</li>
-<li>Compare the MACs: <code>…:00:05</code> &lt; <code>…:00:0C</code> &lt; <code>…:00:21</code>.</li>
-<li>SW2 has the lowest MAC: it becomes root bridge.</li>
-</ol>
-<p>Problem: the lowest MAC often belongs to the <b>oldest</b> switch, not necessarily the best placed or most powerful. The root bridge should be a central switch, at the core of the network, since all traffic will be organised around it. So the administrator chooses by lowering the priority of the desired switch. Let's set SW1 to <b>4096</b>:</p>
-${diagElection({ prio: 'Priority', caption: 'SW1 has the lowest priority: it wins, whatever its MAC.' }, [4096, 32768, 32768])}
-<p>Now the comparison stops at the priority: 4096 &lt; 32768, SW1 is root. Its MAC no longer matters.</p>
-<p class="small">On most current switches, priority is set in steps of 4096 (0, 4096, 8192… 61440), because part of the field is used for the VLAN number. That's why a Cisco switch often shows a priority of 32769 in VLAN 1: 32768 + 1.</p>
-
-<h3>Step 2: calculating the cost to the root</h3>
-<p>Each switch then looks for its <b>best path to the root</b>. “Best” doesn't mean “fewest hops”, but “lowest total <b>cost</b>”. Each link has a cost that depends on its speed: the faster it is, the less it costs.</p>
+<h3>One VLAN = one IP subnet</h3>
+<p>Since each VLAN is a separate local network, it's usually given its <b>own IP subnet</b>. That's the rule to follow almost every time: one VLAN, one subnet, one broadcast domain. For example:</p>
 <table class="cmp">
-<tr><th>Link speed</th><th>STP cost (short scale, 802.1D-1998)</th></tr>
-<tr><td>10 Mbit/s</td><td>100</td></tr>
-<tr><td>100 Mbit/s</td><td>19</td></tr>
-<tr><td>1 Gbit/s</td><td>4</td></tr>
-<tr><td>10 Gbit/s</td><td>2</td></tr>
+<tr><th>VLAN</th><th>Name</th><th>Subnet</th><th>Gateway</th></tr>
+<tr><td>10</td><td>Accounting</td><td><code>192.168.10.0/24</code></td><td><code>192.168.10.1</code></td></tr>
+<tr><td>20</td><td>Guests</td><td><code>192.168.20.0/24</code></td><td><code>192.168.20.1</code></td></tr>
 </table>
-<p class="small">There's also a “long” scale, introduced by 802.1t (2001) and adopted by RSTP, with much larger values (for example 20,000 for 1 Gbit/s, 2,000 for 10 Gbit/s) to tell very fast links apart. Cisco switches generally keep the short scale by default. The principle is the same.</p>
-<p>Cost spreads through BPDUs. The root announces a cost of 0. Each switch receiving a BPDU adds the cost of the port it arrived on, and announces this new total to its neighbours.</p>
-${diagBpdu({ b1a: 'root = SW1', b1b: 'announced cost: 0', b2a: 'root = SW1', b2b: 'announced cost: 0 + 4 = 4', c: '1 Gbit/s link: cost 4' })}
-<p>Here, SW2 receives “cost 0” on a 1 Gbit/s link: its cost to the root is 0 + 4 = 4. It announces 4 to SW3, which computes 4 + 4 = 8. If a switch receives BPDUs on several ports, it compares them and keeps the one giving the lowest total. We'll look at this in detail in the next lesson.</p>
-<div class="keypoint"><b>Key points</b><ul>
-<li>STP blocks just enough ports to remove every loop, while keeping all switches reachable.</li>
-<li>Switches exchange BPDUs; the root sends one every 2 seconds.</li>
-<li>Root bridge = lowest BID (priority first, then MAC). The administrator sets the priority to choose.</li>
-<li>The best path to the root is the one with the lowest total cost, not the fewest hops.</li></ul></div>` },
-    {
-      id: 'roles', title: 'Port roles and states', html: () => `
-<p>The root bridge is elected, and each switch knows its cost to it. It remains to decide, port by port, who forwards and who stays quiet. STP gives each port a <b>role</b>.</p>
+<p>Matching the VLAN number with the third byte of the address, as here, isn't mandatory, but it's a very handy habit: when you see <code>192.168.20.37</code>, you immediately know it's a guest.</p>
 
-<h3>The three roles</h3>
-<ul>
-<li><b>Root port</b> (R): on every switch <b>except the root</b>, the port leading to the root by the cheapest path. There's exactly one per switch.</li>
-<li><b>Designated port</b> (D): on each <b>segment</b> (each cable between two switches), the port offering the best path to the root. There's exactly one per segment. It's the one responsible for forwarding on that cable. All the root bridge's ports are designated, since their cost to the root is 0.</li>
-<li><b>Blocked port</b> (B), called an <b>alternate port</b> in recent versions: all the others. It receives and listens to BPDUs, but forwards no data frames. It's what breaks the loop.</li>
-</ul>
-
-<h3>A full example, step by step</h3>
-<p>Take three switches in a triangle. SW1 is the root (priority 4096). SW1–SW2 and SW2–SW3 are 1 Gbit/s links (cost 4). SW1–SW3 is an old 100 Mbit/s link (cost 19). And remember that SW2 has a lower MAC than SW3.</p>
-${diagCost({ cost: 'cost', c2: 'SW3 goes via SW2:', c3: '4 + 4 = 8 &lt; 19', legend: 'R = root port · D = designated port · B = blocked (alternate) port' }, false)}
-<ol class="steps">
-<li><b>The root.</b> SW1 is root: both its ports are <b>designated</b> (D).</li>
-<li><b>SW2's root port.</b> Via the direct link: 0 + 4 = <b>4</b>. Via SW3: 4 (SW2–SW3 link) + 19 (SW3–SW1 link) = 23. (SW3's cost of 8 doesn't count here: it goes through SW2 itself.) The port towards SW1 is its <b>root port</b> (R).</li>
-<li><b>SW3's root port.</b> Via the direct 100 Mbit/s link: 0 + 19 = <b>19</b>. Via SW2: 4 (SW2's cost) + 4 = <b>8</b>. 8 &lt; 19: its root port is the one towards <b>SW2</b>, even though it's one hop more. The fastest path wins.</li>
-<li><b>Segment SW2–SW3.</b> Which is designated? Whichever of the two has the lower cost to the root: SW2 (4) versus SW3 (8). SW2's port is <b>designated</b>. (On SW3's side, it's its root port.)</li>
-<li><b>Segment SW1–SW3.</b> On SW1's side, designated port (it's the root). On SW3's side, the port is neither root nor designated: it's <b>blocked</b> (B).</li>
-</ol>
-<p>Result: it's the slow 100 Mbit/s link that's held in reserve. All traffic goes over the 1 Gbit/s links. And there's no loop any more: from SW3, SW1 can only be reached via SW2.</p>
-<div class="warn"><b>And if there's a tie?</b><br>If two paths have exactly the same cost, STP breaks the tie in this order: the lowest BID of the BPDU's sender, then the sender's lowest port identifier. For example, in a triangle where all links have the same cost, on the segment between the two non-root switches, the switch with the lower BID gets the designated port, and the other blocks its port.</div>
-
-<h3>Port states</h3>
-<p>A port doesn't go instantly from “blocked” to “forwarding”. If it did, during the brief moment when the switches don't all agree yet, a loop could appear. Classic STP therefore takes the port through several <b>states</b>, with cautious timers.</p>
-${diagStates({ title: 'From a blocked port to a forwarding port (classic STP)', blk: 'Blocking', lis: 'Listening', lrn: 'Learning', fwd: 'Forwarding', fwdD: 'normal traffic', total: 'up to 50 s without forwarding data', note: 'The 20 s of blocking only apply if the switch has to wait for old information to expire.' })}
+<h3>Access ports</h3>
+<p>A port connected to an end device (PC, printer, phone) is configured as an <b>access port</b>. It belongs to <b>a single VLAN</b>. Frames travel through it normally, with no VLAN information at all: the PC doesn't even know VLANs exist. It's the switch that knows “everything arriving on port 3 belongs to VLAN 10”, and that will only send VLAN 10 frames out of that port.</p>
+<p>To give you an idea, here's what this configuration looks like on a Cisco switch (other brands have different commands but the same logic):</p>
 <table class="cmp">
-<tr><th>State</th><th>Listens to BPDUs</th><th>Learns MACs</th><th>Forwards data</th></tr>
-<tr><td><b>Blocking</b></td><td class="ok">yes</td><td class="ko">no</td><td class="ko">no</td></tr>
-<tr><td><b>Listening</b>, 15 s</td><td class="ok">yes, and sends them</td><td class="ko">no</td><td class="ko">no</td></tr>
-<tr><td><b>Learning</b>, 15 s</td><td class="ok">yes</td><td class="ok">yes</td><td class="ko">no</td></tr>
-<tr><td><b>Forwarding</b></td><td class="ok">yes</td><td class="ok">yes</td><td class="ok">yes</td></tr>
-<tr><td><b>Disabled</b></td><td colspan="3">port shut down by the administrator: doesn't take part</td></tr>
+<tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>vlan 10</code> then <code>name Accounting</code></td><td>creates VLAN 10 and names it</td></tr>
+<tr><td><code>interface fa0/3</code></td><td>selects port 3</td></tr>
+<tr><td><code>switchport mode access</code></td><td>makes it an access port</td></tr>
+<tr><td><code>switchport access vlan 10</code></td><td>puts it in VLAN 10</td></tr>
 </table>
-<ul>
-<li><b>Listening</b> gives BPDUs time to travel across the whole network, so all switches share the same view before anyone opens a port.</li>
-<li><b>Learning</b> fills the MAC table before forwarding, to avoid flooding the network with frames to unknown destinations at the moment the port opens.</li>
-</ul>
-<p>These delays (15 s by default, the “forward delay”) are deliberately cautious: STP would rather cut traffic a few seconds too long than risk a storm.</p>
-<div class="keypoint"><b>Key points</b><ul>
-<li>One root port per non-root switch (best path to the root).</li>
-<li>One designated port per segment (on the switch closest to the root). All the root's ports are designated.</li>
-<li>The other ports are blocked: they listen to BPDUs but forward nothing.</li>
-<li>Classic STP states: blocking → listening (15 s) → learning (15 s) → forwarding.</li></ul></div>` },
-    {
-      id: 'converge', title: 'Reconvergence, RSTP, quiz and recap', html: () => `
-<p>The whole point of STP is to keep a link in reserve. Let's see what happens when an active link fails: that's <b>reconvergence</b>.</p>
+<p>By default, on most switches, <b>all ports are in VLAN 1</b>. That's why a brand-new switch, straight out of the box, behaves like one big network: everyone is in the same VLAN.</p>
 
-<h3>The SW1–SW2 link fails</h3>
-<p>Back to our triangle. A cable is torn out: the SW1–SW2 link is cut.</p>
-${diagCost({ cost: 'cost', c2f: 'SW2 goes via SW3:', c3f: '19 + 4 = 23', legend: 'R = root port · D = designated port · no blocked port left: there\'s no loop any more' }, true)}
+<h3>Let's follow a frame</h3>
 <ol class="steps">
-<li><b>Detection.</b> SW2 sees its root port go down (no more signal on the cable). It has lost its only known path to the root: it declares itself root and announces this to SW3.</li>
-<li><b>SW3 recalculates.</b> Via SW2, SW3 no longer hears about SW1 at cost 4, but about a root SW2, which is worse. Yet its blocked port never stopped listening: every 2 seconds it still receives SW1's BPDUs, cost 0, on the 100 Mbit/s link. Its best path is now that one: 0 + 19 = <b>19</b>. That port becomes its <b>root port</b>.</li>
-<li><b>SW2 recalculates.</b> SW3 now announces “root SW1, cost 19” to SW2. SW2 computes 19 + 4 = <b>23</b>: its port towards SW3 becomes its root port. On the SW2–SW3 segment, it's now SW3 (19 &lt; 23) that has the designated port.</li>
-<li><b>Cautious opening.</b> SW3's former blocked port goes through listening (15 s) then learning (15 s) before forwarding. In this scenario, it therefore takes about <b>30 seconds</b> before traffic resumes.</li>
+<li>Acct-1 (<code>192.168.10.11</code>) wants to reach Acct-2 (<code>192.168.10.12</code>). It doesn't know its MAC address: it sends a broadcast ARP request.</li>
+<li>The switch receives it on a VLAN 10 port. It records Acct-1's MAC in its table, <b>for VLAN 10</b>.</li>
+<li>It copies the broadcast out of the other VLAN 10 ports only. The guests never see it.</li>
+<li>Acct-2 replies. The rest is identical to what you already know, but it all happens inside VLAN 10.</li>
 </ol>
-<p>If the failure isn't directly visible (for example, an intermediate switch that crashes without cutting the electrical signal), you also have to wait for the old information to expire for lack of BPDUs: that's the “max age” delay, 20 s by default. Reconvergence can then take up to <b>50 seconds</b>.</p>
-<p>There's also a side effect: after a topology change, the switches' MAC tables are wrong (addresses recorded as “behind this port” are now elsewhere). So STP notifies all switches of the change, and they flush their tables faster than usual to relearn them.</p>
-<p>30 to 50 seconds of outage was acceptable in the 1990s. Today, for voice over IP, video or a business application, it's far too long. Hence an improved version.</p>
+<div class="warn"><b>Classic trap</b><br>Changing a port's VLAN without changing the IP address of the PC plugged into it: the PC ends up in a VLAN whose subnet it doesn't have, and nothing works any more (no ARP reply from the gateway, no suitable DHCP). VLANs and IP addressing always go together.</div>
+<div class="keypoint"><b>Key points</b><ul>
+<li>A VLAN splits a switch into several independent local networks: broadcasts, MAC table and traffic stay within their VLAN.</li>
+<li>One VLAN = one IP subnet = one broadcast domain.</li>
+<li>An access port belongs to a single VLAN, and the connected device knows nothing about it. By default, everything is in VLAN 1.</li></ul></div>` },
+    {
+      id: 'trunk', title: 'Trunks and the 802.1Q tag', html: () => `
+<p>A VLAN on a single switch is fine. But our accounting team is spread over two floors, each with its own switch. How do we get Acct-1, on the 1st floor, and Acct-3, on the 2nd, into the same VLAN?</p>
+<p>First idea: link the two switches with one cable plugged into a VLAN 10 port, and another cable for VLAN 20. That works, but with 8 VLANs you need 8 cables between each pair of switches, and 8 wasted ports on each side. We do it differently: a single cable that carries <b>all the VLANs</b> at once. That's a <b>trunk</b> link.</p>
 
-<h3>RSTP, briefly</h3>
-<p>The <b>Rapid Spanning Tree Protocol</b> (RSTP, 802.1w, now part of 802.1Q) keeps the same logic: root election, costs, root port, designated port. But it changes how convergence happens.</p>
+<h3>The problem to solve</h3>
+<p>If frames from every VLAN go over the same cable, the switch at the other end must be able to tell which VLAN each one belongs to. A normal Ethernet frame contains no such information. The solution: on a trunk, a small <b>tag</b> carrying the VLAN number is added to each frame. The standard that defines this tag is called <b>IEEE 802.1Q</b> (often “dot1Q”).</p>
+${diagTrunk({ sw1: 'Floor 1 switch', sw2: 'Floor 2 switch', s1: 'normal frame', s3: 'tag removed', trunk: 'Trunk link: all VLANs', caption: 'A talks to C: the tag only exists on the trunk. The PCs never see it.' })}
+<ol class="steps">
+<li>A (VLAN 10) sends a normal, untagged frame on its access port.</li>
+<li>The floor 1 switch has to send it over the trunk. It <b>adds tag 10</b> before sending it.</li>
+<li>The floor 2 switch reads the tag: VLAN 10. It <b>removes</b> it and delivers the frame, normal again, only on VLAN 10 ports, so to C. D, in VLAN 20, never sees it.</li>
+</ol>
+
+<h3>What the 802.1Q tag contains</h3>
+<p>The tag is <b>4 bytes</b> long. It's inserted into the frame right after the source MAC address, before the Type field.</p>
+${diagTag({ data: 'Data', bytes: 'B', frame: 'Tagged Ethernet frame (sizes in bytes)', vid: 'VID: VLAN number', vidD: '12 bits → VLAN 1 to 4094', caption: 'The frame grows by 4 bytes, and the FCS is recomputed.' })}
 <ul>
-<li><b>Finer roles.</b> A blocked port offering a backup path to the root is called an <b>alternate</b> port. It's computed in advance: if the root port fails, the alternate port takes over <b>immediately</b>, without going through listening and learning again. (There's also a rare “backup” role.)</li>
-<li><b>Fewer states.</b> Blocking and listening are merged into a single state, <b>discarding</b>. Learning and forwarding remain.</li>
-<li><b>Direct negotiation.</b> Instead of waiting for timers, two neighbouring switches exchange a proposal and an agreement to open a link safely, in a few milliseconds.</li>
-<li><b>Edge ports.</b> A port connected to a PC can't create a loop. It's declared an “edge port” (on Cisco, <b>PortFast</b>): it goes straight to forwarding as soon as the cable is plugged in, instead of making the PC wait 30 seconds.</li>
+<li><b>TPID</b> (16 bits): always the value <code>0x8100</code>. It sits exactly where the Type field normally is. Reading it, the switch knows: “careful, this is a tagged frame, the real Type comes 4 bytes later”.</li>
+<li><b>PCP</b> (3 bits): a priority from 0 to 7, used for quality of service (for example to let voice over IP go ahead of a download).</li>
+<li><b>DEI</b> (1 bit): says whether the frame may be dropped first when there's congestion.</li>
+<li><b>VID</b> (12 bits): the <b>VLAN number</b>. That's the field we care about.</li>
 </ul>
-<p>Result: reconvergence usually <b>under a second or two</b>. RSTP remains compatible with old STP switches. It's the default, or recommended, mode on most current switches. In a network with VLANs, a variant that computes one tree per VLAN (or per group of VLANs) is often used: you can then pick a different root per VLAN, so that links blocked for some VLANs are used by others.</p>
-<div class="warn"><b>Protecting edge ports</b><br>An edge port should never receive a BPDU, since it's supposed to be connected to a PC. So a protection is often enabled (on Cisco, <b>BPDU Guard</b>) that shuts the port down as soon as a BPDU arrives: someone has just plugged a switch into it. That's exactly what protects against the cable plugged “just to see” between two sockets.</div>
+<p><b>How many VLANs are possible?</b> Let's work it out: 12 bits give 2¹² = <b>4096</b> values, from 0 to 4095. The two extremes are reserved (0 means “no VLAN, just a priority”, 4095 is reserved by the standard). That leaves VLANs <b>1 to 4094</b>. Plenty for a company.</p>
+<p>Since 4 bytes are added, the frame gets bigger: its maximum size goes from 1518 to 1522 bytes. And since the content has changed, the switch has to recompute the <b>FCS</b>, the check code at the end of the frame.</p>
+
+<h3>The native VLAN, briefly</h3>
+<p>On a trunk there's one exception: <b>one</b> VLAN whose frames travel <b>untagged</b>. That's the <b>native VLAN</b> (VLAN 1 by default). Any frame received without a tag on a trunk is considered to belong to the native VLAN. Originally this was for compatibility with equipment that didn't understand tags.</p>
+<p>Two rules to remember: the native VLAN must be <b>the same at both ends</b> of the trunk (otherwise untagged frames change VLAN as they cross the link, and two networks that should be separate get mixed), and for security reasons it's usually replaced with an <b>unused</b> VLAN. We'll see why in the last lesson.</p>
+
+<h3>Configuring a trunk</h3>
+<table class="cmp">
+<tr><th>Command (Cisco)</th><th>What it does</th></tr>
+<tr><td><code>interface gi0/1</code></td><td>selects the port linking the two switches</td></tr>
+<tr><td><code>switchport mode trunk</code></td><td>makes it an 802.1Q trunk (on some models that also support the old ISL, you must first enter <code>switchport trunk encapsulation dot1q</code>)</td></tr>
+<tr><td><code>switchport trunk native vlan 999</code></td><td>changes the native VLAN</td></tr>
+<tr><td><code>switchport trunk allowed vlan 10,20,30</code></td><td>limits which VLANs may cross</td></tr>
+</table>
+<p>A trunk doesn't necessarily link two switches. It's also used towards a router (next lesson), towards a server that must be present in several VLANs, or towards a <b>Wi‑Fi access point</b>: a single access point can broadcast the SSID “Staff”, tied to VLAN 10, and the SSID “Guests”, tied to VLAN 40. It tags each frame according to the SSID it arrived through.</p>
+<div class="keypoint"><b>Key points</b><ul>
+<li>A trunk carries several VLANs over a single cable. Each frame on it carries a 4-byte 802.1Q tag.</li>
+<li>The VLAN number (VID) is 12 bits: VLAN 1 to 4094.</li>
+<li>The tag is added when entering the trunk and removed when leaving: PCs never see it.</li>
+<li>The native VLAN travels untagged on the trunk; it must be identical at both ends.</li></ul></div>` },
+    {
+      id: 'intervlan', title: 'Routing between VLANs', html: () => `
+<p>VLANs separate groups, that's their job. But accounting still needs to print on the shared printer, or reach the file server, which is in another VLAN. How do you let two VLANs talk, <b>when you decide to</b>?</p>
+<p>You already know the answer, since chapter 1: two VLANs are two different IP networks, and to go from one network to another you need a <b>router</b>. The PC sees that the destination isn't in its network, it sends the packet to its <b>gateway</b>, and the gateway passes it to the other side. Nothing new in principle. The only question is: where do you put that router, and how do you connect it to the VLANs?</p>
+
+<h3>First solution: one router interface per VLAN</h3>
+<p>You can link the router to the switch with one cable per VLAN, each plugged into an access port in the right VLAN. It's simple to understand, but we're back to the cable problem: 10 VLANs, 10 cables, and a router with 10 interfaces. It's only done for 2 or 3 VLANs.</p>
+
+<h3>Second solution: router-on-a-stick</h3>
+<p>Since a trunk carries every VLAN over a single cable, why not link the router to the switch with a trunk? That's <b>router-on-a-stick</b> (named after the diagram: a router perched at the end of a single cable).</p>
+${diagRoas({ router: 'Router', sw: 'Switch', sub: 'two sub-interfaces, one physical port' })}
+<p>The router's physical interface is split into <b>sub-interfaces</b>, one per VLAN. Each behaves like a full interface, with its own IP address: the VLAN's gateway address.</p>
+<table class="cmp">
+<tr><th>Command (Cisco)</th><th>What it does</th></tr>
+<tr><td><code>interface g0/0.10</code></td><td>creates sub-interface number 10 on port G0/0</td></tr>
+<tr><td><code>encapsulation dot1Q 10</code></td><td>ties it to VLAN 10: it receives frames tagged 10 and tags 10 what it sends</td></tr>
+<tr><td><code>ip address 192.168.10.1 255.255.255.0</code></td><td>gives it VLAN 10's gateway address</td></tr>
+<tr><td><code>interface g0/0.20</code> …</td><td>same for VLAN 20, with <code>192.168.20.1</code></td></tr>
+</table>
+<p class="small">The number after the dot (.10) is free; it's the encapsulation command that actually sets the VLAN. The same number is used to keep things readable.</p>
+<p><b>Let's follow a ping</b> from PC1 (<code>192.168.10.11</code>, VLAN 10) to PC2 (<code>192.168.20.12</code>, VLAN 20):</p>
+<ol class="steps">
+<li>PC1 compares: <code>192.168.20.12</code> isn't in its network <code>192.168.10.0/24</code>. It must go through its gateway <code>192.168.10.1</code>. It does an ARP to find the gateway's MAC, in VLAN 10.</li>
+<li>It sends the packet in a frame addressed to the router's MAC. The switch sends it up the trunk with <b>tag 10</b>.</li>
+<li>The router receives it on <code>g0/0.10</code>. It checks its routing table: <code>192.168.20.0/24</code> is directly connected via <code>g0/0.20</code>.</li>
+<li>It does (if needed) an ARP in VLAN 20 to find PC2's MAC, then sends the frame back down the same cable, with <b>tag 20</b>.</li>
+<li>The switch removes the tag and delivers the frame to PC2. The reply takes the reverse path.</li>
+</ol>
+<p>So the packet crossed the same cable <b>twice</b>: once going up, once coming down. That's router-on-a-stick's limit: all inter-VLAN traffic shares a single link and goes through the router's processor. Perfect for a small organisation, not enough when there's heavy traffic between VLANs.</p>
+
+<h3>Third solution: the layer 3 switch</h3>
+<p>A <b>layer 3 switch</b> (or multilayer switch) is a switch that can also route. You create one virtual interface per VLAN on it, called an <b>SVI</b> (Switch Virtual Interface), which holds the VLAN's gateway address.</p>
+${diagL3({ l3: 'Layer 3 switch', inside: 'routing happens inside the switch' })}
+<table class="cmp">
+<tr><th>Command (Cisco)</th><th>What it does</th></tr>
+<tr><td><code>ip routing</code></td><td>turns on the switch's routing function</td></tr>
+<tr><td><code>interface vlan 10</code></td><td>creates VLAN 10's SVI</td></tr>
+<tr><td><code>ip address 192.168.10.1 255.255.255.0</code></td><td>gives it the gateway address</td></tr>
+</table>
+<p>Routing happens directly inside the switch, in specialised electronic circuits, at port speed. No more shared cable, no more detour. It's the standard solution in medium and large company networks. A router (or firewall) is still kept towards the Internet.</p>
+<table class="cmp">
+<tr><th></th><th>Router-on-a-stick</th><th>Layer 3 switch</th></tr>
+<tr><td>Hardware</td><td>a router + an ordinary switch</td><td>a pricier switch</td></tr>
+<tr><td>Performance</td><td class="ko">a single shared link, routing by the processor</td><td class="ok">hardware routing, at port speed</td></tr>
+<tr><td>Typical use</td><td>small company, lab</td><td>core of a company network</td></tr>
+</table>
+
+<h3>A checkpoint</h3>
+<p>The big advantage of sending traffic through a router is that you can <b>filter</b> it there. On the router or layer 3 switch, you add rules (access control lists, or a real firewall): “guests go to the Internet, never to accounting”, “only accounting reaches the payroll server”. That's where splitting into VLANs really pays off.</p>
+<div class="warn"><b>What about DHCP?</b><br>A DHCP request is a broadcast: it doesn't leave its VLAN. If the DHCP server is in another VLAN, it doesn't hear it. You then configure a <b>DHCP relay</b> on each VLAN's gateway: it picks up the request and forwards it to the server as unicast. The simulator doesn't support relaying: its DHCP server must be in the same network as its clients.</div>
+<div class="tryit"><b>🧪 In the simulator</b><br>The simulator doesn't support VLANs, but you can reproduce the inter-VLAN routing logic exactly: two switches (one per “VLAN”), a router with an interface in each network, gateways correctly set on the PCs. Then add a firewall rule on the router to block one direction, and check in the Exchanges tab that the packet really goes through the gateway.</div>
+<div class="keypoint"><b>Key points</b><ul>
+<li>Going from one VLAN to another = changing IP network = going through a gateway that routes.</li>
+<li>Router-on-a-stick: a trunk to the router, one sub-interface per VLAN (<code>encapsulation dot1Q</code> + IP address).</li>
+<li>Layer 3 switch: one SVI per VLAN, hardware routing, the solution for company networks.</li>
+<li>This mandatory crossing point is the ideal place to filter traffic between groups.</li></ul></div>` },
+    {
+      id: 'design', title: 'Best practices, full example, quiz and recap', html: () => `
+<p>You now have all the pieces. Let's see how they're assembled cleanly in a real company, and which settings to avoid.</p>
+
+<h3>A complete example</h3>
+<p>Back to our 80-person company, on two floors, with a small server room. Here's one possible plan.</p>
+${diagCompany({ router: 'Router / firewall', routerD: 'to the Internet', core: 'Layer 3 switch', coreD: 'gateway for every VLAN', f1: 'Floor 1', f2: 'Floor 2', srv: 'Servers', trunks: '802.1Q trunks' })}
+<table class="cmp">
+<tr><th>VLAN</th><th>Use</th><th>Subnet</th><th>Gateway (SVI)</th></tr>
+<tr><td>10</td><td>Management</td><td><code>192.168.10.0/24</code></td><td><code>192.168.10.1</code></td></tr>
+<tr><td>20</td><td>Accounting</td><td><code>192.168.20.0/24</code></td><td><code>192.168.20.1</code></td></tr>
+<tr><td>30</td><td>Technical</td><td><code>192.168.30.0/24</code></td><td><code>192.168.30.1</code></td></tr>
+<tr><td>40</td><td>Guest Wi‑Fi</td><td><code>192.168.40.0/24</code></td><td><code>192.168.40.1</code></td></tr>
+<tr><td>50</td><td>Servers</td><td><code>192.168.50.0/24</code></td><td><code>192.168.50.1</code></td></tr>
+<tr><td>99</td><td>Device administration</td><td><code>192.168.99.0/24</code></td><td><code>192.168.99.1</code></td></tr>
+<tr><td>998</td><td>Parking (unused ports)</td><td colspan="2">no address</td></tr>
+<tr><td>999</td><td>Trunks' native VLAN</td><td colspan="2">no address, no devices</td></tr>
+</table>
+<p>How to read this plan:</p>
+<ul>
+<li>The floor switches only carry the VLANs they need: floor 1 has management, accounting and Wi‑Fi access points (VLAN 40); floor 2, technical and Wi‑Fi.</li>
+<li>All floor switches connect up via a <b>trunk</b> to the central layer 3 switch, which has one SVI per VLAN and routes between them.</li>
+<li>The central switch sends Internet-bound traffic to the router / firewall, via a default route.</li>
+<li>The filtering rules express company policy: VLAN 40 (guests) only goes to the Internet; only management and accounting reach the payroll server in VLAN 50; only VLAN 99 can connect to the switches' administration interface.</li>
+<li>The DHCP server is in VLAN 50, and each VLAN's gateway acts as a DHCP relay.</li>
+</ul>
+<p><b>Example of reasoning.</b> A new accountant sets up on the 2nd floor, port 14. What needs doing? Simply set port 14 on the floor 2 switch to access mode in VLAN 20, and add VLAN 20 to the list of allowed VLANs on the floor 2 trunk. Their PC gets a <code>192.168.20.x</code> address by DHCP, and has exactly the same rights as their colleagues on the 1st floor. No cable moved.</p>
+
+<h3>Best practices</h3>
+<ul>
+<li><b>One VLAN = one subnet</b>, with meaningful numbering (VLAN 20 ↔ <code>192.168.20.0/24</code>).</li>
+<li><b>Don't leave users in VLAN 1.</b> It's the default VLAN of every port and of many management protocols: anything not configured ends up there.</li>
+<li><b>A dedicated VLAN for device administration</b> (here 99), which only administrators can reach.</li>
+<li><b>Change the native VLAN</b> to an unused VLAN (here 999), the same at both ends of every trunk.</li>
+<li><b>Disable unused ports</b> and put them in an empty “parking” VLAN: someone plugging a cable into a free socket gets nothing.</li>
+<li><b>Configure trunks explicitly</b> and disable automatic trunk negotiation (on Cisco, the DTP protocol) on access ports.</li>
+<li><b>Limit the allowed VLANs</b> on each trunk to those really needed.</li>
+</ul>
+
+<h3>Why these rules? VLAN hopping</h3>
+<p>Several of these rules protect against a family of attacks called <b>VLAN hopping</b>, whose goal is to reach a VLAN you're not allowed to be in.</p>
+<ul>
+<li><b>Switch spoofing.</b> If an access port is willing to negotiate a trunk automatically, an attacker can make their laptop pretend to be a switch, get a trunk… and access every VLAN. Countermeasure: access ports configured statically, negotiation disabled.</li>
+<li><b>Double tagging.</b> The attacker, sitting in the native VLAN, sends a frame with <b>two</b> tags: the first carries the native VLAN number, the second the victim's. The first switch removes the first tag (normal: the native VLAN travels untagged on the trunk) and forwards the frame… which still carries the second. The next switch reads it and delivers the frame into the victim's VLAN. The attack only works one way, but that's enough to send malicious packets. Countermeasure: a native VLAN where nobody is plugged in.</li>
+</ul>
+<div class="warn"><b>VLANs don't replace a firewall</b><br>VLANs separate networks, but as soon as you route between them, everything gets through unless you've added filtering rules. A guest VLAN with no rule on the gateway can reach accounting just as before.</div>
 
 <h3>Chapter recap</h3>
 <table class="cmp">
 <tr><th>Concept</th><th>In one sentence</th></tr>
-<tr><td>Redundancy</td><td>backup links to survive a failure, but they create loops</td></tr>
-<tr><td>Layer 2 loop</td><td>broadcast storm, unstable MAC table, duplicate frames (no TTL in Ethernet)</td></tr>
-<tr><td>BPDU</td><td>message between switches: root, cost, sender; sent every 2 s</td></tr>
-<tr><td>Root bridge</td><td>lowest BID: priority (32768 by default), then MAC</td></tr>
-<tr><td>Cost</td><td>depends on speed (1 Gbit/s = 4, 100 Mbit/s = 19); added up to the root</td></tr>
-<tr><td>Roles</td><td>root (one per switch), designated (one per segment), blocked / alternate (the rest)</td></tr>
-<tr><td>States</td><td>blocking → listening → learning → forwarding; 30 to 50 s in classic STP</td></tr>
-<tr><td>RSTP</td><td>same logic, alternate ports ready, direct negotiation: convergence in a second or two</td></tr>
+<tr><td>VLAN</td><td>a logical local network: one broadcast domain, one IP subnet</td></tr>
+<tr><td>Access port</td><td>a single VLAN, untagged frames, the connected device knows nothing</td></tr>
+<tr><td>Trunk</td><td>several VLANs on one cable, each frame tagged</td></tr>
+<tr><td>802.1Q</td><td>a 4-byte tag, including the 12-bit VID (VLAN 1 to 4094)</td></tr>
+<tr><td>Native VLAN</td><td>travels untagged on the trunk; change it to an unused VLAN</td></tr>
+<tr><td>Inter-VLAN routing</td><td>router-on-a-stick (sub-interfaces) or layer 3 switch (SVIs)</td></tr>
 </table>
 <div class="keypoint"><b>Key points</b><ul>
-<li>STP allows redundant links without loops, by blocking the extra ports.</li>
-<li>To work out an STP topology: elect the root, compute costs, find the root ports, then the designated ports; the rest is blocked.</li>
-<li>Choose the root bridge yourself by setting its priority.</li>
-<li>Today, RSTP is used, with protected edge ports for PCs.</li></ul></div>
-<p class="small">The simulator does not implement Spanning Tree: avoid creating switch loops in it.</p>
+<li>VLANs split a network logically without changing the cabling: fewer broadcasts, more security, flexible organisation.</li>
+<li>Going from one VLAN to another requires routing, and that's where you filter.</li>
+<li>Best practices: no users in VLAN 1, unused native VLAN, free ports disabled, trunks configured statically.</li></ul></div>
 <div data-quiz></div>`, quiz: quizEn },
   ],
 };
 
 export default {
-  id: 'stp', icon: '🔁', part: 2,
-  title: { fr: 'Boucles et Spanning Tree', en: 'Loops and Spanning Tree' },
-  summary: { fr: 'Pourquoi un câble de secours peut faire tomber tout un réseau, et comment le Spanning Tree élit une racine, calcule les chemins et bloque les liens en trop.', en: 'Why a backup cable can bring down a whole network, and how Spanning Tree elects a root, computes paths and blocks the extra links.' },
+  id: 'vlan', icon: '🧩', part: 2,
+  title: { fr: 'Les VLAN', en: 'VLANs' },
+  summary: { fr: 'Découper un même réseau en plusieurs réseaux séparés, transporter les VLAN entre switchs avec 802.1Q, et les faire communiquer quand on le décide.', en: 'Splitting one network into several separate networks, carrying VLANs between switches with 802.1Q, and letting them talk only when you decide.' },
   lessons: LESSONS,
 };

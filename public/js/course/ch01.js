@@ -210,7 +210,7 @@ ${diagRoles({ end: 'terminal', mid: 'appareils intermédiaires', client: 'PC (cl
 <li><b>Pair-à-pair</b> : chaque machine est à la fois cliente et serveuse.</li></ul></div>` },
     {
       id: 'ip', title: 'L\'adresse IP', html: () => `
-<p>L'<b>adresse IP</b> identifie un appareil (plus précisément une interface réseau) sur un réseau IP. C'est grâce à elle qu'un paquet sait où aller. Il en existe deux versions : <b>IPv4</b>, la plus répandue, qu'on étudie ici, et <b>IPv6</b>, plus récente, qu'on verra au chapitre 19.</p>
+<p>L'<b>adresse IP</b> identifie un appareil (plus précisément une interface réseau) sur un réseau IP. C'est grâce à elle qu'un paquet sait où aller. Il en existe deux versions : <b>IPv4</b>, la plus répandue, qu'on étudie ici, et <b>IPv6</b>, plus récente, qu'on verra au chapitre 20.</p>
 
 <h3>Comment elle est faite</h3>
 <p>Une adresse IPv4 s'écrit avec <b>4 nombres de 0 à 255</b> séparés par des points, par exemple <code>192.168.1.10</code>. Cette écriture s'appelle la <b>notation décimale pointée</b>. Mais pour l'ordinateur, une adresse IPv4 n'est qu'une suite de <b>32 bits</b> (des 0 et des 1). On la découpe en <b>4 octets</b> de 8 bits pour qu'elle soit lisible par un humain, et on écrit chaque octet en décimal.</p>
@@ -434,7 +434,7 @@ ${diagRoles({ end: 'end device', mid: 'intermediary devices', client: 'PC (clien
 <li><b>Peer-to-peer</b>: every machine is both client and server.</li></ul></div>` },
     {
       id: 'ip', title: 'The IP address', html: () => `
-<p>The <b>IP address</b> identifies a device (more precisely, a network interface) on an IP network. It is what tells a packet where to go. There are two versions: <b>IPv4</b>, the most widespread, which we study here, and <b>IPv6</b>, more recent, which we'll see in chapter 19.</p>
+<p>The <b>IP address</b> identifies a device (more precisely, a network interface) on an IP network. It is what tells a packet where to go. There are two versions: <b>IPv4</b>, the most widespread, which we study here, and <b>IPv6</b>, more recent, which we'll see in chapter 20.</p>
 
 <h3>How it is built</h3>
 <p>An IPv4 address is written as <b>4 numbers from 0 to 255</b> separated by dots, for example <code>192.168.1.10</code>. This is called <b>dotted decimal notation</b>. But to the computer, an IPv4 address is just a string of <b>32 bits</b> (0s and 1s). We cut it into <b>4 bytes</b> (octets) of 8 bits so humans can read it, and write each byte in decimal.</p>

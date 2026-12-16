@@ -207,7 +207,7 @@ ${diagSockets({ server: 'Serveur web', port80: 'port 80', note: 'Même destinati
 <ul><li>Alice ouvre deux onglets vers le même site. Son système donne un port différent à chacun : 49152 et 49153. Le serveur voit deux conversations distinctes.</li>
 <li>Bob utilise lui aussi le port 49152, par hasard. Aucun problème : son adresse IP est différente, donc la paire de sockets aussi.</li>
 <li>Côté serveur, les trois conversations arrivent sur le même port 80. Le serveur les distingue grâce à l'autre bout.</li></ul>
-<p>C'est comme ça qu'un serveur web répond à des milliers de visiteurs en même temps sur un seul port. Sur ton ordinateur, la commande <code>netstat -an</code> (sous Windows comme sous Linux) liste toutes les conversations en cours avec leurs deux sockets ; elle n'existe pas dans le simulateur, mais l'onglet Échanges affiche les ports de chaque paquet.</p>
+<p>C'est comme ça qu'un serveur web répond à des milliers de visiteurs en même temps sur un seul port. Sur ton ordinateur, la commande <code>netstat -an</code> (sous Windows ; sous Linux on utilise plutôt <code>ss -an</code>, voir le chapitre 15) liste toutes les conversations en cours avec leurs deux sockets ; elle n'existe pas dans le simulateur, mais l'onglet Échanges affiche les ports de chaque paquet.</p>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Un port est un numéro de 0 à 65 535. Bien connus : 0-1023 ; enregistrés : 1024-49151 ; dynamiques : 49152-65535.</li>
 <li>Le serveur écoute sur un port fixe ; le client prend un port temporaire.</li>
@@ -435,7 +435,7 @@ ${diagSockets({ server: 'Web server', port80: 'port 80', note: 'Same destination
 <ul><li>Alice opens two tabs to the same site. Her system gives each one a different port: 49152 and 49153. The server sees two separate conversations.</li>
 <li>Bob happens to use port 49152 too. No problem: his IP address is different, so the socket pair is different too.</li>
 <li>On the server side, all three conversations arrive on the same port 80. The server tells them apart by the other end.</li></ul>
-<p>That's how a web server answers thousands of visitors at once on a single port. On your computer, the <code>netstat -an</code> command (on Windows as on Linux) lists all current conversations with their two sockets; it doesn't exist in the simulator, but the Exchanges tab shows the ports of every packet.</p>
+<p>That's how a web server answers thousands of visitors at once on a single port. On your computer, the <code>netstat -an</code> command (on Windows; on Linux you'd rather use <code>ss -an</code>, see chapter 15) lists all current conversations with their two sockets; it doesn't exist in the simulator, but the Exchanges tab shows the ports of every packet.</p>
 <div class="keypoint"><b>Key points</b><ul>
 <li>A port is a number from 0 to 65,535. Well-known: 0-1023; registered: 1024-49151; dynamic: 49152-65535.</li>
 <li>The server listens on a fixed port; the client takes a temporary port.</li>

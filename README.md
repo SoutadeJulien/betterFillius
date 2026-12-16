@@ -15,7 +15,7 @@ Puis ouvre http://localhost:5173.
 ## Ce qu'on peut faire
 
 - **Mode conception** : glisser des PC, portables, serveurs, switchs et routeurs ; les relier avec l'outil Câble (touche `C`) ; configurer IP, masque, passerelle, DNS, DHCP, routes statiques ; activer des services (DNS, Web, DHCP) sur n'importe quel hôte.
-- **Mode simulation** : clic sur un appareil pour ouvrir son terminal (`ipconfig`, `ping`, `traceroute`, `arp`, `route`, `nslookup`, `dhcp`), son navigateur web, le journal des échanges (avec le détail couche par couche de chaque trame) et ses tables ARP / MAC / routage. Les paquets sont animés sur les câbles.
+- **Mode simulation** : clic sur un appareil pour ouvrir son terminal, façon Windows sur les PC et portables (`ipconfig`, `ping`, `tracert`, `arp -a`, `route print`, `nslookup`) et façon Linux sur les serveurs (`ip`, `ping`, `traceroute`, `ss`, `systemctl`, `curl`, `dig`), son navigateur web, le journal des échanges (avec le détail couche par couche de chaque trame) et ses tables ARP / MAC / routage. Les paquets sont animés sur les câbles.
 - **Protocoles simulés** : Ethernet, apprentissage MAC des switchs, ARP, IPv4 et routage (TTL, ICMP time-exceeded / unreachable), ICMP echo, UDP, DNS, DHCP (DISCOVER/OFFER/REQUEST/ACK), TCP simplifié et HTTP.
 
 ## Le panneau Claude

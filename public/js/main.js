@@ -3,7 +3,8 @@ import { Topology, TYPES } from './model.js';
 import { Sim, PROTO_COLORS } from './sim.js';
 import { Editor } from './editor.js';
 import { iconURL } from './icons.js';
-import { renderProps, DeviceWindow, Terminal, h, initTooltips } from './ui.js';
+import { renderProps, DeviceWindow, h, initTooltips } from './ui.js';
+import { createTerminal } from './linux.js';
 import { ChatPanel } from './chat.js';
 import { buildExample } from './example.js';
 import { LearnPanel } from './learn.js';
@@ -25,7 +26,7 @@ const app = {
 
   terminal(node) {
     let term = this.terminals.get(node.id);
-    if (!term) { term = new Terminal(this, node); this.terminals.set(node.id, term); }
+    if (!term) { term = createTerminal(this, node); this.terminals.set(node.id, term); }
     return term;
   },
   openDevice(node) {

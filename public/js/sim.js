@@ -357,7 +357,7 @@ export class Sim {
     if (pkt.proto === 'ICMP' && !['echo-request', 'echo-reply'].includes(pkt.payload.type)) return; // pas d'erreur sur une erreur
     if (!isValidIp(pkt.src) || pkt.src === '0.0.0.0' || !ifaceReady(inIf)) return;
     const o = pkt.payload || {};
-    this.sendIp(node, { src: inIf.ip, dst: pkt.src, proto: 'ICMP', payload: { type: kind, orig: { src: pkt.src, dst: pkt.dst, proto: pkt.proto, id: o.id, seq: o.seq, srcPort: o.srcPort } } });
+    this.sendIp(node, { src: inIf.ip, dst: pkt.src, proto: 'ICMP', payload: { type: kind, orig: { src: pkt.src, dst: pkt.dst, proto: pkt.proto, id: o.id, seq: o.seq, srcPort: o.srcPort, dstPort: o.dstPort } } });
   }
 
   deliverLocal(node, iface, pkt) {
@@ -377,7 +377,10 @@ export class Sim {
       const svc = node.services || {};
       if (u.dstPort === 53 && svc.dns?.enabled) return this.dnsServe(node, pkt);
       if (u.dstPort === 67 && svc.dhcp?.enabled) return this.dhcpServe(node, iface, pkt);
-      rt.udp.get(u.dstPort)?.(pkt);
+      const l = rt.udp.get(u.dstPort);
+      if (l) return l(pkt);
+      // port UDP fermé : réponse « port unreachable », limitée aux sondes de traceroute (ports 33434 et plus)
+      if (u.dstPort >= 33434 && u.dstPort < 33600 && !this.isBroadcastFor(node, pkt.dst)) this.icmpError(node, iface, pkt, 'port-unreachable');
       return;
     }
     if (pkt.proto === 'TCP') {
@@ -404,22 +407,22 @@ export class Sim {
   }
 
   /** Résout un nom (ou renvoie directement une IP). cb(ip, erreur) */
-  resolveName(node, name, cb) {
+  resolveName(node, name, cb, server = node.dns) {
     name = String(name || '').trim();
     if (isValidIp(name)) return cb(name);
     if (name.toLowerCase() === 'localhost') return cb('127.0.0.1');
-    if (!isValidIp(node.dns)) return cb(null, t('e.noDns', { name }), 'noDns');
+    if (!isValidIp(server)) return cb(null, t('e.noDns', { name }), 'noDns');
     const rt = this.runtime(node);
     const port = this.ephemeralPort(node), qid = Math.floor(Math.random() * 65535);
     let done = false;
     const finish = (ip, err, code) => { if (done) return; done = true; rt.udp.delete(port); this.cancel(timer); cb(ip, err, code); };
-    const timer = this.schedule(6000, () => finish(null, t('e.dnsTimeout', { ip: node.dns }), 'timeout'));
+    const timer = this.schedule(6000, () => finish(null, t('e.dnsTimeout', { ip: server }), 'timeout'));
     rt.udp.set(port, pkt => {
       const d = pkt.payload.data;
       if (d.qid !== qid) return;
-      finish(d.answer, d.answer ? null : t('e.dnsNx', { name, ip: node.dns }), d.answer ? null : 'nx');
+      finish(d.answer, d.answer ? null : t('e.dnsNx', { name, ip: server }), d.answer ? null : 'nx');
     });
-    this.sendIp(node, { dst: node.dns, proto: 'UDP', payload: { srcPort: port, dstPort: 53, data: { qid, qname: name, qtype: 'A' } } }, err => finish(null, t('e.dnsFail', { err }), 'timeout'));
+    this.sendIp(node, { dst: server, proto: 'UDP', payload: { srcPort: port, dstPort: 53, data: { qid, qname: name, qtype: 'A' } } }, err => finish(null, t('e.dnsFail', { err }), 'timeout'));
   }
 
   // ---------- DHCP ----------
@@ -490,32 +493,35 @@ export class Sim {
     if (!c) return;
     if (s.data) {
       c.ack = s.seq + s.data.length;
-      const path = (s.data.match(/^GET\s+(\S+)/) || [])[1] || '/';
+      const path = (s.data.match(/^(?:GET|HEAD)\s+(\S+)/) || [])[1] || '/';
       const ok = ['/', '/index.html'].includes(path);
       const body = ok ? node.services.http.page : `<h1>404</h1><p>${t('http.404', { path, node: node.name })}</p>`;
-      const resp = `HTTP/1.1 ${ok ? '200 OK' : '404 Not Found'}\nContent-Type: text/html\nContent-Length: ${body.length}\n\n${body}`;
+      const resp = `HTTP/1.1 ${ok ? '200 OK' : '404 Not Found'}\nContent-Type: text/html\nContent-Length: ${body.length}\n\n${s.data.startsWith('HEAD') ? '' : body}`;
       send('PSH,ACK', resp); c.seq += resp.length;
       return;
     }
     if (s.flags.includes('FIN')) { c.ack = s.seq + 1; send('FIN,ACK'); rt.tcpServer.delete(key); }
   }
 
-  /** Navigateur : DNS puis connexion TCP port 80. cb({status, html} | {error}), log(msg) */
-  httpGet(node, url, cb0, log = () => {}) {
-    const cb = r => { this.report({ type: 'http', from: node, url: String(url), ok: !r.error && /\b200\b/.test(r.status || ''), status: r.status, error: r.error, ip: r.ip }); cb0(r); };
+  /**
+   * Navigateur et curl : DNS puis connexion TCP. cb({status, html, head} | {error, code}), log(msg)
+   * code d'erreur : dns | refused | noRoute | noArp | timeout ; opts : { port, method }
+   */
+  httpGet(node, url, cb0, log = () => {}, { port: dstPort = 80, method = 'GET' } = {}) {
+    const cb = r => { this.report({ type: 'http', from: node, url: String(url), ok: !r.error && /\b200\b/.test(r.status || ''), status: r.status, error: r.error, code: r.code, ip: r.ip, port: dstPort, method }); cb0(r); };
     const m = String(url).trim().replace(/^https?:\/\//i, '').match(/^([^/:]+)(\/.*)?$/);
     if (!m) return cb({ error: t('http.badUrl') });
     const host = m[1], path = m[2] || '/';
     log(isValidIp(host) ? t('http.connecting', { host }) : t('http.resolving', { host }));
     this.resolveName(node, host, (ip, err) => {
-      if (!ip) return cb({ error: err });
+      if (!ip) return cb({ error: err, code: 'dns' });
       const rt = this.runtime(node), port = this.ephemeralPort(node);
       let seq = 1000 + Math.floor(Math.random() * 1000), ack = 0, state = 'syn-sent', done = false;
       const finish = r => { if (done) return; done = true; this.cancel(timer); cb(r); };
       const cleanup = () => rt.tcpClients.delete(port);
-      const fail = e => { cleanup(); finish({ error: e }); };
-      const timer = this.schedule(10000, () => fail(t('http.timeout', { host, ip })));
-      const send = (flags, data) => this.tcpSend(node, null, ip, port, 80, flags, seq, ack, data, fail);
+      const fail = (e, code = 'refused') => { cleanup(); finish({ error: e, code, ip }); };
+      const timer = this.schedule(10000, () => fail(t('http.timeout', { host, ip }), 'timeout'));
+      const send = (flags, data) => this.tcpSend(node, null, ip, port, dstPort, flags, seq, ack, data, fail);
       rt.tcpClients.set(port, pkt => {
         const s = pkt.payload;
         if (s.flags.includes('RST')) return fail(t('http.refused', { ip }));
@@ -523,7 +529,7 @@ export class Sim {
           ack = s.seq + 1; seq++;
           send('ACK'); state = 'established';
           log(t('http.established'));
-          const req = `GET ${path} HTTP/1.1\nHost: ${host}\n`;
+          const req = `${method} ${path} HTTP/1.1\nHost: ${host}\n`;
           this.schedule(120, () => { send('PSH,ACK', req); seq += req.length; });
           return;
         }
@@ -531,7 +537,7 @@ export class Sim {
           ack = s.seq + s.data.length;
           const [head, ...rest] = s.data.split('\n\n');
           const status = head.split('\n')[0];
-          finish({ status, html: rest.join('\n\n'), ip });
+          finish({ status, head, html: rest.join('\n\n'), ip });
           state = 'fin-wait';
           this.schedule(120, () => send('FIN,ACK'));
           return;

@@ -1,166 +1,140 @@
-// Chapitre 19 — IPv6 : format, abréviation, préfixe, types d'adresses, SLAAC/DHCPv6, NDP, cohabitation, sécurité
-import { svg, txt, box, cable, arrow, dev, bubble, zone, C } from './kit.js';
+// Chapitre 19 — Le routage dynamique : statique vs dynamique, métrique, distance administrative, RIP, OSPF, BGP, convergence
+import { svg, txt, box, cable, arrow, dev, bubble, zone, step, C } from './kit.js';
 
 // ---------- schémas ----------
 
-/** les 8 hextets, et le détail binaire du premier */
-const diagHex = L => svg(680, 210, `
-  ${['2001', '0db8', '0000', '0000', '0000', 'ff00', '0042', '8329'].map((g, i) => {
-    const x = 20 + i * 80;
-    return `${box(x, 40, 72, 44, i === 0 ? '#dbeafe' : '#f8fafc', i === 0 ? C.blue : '#cbd5e1', 8)}${txt(x + 36, 68, g, { mono: true, size: 15, weight: 700, fill: i === 0 ? C.blue : '#0f172a' })}${txt(x + 36, 28, String(i + 1), { size: 10.5, fill: C.muted })}`
-      + (i < 7 ? txt(x + 76, 68, ':', { mono: true, size: 16, weight: 700, fill: C.muted }) : '');
+const diagDyn = L => svg(680, 275, `
+  ${cable(120, 80, 340, 80)}${cable(340, 80, 560, 80)}${cable(120, 80, 230, 200)}${cable(230, 200, 450, 200)}${cable(450, 200, 560, 80)}
+  ${dev('router', 120, 80, 'R1', '', 50)}${dev('router', 340, 80, 'R2', '', 50)}${dev('router', 560, 80, 'R3', '', 50)}${dev('router', 230, 200, 'R4', '', 50)}${dev('router', 450, 200, 'R5', '', 50)}
+  ${bubble(230, 26, 210, L.b1, C.blue)}${bubble(500, 26, 220, L.b2, C.green)}
+  ${txt(340, 266, L.note, { size: 11.5, fill: C.slate })}
+`);
+
+/** les 4 missions d'un protocole de routage */
+const diagJobs = L => svg(680, 170, `
+  ${L.jobs.map((j, i) => {
+    const x = 10 + i * 170, col = [C.blue, C.teal, C.purple, C.green][i];
+    return `${box(x, 30, 150, 100, '#fff', col, 12)}${step(x + 75, 30, String(i + 1), col)}
+      ${txt(x + 75, 66, j[0], { weight: 800, size: 13, fill: col })}${txt(x + 75, 90, j[1], { size: 11 })}${txt(x + 75, 108, j[2], { size: 11 })}`
+      + (i < 3 ? arrow(x + 152, 80, x + 168, 80, 'muted', { dash: false, w: 2 }) : '');
   }).join('')}
-  <path d="M20 92 L20 102 L92 102 L92 92" fill="none" stroke="${C.blue}" stroke-width="2"/>
-  <line x1="56" y1="102" x2="56" y2="118" stroke="${C.blue}" stroke-width="2"/>
-  ${txt(30, 138, L.bin, { anchor: 'start', mono: true, size: 12, weight: 700, fill: C.blue })}
-  ${txt(340, 172, L.note1, { size: 11.5, fill: C.slate })}
-  ${txt(340, 194, L.note2, { size: 11.5, fill: C.muted, italic: true })}
+  ${txt(340, 158, L.note, { size: 11.5, fill: C.slate, italic: true })}
 `);
 
-const diagAddr = L => svg(680, 230, `
-  ${txt(340, 34, '2001:0db8:0000:0000:0000:ff00:0042:8329', { mono: true, size: 17, weight: 700 })}
-  ${txt(340, 58, L.groups, { size: 11.5, fill: C.muted })}
-  ${box(60, 76, 560, 44, '#eff6ff', '#93c5fd', 10)}${txt(340, 104, '2001:db8:0:0:0:ff00:42:8329', { mono: true, size: 15, weight: 700, fill: C.blue })}
-  ${txt(340, 140, L.rule1, { size: 11.5, fill: C.slate })}
-  ${box(160, 156, 360, 44, '#f0fdf4', '#86efac', 10)}${txt(340, 184, '2001:db8::ff00:42:8329', { mono: true, size: 15, weight: 700, fill: C.green })}
-  ${txt(340, 220, L.rule2, { size: 11.5, fill: C.slate })}
+/** deux sources proposent la même route : la distance administrative tranche */
+const diagAD = L => svg(680, 230, `
+  ${box(8, 30, 236, 60, '#eff6ff', '#93c5fd', 10)}${txt(126, 54, L.rip1, { weight: 700, size: 12, fill: C.blue })}${txt(126, 74, L.rip2, { size: 10.5, mono: true })}
+  ${box(8, 130, 236, 60, '#f0fdf4', '#86efac', 10)}${txt(126, 154, L.ospf1, { weight: 700, size: 12, fill: C.green })}${txt(126, 174, L.ospf2, { size: 10.5, mono: true })}
+  ${arrow(246, 60, 304, 100, 'blue')}${arrow(246, 160, 304, 125, 'green')}
+  ${dev('router', 340, 110, 'R1', '', 60)}
+  ${arrow(380, 110, 440, 110, 'slate', { dash: false })}
+  ${box(446, 60, 222, 100, '#fff', '#cbd5e1', 10)}${txt(557, 82, L.table, { weight: 700, size: 12 })}
+  ${txt(557, 108, '10.5.0.0/16', { mono: true, size: 12, weight: 700, fill: C.green })}${txt(557, 128, L.via, { size: 11, fill: C.slate })}${txt(557, 147, L.why, { size: 11, fill: C.green, weight: 700 })}
+  ${txt(340, 218, L.note, { size: 11.5, fill: C.slate, italic: true })}
 `);
 
-const diagSplit = L => svg(680, 150, `
-  ${box(20, 30, 320, 50, '#dbeafe', C.blue, 8)}${txt(180, 60, L.net, { weight: 700, fill: C.blue })}
-  ${box(340, 30, 320, 50, '#dcfce7', C.green, 8)}${txt(500, 60, L.host, { weight: 700, fill: C.green })}
-  ${txt(180, 104, L.netD, { size: 11.5, fill: C.slate })}${txt(500, 104, L.hostD, { size: 11.5, fill: C.slate })}
-  ${txt(340, 136, L.note, { size: 11.5, fill: C.muted, italic: true })}
+/** RIP : chaque routeur annonce sa table à ses voisins */
+const diagRip = L => svg(680, 270, `
+  ${zone(560, 60, 110, 100, C.orange, '')}${txt(615, 104, L.net, { weight: 700, fill: C.orange, mono: true, size: 11 })}${txt(615, 122, '10.3.0.0/16', { mono: true, size: 10.5, fill: C.orange })}
+  ${cable(90, 110, 470, 110)}${cable(470, 110, 560, 110)}
+  ${dev('router', 90, 110, 'R1', '', 50)}${dev('router', 280, 110, 'R2', '', 50)}${dev('router', 470, 110, 'R3', '', 50)}
+  ${arrow(450, 62, 300, 62, 'orange', { bend: 18 })}${txt(375, 36, L.ann3, { size: 11, weight: 700, fill: C.orange })}
+  ${arrow(260, 62, 110, 62, 'orange', { bend: 18 })}${txt(185, 36, L.ann2, { size: 11, weight: 700, fill: C.orange })}
+  ${[[90, L.t1], [280, L.t2], [470, L.t3]].map(([x, s]) => `${box(x - 82, 170, 164, 44, '#fff', '#cbd5e1', 8)}${txt(x, 197, s, { mono: true, size: 11 })}`).join('')}
+  ${txt(340, 250, L.note, { size: 11.5, fill: C.slate, italic: true })}
 `);
 
-/** structure typique : /48 du site, 16 bits de sous-réseau, 64 bits d'interface */
-const diagStruct = L => svg(680, 200, `
-  ${txt(140, 30, L.p1, { size: 11.5, weight: 700, fill: C.blue })}${txt(300, 30, L.p2, { size: 10.5, weight: 700, fill: C.purple })}${txt(500, 30, L.p3, { size: 11.5, weight: 700, fill: C.green })}
-  ${box(20, 42, 240, 46, '#dbeafe', C.blue, 6)}${box(260, 42, 80, 46, '#f3e8ff', C.purple, 6)}${box(340, 42, 320, 46, '#dcfce7', C.green, 6)}
-  ${txt(140, 70, '2001:0db8:acad', { mono: true, size: 13, weight: 700, fill: C.blue })}${txt(300, 70, '0001', { mono: true, size: 13, weight: 700, fill: C.purple })}${txt(500, 70, '0000:0000:0000:0010', { mono: true, size: 13, weight: 700, fill: C.green })}
-  ${txt(140, 108, L.b1, { size: 11, fill: C.slate })}${txt(300, 108, '16 bits', { size: 11, fill: C.slate })}${txt(500, 108, L.b3, { size: 11, fill: C.slate })}
-  ${txt(140, 126, L.g1, { size: 11, fill: C.muted })}${txt(300, 126, L.g2, { size: 11, fill: C.muted })}${txt(500, 126, L.g3, { size: 11, fill: C.muted })}
-  <line x1="260" y1="140" x2="260" y2="156" stroke="${C.slate}" stroke-width="2"/><line x1="340" y1="140" x2="340" y2="156" stroke="${C.slate}" stroke-width="2"/>
-  ${txt(260, 172, '/48', { mono: true, size: 12, weight: 700 })}${txt(340, 172, '/64', { mono: true, size: 12, weight: 700 })}
-  ${txt(500, 172, L.note, { size: 11, fill: C.muted, italic: true })}
+/** la boucle de routage et le comptage à l'infini */
+const diagLoop = L => svg(680, 270, `
+  ${zone(560, 50, 110, 110, C.orange, '')}${txt(615, 108, 'X', { weight: 800, size: 18, fill: C.orange })}
+  ${cable(120, 105, 400, 105)}
+  <line x1="400" y1="105" x2="560" y2="105" stroke="#94a3b8" stroke-width="5" stroke-dasharray="8 6"/>${txt(480, 114, '✘', { size: 26, weight: 800, fill: C.red })}
+  ${dev('router', 120, 105, 'R2', '', 56)}${dev('router', 400, 105, 'R3', '', 56)}
+  ${arrow(150, 66, 370, 66, 'blue', { bend: 26 })}${txt(260, 30, L.a1, { size: 11, weight: 700, fill: C.blue })}
+  ${arrow(370, 146, 150, 146, 'red', { bend: -26 })}${txt(260, 190, L.a2, { size: 11, weight: 700, fill: C.red })}
+  ${box(20, 208, 640, 34, '#fef2f2', '#fca5a5', 8)}${txt(340, 230, L.count, { mono: true, size: 11.5, weight: 700, fill: C.red })}
+  ${txt(340, 262, L.note, { size: 11.5, fill: C.slate, italic: true })}
 `);
 
-/** les adresses d'une seule interface */
-const diagAddrs = L => svg(680, 250, `
-  ${dev('laptop', 80, 110, L.pc, 'eth0', 70)}
-  ${L.rows.map(([t, a, col], i) => {
-    const y = 18 + i * 44;
-    return `${box(170, y, 500, 36, col + '12', col, 8)}${txt(184, y + 23, t, { anchor: 'start', size: 11.5, weight: 700, fill: col })}${txt(350, y + 23, a, { anchor: 'start', mono: true, size: 11.5 })}`;
+/** petit graphe pondéré pour OSPF / Dijkstra */
+const NODES = { A: [90, 140], B: [340, 58], C: [220, 236], D: [450, 216], E: [600, 120] };
+const EDGES = [['A', 'B', 10], ['A', 'C', 1], ['C', 'D', 1], ['D', 'B', 1], ['B', 'E', 1], ['D', 'E', 5]];
+const graph = (L, hl = [], cut = '') => svg(680, 300, `
+  ${EDGES.map(([a, b, c]) => {
+    const [x1, y1] = NODES[a], [x2, y2] = NODES[b], k = a + b;
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    if (k === cut) return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#94a3b8" stroke-width="4" stroke-dasharray="7 6"/>${txt(mx, my + 9, '✘', { size: 26, weight: 800, fill: C.red })}`;
+    const on = hl.includes(k);
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${on ? C.green : '#94a3b8'}" stroke-width="${on ? 7 : 4}" stroke-linecap="round"/>`
+      + `<circle cx="${mx}" cy="${my}" r="13" fill="#fff" stroke="${on ? C.green : '#94a3b8'}" stroke-width="2"/>${txt(mx, my + 4, String(c), { size: 11.5, weight: 700, fill: on ? C.green : C.slate })}`;
   }).join('')}
-  ${txt(420, 244, L.note, { size: 11, fill: C.muted, italic: true })}
-`);
-
-/** SLAAC : RS, RA, construction de l'adresse, DAD */
-const diagSlaac = L => svg(680, 270, `
-  ${cable(90, 110, 590, 110)}
-  ${dev('router', 90, 110, L.r, 'fe80::1', 60)}${dev('laptop', 590, 110, 'PC', '', 60)}
-  ${arrow(560, 72, 120, 72, 'blue', { dash: false })}${txt(340, 62, L.rs, { size: 11, weight: 700, fill: C.blue })}
-  ${arrow(120, 150, 560, 150, 'green', { dash: false })}${txt(340, 172, L.ra, { size: 11, weight: 700, fill: C.green })}
-  ${box(30, 190, 620, 34, '#f8fafc', '#cbd5e1', 8)}${txt(340, 212, L.build, { mono: true, size: 11.5, weight: 700 })}
-  ${txt(340, 250, L.dad, { size: 11.5, fill: C.slate })}
-`);
-
-/** EUI-64 pas à pas */
-const diagEui = L => svg(680, 230, `
-  ${L.rows.map(([lab, val, col], i) => {
-    const y = 34 + i * 38;
-    return `${txt(24, y, lab, { anchor: 'start', size: 11.5, weight: 700, fill: col || C.slate })}${txt(330, y, val, { anchor: 'start', mono: true, size: 13, weight: 700, fill: col || '#0f172a' })}`;
-  }).join('')}
-  <line x1="20" y1="174" x2="660" y2="174" stroke="#cbd5e1" stroke-width="2"/>
-  ${txt(340, 200, L.res, { mono: true, size: 13, weight: 700, fill: C.green })}
-  ${txt(340, 222, L.note, { size: 11, fill: C.muted, italic: true })}
-`);
-
-/** NDP : résolution d'adresse avec NS (multicast) et NA (unicast) */
-const diagNdp = L => svg(680, 300, `
-  ${dev('pc', 90, 140, 'PC1', '…:1::10', 56)}${dev('pc', 580, 60, 'PC2', '…:1::20', 50)}${dev('pc', 580, 210, 'PC3', '…:1::30', 50)}
-  ${arrow(124, 122, 548, 66, 'orange', { dash: false })}${txt(300, 70, L.ns, { size: 11, weight: 700, fill: C.orange })}
-  ${arrow(124, 156, 548, 206, 'muted')}${txt(400, 232, L.ignore, { size: 11, fill: C.muted, italic: true })}
-  ${arrow(548, 84, 128, 140, 'green', { dash: false })}${txt(350, 136, L.na, { size: 11, weight: 700, fill: C.green })}
+  ${Object.entries(NODES).map(([n, [x, y]]) => `<circle cx="${x}" cy="${y}" r="21" fill="${n === 'A' ? C.blue : '#1e293b'}" stroke="#fff" stroke-width="3"/>${txt(x, y + 5, n, { size: 15, weight: 800, fill: '#fff' })}`).join('')}
   ${txt(340, 290, L.note, { size: 11.5, fill: C.slate, italic: true })}
 `);
 
-/** double pile */
-const diagDual = L => svg(680, 240, `
-  ${box(20, 20, 240, 36, '#f8fafc', '#cbd5e1', 8)}${txt(140, 43, L.app, { size: 12, weight: 700 })}
-  ${box(20, 62, 240, 36, '#f8fafc', '#cbd5e1', 8)}${txt(140, 85, 'TCP / UDP', { size: 12, weight: 700 })}
-  ${box(20, 104, 116, 52, '#ffedd5', C.orange, 8)}${txt(78, 126, 'IPv4', { size: 12, weight: 800, fill: C.orange })}${txt(78, 144, '192.168.1.20', { mono: true, size: 10, fill: C.orange })}
-  ${box(144, 104, 116, 52, '#dbeafe', C.blue, 8)}${txt(202, 126, 'IPv6', { size: 12, weight: 800, fill: C.blue })}${txt(202, 144, '2001:db8:1::20', { mono: true, size: 10, fill: C.blue })}
-  ${box(20, 162, 240, 36, '#f8fafc', '#cbd5e1', 8)}${txt(140, 185, 'Ethernet / Wi-Fi', { size: 12, weight: 700 })}
-  ${box(320, 30, 340, 120, '#fff', '#cbd5e1', 10)}${txt(490, 54, L.dns, { size: 12, weight: 700 })}
-  ${txt(340, 82, 'A', { anchor: 'start', mono: true, size: 12, weight: 700, fill: C.orange })}${txt(400, 82, '203.0.113.80', { anchor: 'start', mono: true, size: 12 })}
-  ${txt(340, 108, 'AAAA', { anchor: 'start', mono: true, size: 12, weight: 700, fill: C.blue })}${txt(400, 108, '2001:db8:80::80', { anchor: 'start', mono: true, size: 12 })}
-  ${txt(490, 136, L.pref, { size: 11, fill: C.blue, weight: 700 })}
-  ${arrow(262, 90, 318, 90, 'slate', { dash: false })}
-  ${txt(490, 182, L.note1, { size: 11.5, fill: C.slate })}${txt(490, 202, L.note2, { size: 11.5, fill: C.slate })}
+/** OSPF en 4 étapes */
+const diagOspf = L => svg(680, 170, `
+  ${L.steps.map((s, i) => {
+    const x = 10 + i * 170, col = [C.blue, C.orange, C.purple, C.green][i];
+    return `${box(x, 26, 150, 104, col + '12', col, 12)}${step(x + 75, 26, String(i + 1), col)}
+      ${txt(x + 75, 62, s[0], { weight: 800, size: 13, fill: col })}${txt(x + 75, 86, s[1], { size: 11 })}${txt(x + 75, 104, s[2], { size: 11 })}`
+      + (i < 3 ? arrow(x + 152, 78, x + 168, 78, 'muted', { dash: false, w: 2 }) : '');
+  }).join('')}
+  ${txt(340, 158, L.note, { size: 11.5, fill: C.slate, italic: true })}
 `);
 
-/** NAT64 + DNS64 */
-const diagNat64 = L => svg(680, 250, `
-  ${zone(10, 50, 250, 150, C.blue, L.z6)}${zone(420, 50, 250, 150, C.orange, L.z4)}
-  ${cable(90, 140, 340, 140)}${cable(340, 140, 590, 140)}
-  ${dev('laptop', 90, 140, L.phone, '2001:db8:1::5', 54)}${dev('router', 340, 140, 'NAT64', '', 58)}${dev('server', 590, 140, L.srv, '192.0.2.10', 54)}
-  ${arrow(120, 100, 310, 100, 'blue', { dash: false })}${txt(215, 90, '→ 64:ff9b::c000:20a', { mono: true, size: 10.5, weight: 700, fill: C.blue })}
-  ${arrow(370, 100, 560, 100, 'orange', { dash: false })}${txt(465, 90, '→ 192.0.2.10', { mono: true, size: 10.5, weight: 700, fill: C.orange })}
-  ${bubble(340, 30, 400, L.dns64, C.purple)}
-  ${txt(340, 236, L.note, { size: 11.5, fill: C.slate, italic: true })}
+const diagCompare = L => svg(680, 200, `
+  ${box(20, 20, 310, 160, '#eff6ff', '#93c5fd', 12)}${txt(175, 46, 'RIP', { weight: 800, fill: C.blue, size: 15 })}${txt(175, 70, L.rip1, { size: 11.5 })}${txt(175, 92, L.rip2, { size: 11.5 })}${txt(175, 114, L.rip3, { size: 11.5, fill: C.muted })}${txt(175, 150, L.ripA, { size: 11.5, weight: 700, fill: C.blue })}
+  ${box(350, 20, 310, 160, '#f0fdf4', '#86efac', 12)}${txt(505, 46, 'OSPF', { weight: 800, fill: C.green, size: 15 })}${txt(505, 70, L.o1, { size: 11.5 })}${txt(505, 92, L.o2, { size: 11.5 })}${txt(505, 114, L.o3, { size: 11.5, fill: C.muted })}${txt(505, 150, L.oA, { size: 11.5, weight: 700, fill: C.green })}
 `);
 
-/** pare-feu sans NAT */
-const diagFw = L => svg(680, 250, `
-  ${zone(440, 20, 230, 190, C.green, L.lan)}
-  ${cable(90, 115, 300, 115)}${cable(300, 115, 520, 70)}${cable(300, 115, 520, 170)}
-  ${dev('server', 90, 115, 'Internet', '', 56)}${dev('router', 300, 115, L.fw, '', 60)}
-  ${dev('pc', 560, 70, '', '2001:db8:acad:1::20', 46)}${dev('pc', 560, 170, '', '2001:db8:acad:1::30', 46)}
-  ${arrow(130, 70, 262, 70, 'red', { dash: false })}${txt(190, 48, L.in, { size: 11, weight: 700, fill: C.red })}${txt(272, 76, '✘', { size: 20, weight: 800, fill: C.red })}
-  ${arrow(262, 165, 130, 165, 'green', { dash: false })}${txt(196, 186, L.back, { size: 11, weight: 700, fill: C.green })}
-  ${txt(340, 238, L.note, { size: 11.5, fill: C.slate, italic: true })}
+/** systèmes autonomes : IGP dedans, BGP entre eux */
+const diagAS = L => svg(680, 250, `
+  ${zone(10, 30, 200, 170, C.blue, 'AS 65001')}${zone(240, 30, 200, 170, C.purple, 'AS 65002')}${zone(470, 30, 200, 170, C.green, 'AS 65003')}
+  ${cable(60, 140, 160, 140)}${cable(290, 140, 390, 140)}${cable(520, 140, 620, 140)}
+  <line x1="160" y1="140" x2="290" y2="140" stroke="${C.orange}" stroke-width="5"/><line x1="390" y1="140" x2="520" y2="140" stroke="${C.orange}" stroke-width="5"/>
+  ${dev('router', 60, 140, '', '', 42)}${dev('router', 160, 140, '', '', 42)}${dev('router', 290, 140, '', '', 42)}${dev('router', 390, 140, '', '', 42)}${dev('router', 520, 140, '', '', 42)}${dev('router', 620, 140, '', '', 42)}
+  ${txt(110, 80, L.igp1, { size: 11, weight: 700, fill: C.blue })}${txt(340, 80, L.igp2, { size: 11, weight: 700, fill: C.purple })}${txt(570, 80, L.igp3, { size: 11, weight: 700, fill: C.green })}
+  ${txt(225, 124, 'BGP', { size: 12, weight: 800, fill: C.orange })}${txt(455, 124, 'BGP', { size: 12, weight: 800, fill: C.orange })}
+  ${txt(340, 228, L.note, { size: 11.5, fill: C.slate, italic: true })}
+`);
+
+/** chronologie d'une convergence OSPF */
+const diagTimeline = L => svg(680, 180, `
+  <line x1="40" y1="60" x2="640" y2="60" stroke="#cbd5e1" stroke-width="4"/>
+  ${L.ev.map((e, i) => {
+    const x = 70 + i * 135, col = i === 0 ? C.red : i === 4 ? C.green : C.orange;
+    return `${step(x, 60, String(i + 1), col)}${txt(x, 36, e[0], { size: 11, weight: 700, fill: col })}${txt(x, 96, e[1], { size: 11 })}${txt(x, 114, e[2], { size: 11 })}`;
+  }).join('')}
+  ${txt(340, 160, L.note, { size: 11.5, fill: C.slate, italic: true })}
 `);
 
 // ---------- quiz ----------
 
-const quizAbbrFr = [
-  { q: 'Comment abréger 2001:0db8:0000:0000:0000:0000:0000:0001 ?', a: ['2001:db8::1', '2001:db8:1', '2001::db8::1'], ok: 0, why: 'On enlève les zéros en tête de chaque groupe, puis on remplace la plus longue suite de groupes nuls par « :: ». On n\'a le droit de mettre « :: » qu\'une seule fois.' },
-  { q: 'Que vaut le groupe « 0100 » une fois abrégé ?', a: ['1', '100', '01'], ok: 1, why: 'On ne supprime que les zéros de tête, jamais ceux qui suivent un autre chiffre. 0100 devient 100.' },
-  { q: 'Combien de groupes nuls le « :: » remplace-t-il dans 2001:db8:a::12 ?', a: ['1', '2', '4'], ok: 2, why: 'Il reste 4 groupes écrits (2001, db8, a, 12). Comme une adresse en compte 8, le « :: » en remplace 8 − 4 = 4.' },
-  { q: 'Pourquoi 2001::1::5 est-elle invalide ?', a: ['Parce qu\'elle contient trop de chiffres', 'Parce qu\'avec deux « :: » on ne peut pas savoir combien de zéros va chaque côté', 'Parce qu\'une adresse ne peut pas finir par 5'], ok: 1, why: 'Il manque 5 groupes en tout, mais rien ne dit comment les répartir entre les deux « :: ». L\'adresse serait ambiguë, donc c\'est interdit.' },
+const quizProtoFr = [
+  { q: 'OSPF choisit le chemin…', a: ['avec le moins de routeurs, quel que soit le débit', 'le moins coûteux, en tenant compte du débit des liens', 'au hasard'], ok: 1, why: 'Chaque lien a un coût lié à son débit. OSPF calcule le chemin dont la somme des coûts est la plus faible, quitte à traverser plus de routeurs.' },
+  { q: 'Quel protocole relie entre eux les systèmes autonomes d\'Internet ?', a: ['RIP', 'OSPF', 'BGP'], ok: 2, why: 'RIP et OSPF sont des IGP, utilisés à l\'intérieur d\'une organisation. Entre organisations, c\'est BGP, le seul EGP utilisé aujourd\'hui.' },
+  { q: 'Un « système autonome », c\'est…', a: ['un routeur qui fonctionne sans configuration', 'un ensemble de réseaux géré par une même organisation, avec sa propre politique de routage', 'un réseau sans accès à Internet'], ok: 1, why: 'Un opérateur, une grande entreprise ou une université peut avoir son propre AS, identifié par un numéro (ASN).' },
 ];
-const quizAbbrEn = [
-  { q: 'How do you shorten 2001:0db8:0000:0000:0000:0000:0000:0001?', a: ['2001:db8::1', '2001:db8:1', '2001::db8::1'], ok: 0, why: 'Drop leading zeros in each group, then replace the longest run of zero groups with “::”. You may use “::” only once.' },
-  { q: 'What does the group “0100” become once shortened?', a: ['1', '100', '01'], ok: 1, why: 'Only leading zeros are dropped, never those after another digit. 0100 becomes 100.' },
-  { q: 'How many zero groups does “::” stand for in 2001:db8:a::12?', a: ['1', '2', '4'], ok: 2, why: '4 groups are written (2001, db8, a, 12). Since an address has 8, “::” stands for 8 − 4 = 4.' },
-  { q: 'Why is 2001::1::5 invalid?', a: ['Because it has too many digits', 'Because with two “::” you can\'t tell how many zeros go on each side', 'Because an address can\'t end in 5'], ok: 1, why: '5 groups are missing in total, but nothing says how to split them between the two “::”. The address would be ambiguous, so it\'s forbidden.' },
-];
-
-const quizTypesFr = [
-  { q: 'Une adresse qui commence par fe80: est…', a: ['une adresse globale, joignable depuis Internet', 'une adresse lien-local, valable seulement sur le réseau local', 'une adresse multicast'], ok: 1, why: 'fe80::/10 est la plage lien-local. Toute interface IPv6 en a une, et les routeurs ne la transmettent jamais vers un autre réseau.' },
-  { q: 'Quel est l\'équivalent IPv6 de 127.0.0.1 ?', a: ['::', '::1', 'ff02::1'], ok: 1, why: '::1 est l\'adresse de bouclage. « :: » tout court est l\'adresse non spécifiée, et ff02::1 le groupe multicast de tous les nœuds.' },
-  { q: 'Comment IPv6 joint-il tous les appareils d\'un réseau local, sans broadcast ?', a: ['Il ne peut pas', 'Avec le groupe multicast ff02::1', 'Avec l\'adresse ffff:ffff:…'], ok: 1, why: 'Le broadcast n\'existe plus. Le groupe multicast ff02::1 (tous les nœuds) le remplace quand on veut vraiment parler à tout le monde.' },
-];
-const quizTypesEn = [
-  { q: 'An address starting with fe80: is…', a: ['a global address, reachable from the Internet', 'a link-local address, valid only on the local network', 'a multicast address'], ok: 1, why: 'fe80::/10 is the link-local range. Every IPv6 interface has one, and routers never forward it to another network.' },
-  { q: 'What is the IPv6 equivalent of 127.0.0.1?', a: ['::', '::1', 'ff02::1'], ok: 1, why: '::1 is the loopback address. Plain “::” is the unspecified address, and ff02::1 the all-nodes multicast group.' },
-  { q: 'How does IPv6 reach every device on a local network, without broadcast?', a: ['It can\'t', 'With the multicast group ff02::1', 'With the address ffff:ffff:…'], ok: 1, why: 'Broadcast is gone. The multicast group ff02::1 (all nodes) replaces it when you really need to talk to everyone.' },
+const quizProtoEn = [
+  { q: 'OSPF picks the path…', a: ['with the fewest routers, regardless of speed', 'with the lowest cost, taking link speed into account', 'at random'], ok: 1, why: 'Each link has a cost linked to its speed. OSPF computes the path whose total cost is lowest, even if it crosses more routers.' },
+  { q: 'Which protocol connects the Internet\'s autonomous systems to each other?', a: ['RIP', 'OSPF', 'BGP'], ok: 2, why: 'RIP and OSPF are IGPs, used inside one organisation. Between organisations it\'s BGP, the only EGP in use today.' },
+  { q: 'An “autonomous system” is…', a: ['a router that works without configuration', 'a set of networks run by a single organisation, with its own routing policy', 'a network without Internet access'], ok: 1, why: 'An operator, a large company or a university can have its own AS, identified by a number (ASN).' },
 ];
 
 const quizFr = [
-  { q: 'Pourquoi IPv6 rend-il le NAT inutile en principe ?', a: ['Parce qu\'il y a assez d\'adresses pour donner une adresse globale à chaque appareil', 'Parce qu\'IPv6 n\'utilise pas de routeurs', 'Parce qu\'IPv6 est chiffré'], ok: 0, why: 'Avec 2¹²⁸ adresses, plus besoin de partager une adresse publique. Le pare-feu, lui, reste indispensable.' },
-  { q: 'En IPv6, qui remplace ARP pour trouver l\'adresse MAC d\'un voisin ?', a: ['DHCPv6', 'NDP, avec les messages NS et NA', 'DNS'], ok: 1, why: 'NDP joue le même rôle qu\'ARP, avec des messages ICMPv6 envoyés en multicast plutôt qu\'en broadcast.' },
-  { q: 'Avec SLAAC, d\'où l\'appareil tire-t-il le préfixe de son réseau ?', a: ['D\'un serveur DHCPv6 obligatoirement', 'Du message RA envoyé par le routeur', 'De son adresse MAC'], ok: 1, why: 'Le routeur annonce le préfixe (par exemple un /64) dans ses Router Advertisements. L\'appareil y ajoute lui-même son identifiant d\'interface.' },
-  { q: 'Ton réseau passe en double pile, mais tu n\'as écrit des règles de pare-feu que pour IPv4. Quel est le risque ?', a: ['Aucun, IPv6 est sûr par nature', 'Le trafic IPv6 peut passer sans filtrage', 'IPv4 cesse de fonctionner'], ok: 1, why: 'Les deux protocoles sont filtrés séparément. Oublier IPv6, c\'est laisser une porte grande ouverte à côté d\'une porte bien fermée.' },
-  { q: 'Un téléphone sur un réseau uniquement IPv6 veut joindre un site qui n\'a qu\'une adresse IPv4. Quelle technique l\'aide ?', a: ['NAT64 avec DNS64', 'Le split horizon', 'L\'adresse lien-local'], ok: 0, why: 'DNS64 fabrique une adresse IPv6 qui contient l\'adresse IPv4 du site, et le routeur NAT64 traduit les paquets entre les deux mondes.' },
+  { q: 'Un câble entre deux routeurs est coupé. Avec uniquement des routes statiques…', a: ['les routeurs trouvent un autre chemin tout seuls', 'il faut corriger les routes à la main'], ok: 1, why: 'Une route statique ne change jamais d\'elle-même. C\'est le principal intérêt du routage dynamique : s\'adapter aux pannes.' },
+  { q: 'Un routeur apprend 10.5.0.0/16 par RIP (distance administrative 120) et par OSPF (110). Laquelle installe-t-il ?', a: ['Celle de RIP, car elle a moins de sauts', 'Celle d\'OSPF, car sa distance administrative est plus faible', 'Les deux, en alternance'], ok: 1, why: 'Les métriques de RIP et d\'OSPF ne se comparent pas. Le routeur départage les sources avec la distance administrative : la plus petite gagne.' },
+  { q: 'Pour RIP, une métrique de 16 signifie…', a: ['16 routeurs à traverser', 'réseau injoignable', 'débit de 16 Mbit/s'], ok: 1, why: 'RIP s\'arrête à 15 sauts. 16 joue le rôle de l\'« infini » : c\'est ce qui met fin au comptage à l\'infini.' },
+  { q: 'Que fait le split horizon ?', a: ['Il interdit de réannoncer une route par l\'interface par laquelle on l\'a apprise', 'Il partage le réseau en zones', 'Il double la vitesse des mises à jour'], ok: 0, why: 'R2 ne renvoie pas à R3 une route qu\'il tient de R3. Cela empêche la boucle la plus simple, entre deux voisins.' },
+  { q: 'Après une panne, la convergence est terminée quand…', a: ['le câble est réparé', 'tous les routeurs ont de nouveau des tables cohérentes avec la nouvelle topologie', 'le premier routeur a vu la panne'], ok: 1, why: 'Tant que tous les routeurs n\'ont pas la même vision, des paquets peuvent se perdre ou tourner en boucle. Une convergence rapide limite cette période.' },
 ];
 const quizEn = [
-  { q: 'Why does IPv6 make NAT unnecessary in principle?', a: ['Because there are enough addresses to give every device a global one', 'Because IPv6 doesn\'t use routers', 'Because IPv6 is encrypted'], ok: 0, why: 'With 2¹²⁸ addresses there\'s no need to share a public address. A firewall, though, remains essential.' },
-  { q: 'In IPv6, what replaces ARP for finding a neighbour\'s MAC address?', a: ['DHCPv6', 'NDP, with NS and NA messages', 'DNS'], ok: 1, why: 'NDP does the same job as ARP, using ICMPv6 messages sent by multicast rather than broadcast.' },
-  { q: 'With SLAAC, where does a device get its network prefix from?', a: ['Necessarily from a DHCPv6 server', 'From the RA message sent by the router', 'From its MAC address'], ok: 1, why: 'The router announces the prefix (for example a /64) in its Router Advertisements. The device adds its own interface identifier.' },
-  { q: 'Your network goes dual stack, but you only wrote firewall rules for IPv4. What\'s the risk?', a: ['None, IPv6 is safe by nature', 'IPv6 traffic may get through unfiltered', 'IPv4 stops working'], ok: 1, why: 'The two protocols are filtered separately. Forgetting IPv6 means leaving a door wide open next to a well-locked one.' },
-  { q: 'A phone on an IPv6-only network wants to reach a site that only has an IPv4 address. Which technique helps?', a: ['NAT64 with DNS64', 'Split horizon', 'The link-local address'], ok: 0, why: 'DNS64 builds an IPv6 address containing the site\'s IPv4 address, and the NAT64 router translates packets between the two worlds.' },
+  { q: 'A cable between two routers is cut. With static routes only…', a: ['the routers find another path by themselves', 'you must fix the routes by hand'], ok: 1, why: 'A static route never changes by itself. That\'s the main benefit of dynamic routing: adapting to failures.' },
+  { q: 'A router learns 10.5.0.0/16 through RIP (administrative distance 120) and through OSPF (110). Which one does it install?', a: ['The RIP one, because it has fewer hops', 'The OSPF one, because its administrative distance is lower', 'Both, taking turns'], ok: 1, why: 'RIP and OSPF metrics can\'t be compared. The router settles it between sources with the administrative distance: the lowest wins.' },
+  { q: 'For RIP, a metric of 16 means…', a: ['16 routers to cross', 'network unreachable', '16 Mbit/s of bandwidth'], ok: 1, why: 'RIP stops at 15 hops. 16 plays the role of “infinity”: that\'s what ends the count to infinity.' },
+  { q: 'What does split horizon do?', a: ['It forbids advertising a route back out of the interface it was learned on', 'It splits the network into areas', 'It doubles the update speed'], ok: 0, why: 'R2 doesn\'t send back to R3 a route it got from R3. This prevents the simplest loop, between two neighbours.' },
+  { q: 'After a failure, convergence is over when…', a: ['the cable is repaired', 'every router again has tables consistent with the new topology', 'the first router has noticed the failure'], ok: 1, why: 'Until every router shares the same view, packets may be lost or loop around. Fast convergence keeps that window short.' },
 ];
 
 // ---------- leçons ----------
@@ -168,549 +142,417 @@ const quizEn = [
 const LESSONS = {
   fr: [
     {
-      id: 'why', title: 'Pourquoi IPv6, et à quoi ressemble une adresse', html: () => `
-<p class="lead">Une adresse IPv4 fait 32 bits. Ça donne 2³², soit environ 4,3 milliards d'adresses. Au début des années 1980, quand IPv4 a été normalisé, ça paraissait inépuisable : il n'y avait que quelques centaines d'ordinateurs connectés. Aujourd'hui, il y a plus de téléphones que d'humains, sans compter les ordinateurs, les télés, les montres et les caméras connectées.</p>
-<h3>L'épuisement d'IPv4</h3>
-<p>Et encore, les 4,3 milliards ne sont pas tous utilisables : des plages entières sont réservées (les adresses privées, le multicast, 127.0.0.0/8…). Les adresses publiques sont distribuées par l'IANA à cinq registres régionaux, qui les distribuent aux opérateurs. L'IANA a donné ses derniers blocs en <b>2011</b>. Le registre européen, le RIPE NCC, a distribué son tout dernier bloc en <b>2019</b>. Aujourd'hui, une adresse IPv4 publique s'achète sur un marché, à plusieurs dizaines de dollars pièce.</p>
-<p>Comment Internet a-t-il tenu ? Avec des rustines :</p>
-<ul>
-<li><b>Les adresses privées et le NAT</b> (chapitre 12) : toute ta maison partage une seule adresse publique.</li>
-<li><b>Le CGNAT</b> : certains opérateurs vont plus loin et partagent une même adresse publique entre <b>plusieurs clients</b>. Ça marche, mais ça complique les jeux en ligne, l'hébergement d'un serveur chez soi, et l'identification des abus.</li>
-</ul>
-<p>Ces rustines cassent un principe d'origine d'Internet : que n'importe quel appareil puisse en joindre un autre directement. <b>IPv6</b>, normalisé dans les années 1990 (première version en 1995), règle le problème à la racine.</p>
-<h3>128 bits : un nombre qui donne le vertige</h3>
-<p>Une adresse IPv6 fait <b>128 bits</b> au lieu de 32. Attention, ça ne fait pas 4 fois plus d'adresses : chaque bit ajouté <b>double</b> le nombre de possibilités. On passe de 2³² à 2¹²⁸, soit environ 3,4 × 10³⁸ adresses, c'est-à-dire 340 milliards de milliards de milliards de milliards. Assez pour donner des milliards d'adresses à chaque être humain sans jamais en manquer.</p>
-<h3>Le format : 8 hextets en hexadécimal</h3>
-<p>Écrire 128 bits en décimal pointé donnerait 16 nombres, illisible. On utilise donc l'<b>hexadécimal</b> (chiffres 0 à 9 puis a à f, chaque chiffre valant 4 bits). L'adresse est découpée en <b>8 groupes de 16 bits</b>, appelés <b>hextets</b>, de 4 chiffres hexadécimaux chacun, séparés par « : ».</p>
-${diagHex({ bin: '2001 = 0010 0000 0000 0001  (4 chiffres × 4 bits = 16 bits)', note1: '8 hextets × 16 bits = 128 bits. Les lettres a à f s\'écrivent de préférence en minuscules.', note2: '2001:db8::/32 est une plage réservée à la documentation : idéale pour les exemples.' })}
-<p>Pour lire un hextet en binaire, on convertit chaque chiffre séparément : <code>2</code> = 0010, <code>0</code> = 0000, <code>0</code> = 0000, <code>1</code> = 0001. Et <code>d</code> = 13 = 1101, <code>b</code> = 11 = 1011, <code>8</code> = 1000, donc <code>0db8</code> = 0000 1101 1011 1000. Pas besoin de le faire tous les jours, mais savoir que <b>1 chiffre hexadécimal = 4 bits</b> te servira pour les préfixes.</p>
+      id: 'why', title: 'Statique ou dynamique : pourquoi laisser les routeurs décider', html: () => `
+<p class="lead">Au chapitre 5, tu as écrit les routes à la main. Avec deux routeurs, ça se fait en deux minutes. Mais imagine une entreprise avec cinquante routeurs répartis sur plusieurs sites, et des liaisons qui tombent en panne de temps en temps. Qui va recalculer toutes les tables, à trois heures du matin, quand un câble est arraché par une pelleteuse ?</p>
+<p>Le <b>routage dynamique</b> répond : les routeurs eux-mêmes. Au lieu de recevoir leurs routes d'un humain, ils discutent entre eux avec un <b>protocole de routage</b>, et chacun en déduit sa table.</p>
+${diagDyn({ b1: 'R1 : « je connais 10.1.0.0 »', b2: 'R3 : « moi, 10.3.0.0 »', note: 'Les routeurs s\'annoncent leurs réseaux et construisent leurs tables tout seuls.' })}
+<h3>Les deux approches, honnêtement comparées</h3>
+<p>Le routage dynamique n'est pas « mieux » dans l'absolu. Chacun a ses forces, et les vrais réseaux mélangent presque toujours les deux.</p>
 <table class="cmp">
-<tr><th></th><th>IPv4</th><th>IPv6</th></tr>
-<tr><td>Taille</td><td>32 bits</td><td>128 bits</td></tr>
-<tr><td>Écriture</td><td>4 nombres décimaux : <code>192.168.1.20</code></td><td>8 hextets hexadécimaux : <code>2001:db8::20</code></td></tr>
-<tr><td>Nombre d'adresses</td><td>environ 4,3 milliards</td><td>environ 3,4 × 10³⁸</td></tr>
-<tr><td>Partie réseau</td><td>masque ou préfixe (/24)</td><td>préfixe uniquement (/64)</td></tr>
+<tr><th></th><th>Routes statiques</th><th>Routage dynamique</th></tr>
+<tr><td>Mise en place</td><td class="ok">Très simple sur un petit réseau</td><td class="ko">Il faut comprendre et configurer un protocole</td></tr>
+<tr><td>Quand un lien tombe</td><td class="ko">Rien ne change : il faut intervenir à la main</td><td class="ok">Les routeurs trouvent un autre chemin tout seuls</td></tr>
+<tr><td>Quand le réseau grandit</td><td class="ko">Le travail explose : chaque nouveau réseau touche tous les routeurs</td><td class="ok">On déclare le réseau sur un routeur, les autres l'apprennent</td></tr>
+<tr><td>Ressources</td><td class="ok">Aucune : pas de calcul, pas de trafic en plus</td><td class="ko">Du processeur, de la mémoire et un peu de bande passante pour les annonces</td></tr>
+<tr><td>Sécurité, prévisibilité</td><td class="ok">Le chemin est exactement celui que tu as écrit</td><td class="ko">Un routeur mal configuré (ou malveillant) peut annoncer n'importe quoi, d'où l'authentification des annonces</td></tr>
 </table>
-<p>IPv6 en a profité pour simplifier l'en-tête des paquets : il a une taille fixe de 40 octets, le champ TTL s'appelle désormais <b>Hop Limit</b> (même rôle), et les routeurs ne fragmentent plus les paquets en chemin.</p>
-<div class="reallife"><b>🏡 Tu l'utilises sans doute déjà</b><br>La plupart des box et des réseaux mobiles fonctionnent en IPv6 en plus d'IPv4. Environ la moitié des utilisateurs de Google s'y connectent en IPv6, et la France fait partie des pays les plus avancés. Dans les réglages Wi‑Fi de ton téléphone, tu trouveras peut-être une adresse qui commence par <code>2a01:</code> ou <code>fe80:</code>.</div>
-<p>Ces adresses ont l'air effrayantes, mais rassure-toi : tu ne les tapes presque jamais. Le DNS et la configuration automatique s'en chargent. Il faut quand même savoir les lire et les abréger, c'est l'objet de la leçon suivante.</p>` },
-    {
-      id: 'abbrev', title: 'Abréger une adresse IPv6 (et la reconstituer)', html: () => `
-<p class="lead">Écrire <code>2001:0db8:0000:0000:0000:ff00:0042:8329</code> en entier, c'est long et on se trompe vite. Deux règles permettent de raccourcir. Elles sont simples, mais il faut les appliquer avec rigueur, et surtout savoir faire le chemin inverse.</p>
-${diagAddr({ groups: '8 groupes de 4 chiffres hexadécimaux, séparés par « : »', rule1: '① on supprime les zéros en tête de chaque groupe', rule2: '② on remplace UNE suite de groupes nuls par « :: »' })}
-<h3>Règle 1 : les zéros de tête</h3>
-<p>Dans chaque hextet, on peut supprimer les zéros <b>du début</b>, comme on écrit 42 et pas 0042. Donc <code>0db8</code> → <code>db8</code>, <code>0042</code> → <code>42</code>, <code>0000</code> → <code>0</code>. Mais on ne touche jamais aux zéros qui suivent un autre chiffre : <code>0100</code> → <code>100</code> (et surtout pas <code>1</code>), <code>2010</code> reste <code>2010</code>.</p>
-<h3>Règle 2 : le double deux-points</h3>
-<p>Une suite d'un ou plusieurs hextets entièrement nuls peut être remplacée par <code>::</code>. Mais <b>une seule fois</b> par adresse. Sinon, à la lecture, on ne saurait pas combien de zéros mettre de chaque côté.</p>
-<p>Les bonnes pratiques (RFC 5952), pour que tout le monde écrive la même chose :</p>
-<ul>
-<li>on met le <code>::</code> sur la <b>plus longue</b> suite de groupes nuls ;</li>
-<li>en cas d'égalité, sur la <b>première</b> ;</li>
-<li>on ne l'utilise pas pour un seul groupe nul : la forme serait comprise, mais la RFC 5952 l'interdit dans l'écriture recommandée ;</li>
-<li>on écrit les lettres en minuscules.</li>
-</ul>
-<h3>Exemples : de la forme complète à la forme courte</h3>
-<table class="cmp">
-<tr><th>Forme complète</th><th>Forme courte</th><th>Remarque</th></tr>
-<tr><td><code>2001:0db8:0000:0000:0000:ff00:0042:8329</code></td><td><code>2001:db8::ff00:42:8329</code></td><td>3 groupes nuls d'affilée</td></tr>
-<tr><td><code>fe80:0000:0000:0000:0204:61ff:fe9d:f156</code></td><td><code>fe80::204:61ff:fe9d:f156</code></td><td>0204 → 204</td></tr>
-<tr><td><code>2001:0db8:0000:0001:0000:0000:0000:0001</code></td><td><code>2001:db8:0:1::1</code></td><td>le :: va sur la suite de 3, pas sur le 0 isolé</td></tr>
-<tr><td><code>2001:0db8:0000:0000:0001:0000:0000:0001</code></td><td><code>2001:db8::1:0:0:1</code></td><td>égalité 2 contre 2 : la première</td></tr>
-<tr><td><code>2001:0db8:0aaa:0001:0000:0000:0000:0100</code></td><td><code>2001:db8:aaa:1::100</code></td><td>0100 → 100, pas 1</td></tr>
-<tr><td><code>ff02:0000:0000:0000:0000:0000:0000:0002</code></td><td><code>ff02::2</code></td><td>tous les routeurs du lien</td></tr>
-<tr><td><code>0000:0000:0000:0000:0000:0000:0000:0001</code></td><td><code>::1</code></td><td>le bouclage</td></tr>
-<tr><td><code>0000:0000:0000:0000:0000:0000:0000:0000</code></td><td><code>::</code></td><td>l'adresse non spécifiée</td></tr>
-</table>
-<h3>Le chemin inverse : reconstituer l'adresse complète</h3>
-<p>C'est là qu'on se trompe le plus. La méthode, toujours la même :</p>
+<p>En pratique : une route statique pour la sortie unique d'un petit site (c'est exactement ce que fait ta box avec sa route par défaut), et un protocole dynamique dès qu'il y a plusieurs chemins possibles ou beaucoup de réseaux.</p>
+<h3>Ce que fait concrètement un protocole de routage</h3>
+<p>Quel que soit le protocole, il remplit toujours les quatre mêmes missions :</p>
+${diagJobs({ jobs: [['Découvrir', 'trouver ses voisins', 'et leurs réseaux'], ['Maintenir', 'tenir la table à jour', 'au fil des changements'], ['Choisir', 'garder le meilleur', 'chemin par réseau'], ['Converger', 'se remettre d\'accord', 'après une panne']], note: 'Tout cela se passe entre routeurs, avant même qu\'un seul de tes paquets ne passe.' })}
 <ol class="steps">
-<li><b>Compter</b> les groupes écrits, de part et d'autre du <code>::</code>.</li>
-<li>Le <code>::</code> remplace <b>8 moins ce nombre</b> de groupes de <code>0000</code>.</li>
-<li>Remettre chaque groupe sur 4 chiffres en ajoutant des zéros <b>devant</b>.</li>
-</ol>
-<p>Exemple : <code>2001:db8:a::12</code>. Groupes écrits : 2001, db8, a, 12, soit 4. Le <code>::</code> vaut donc 8 − 4 = 4 groupes nuls. Résultat : <code>2001:0db8:000a:0000:0000:0000:0000:0012</code>.</p>
-<p>Exemple : <code>fe80::1:2</code>. Groupes écrits : fe80, 1, 2, soit 3. Il manque 5 groupes : <code>fe80:0000:0000:0000:0000:0000:0001:0002</code>.</p>
-<p>Exemple : <code>2001:db8:0:1::1</code>. Groupes écrits : 2001, db8, 0, 1, 1, soit 5. Il manque 3 groupes : <code>2001:0db8:0000:0001:0000:0000:0000:0001</code>.</p>
-<div class="warn"><b>Les trois erreurs classiques</b><br>① Mettre deux <code>::</code> : <code>2001::1::5</code> est invalide, car on ne sait pas répartir les 5 groupes manquants. ② Supprimer des zéros de fin : <code>0db8</code> devient <code>db8</code>, mais <code>ab00</code> reste <code>ab00</code>. ③ Mal compter les groupes en reconstituant : vérifie toujours que tu arrives à 8.</div>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>Règle 1 : on supprime les zéros de tête de chaque hextet, jamais les autres.</li>
-<li>Règle 2 : une seule suite de groupes nuls devient <code>::</code>, de préférence la plus longue.</li>
-<li>Pour reconstituer : le <code>::</code> vaut 8 moins le nombre de groupes écrits.</li></ul></div>
-<div data-quiz></div>`, quiz: quizAbbrFr },
-    {
-      id: 'diff', title: 'Le préfixe et le fameux /64', html: () => `
-<p class="lead">En IPv4, tu as passé du temps avec les masques : 255.255.255.0, /24, /26… Bonne nouvelle : en IPv6, la logique est la même, mais en plus simple. Il n'y a plus de masque en décimal pointé : on écrit uniquement la <b>longueur de préfixe</b>, et dans l'immense majorité des cas, c'est <b>/64</b>.</p>
-${diagSplit({ net: '64 premiers bits : le réseau', host: '64 derniers bits : l\'appareil', netD: 'donné par l\'opérateur et le routeur', hostD: 'souvent choisi par l\'appareil lui-même', note: 'On écrit le préfixe comme en IPv4 : 2001:db8:acad:1::/64' })}
-<h3>Pourquoi /64 partout ?</h3>
-<p>Sur un réseau local IPv6, la règle est : <b>64 bits pour le réseau, 64 bits pour l'interface</b>. Ça peut sembler du gâchis (2⁶⁴, c'est 18 milliards de milliards d'adresses pour un seul réseau local !), mais c'est voulu. La configuration automatique, qu'on verra plus loin, a besoin de ces 64 bits pour que chaque appareil fabrique lui-même son adresse sans risque de collision. Fini, donc, les calculs de sous-réseaux pour économiser trois adresses : en IPv6, on ne manque jamais d'adresses dans un réseau.</p>
-<h3>La structure d'une adresse globale</h3>
-<p>Une adresse globale se lit généralement en trois parties :</p>
-${diagStruct({ p1: 'Préfixe de routage global', p2: 'Sous-réseau', p3: 'Identifiant d\'interface', b1: '48 bits', b3: '64 bits', g1: 'attribué par l\'opérateur au site', g2: 'choisi par toi', g3: 'l\'appareil sur le réseau', note: 'Ici : 2001:db8:acad:1::10/64' })}
-<ul>
-<li>Le <b>préfixe de routage global</b> est attribué par l'opérateur à ton site. Une entreprise reçoit souvent un /48. Un particulier reçoit selon les opérateurs un /56, parfois un /48 ou seulement un /64.</li>
-<li>L'<b>identifiant de sous-réseau</b> est à toi : c'est lui qui distingue tes différents réseaux locaux.</li>
-<li>L'<b>identifiant d'interface</b> désigne l'appareil, comme la partie hôte en IPv4.</li>
-</ul>
-<h3>Exemple travaillé : découper un /48</h3>
-<p>Ton entreprise reçoit <code>2001:db8:acad::/48</code>. Les 48 premiers bits, c'est-à-dire les 3 premiers hextets (3 × 16 = 48), sont fixés. Le 4e hextet, 16 bits, est à toi pour numéroter tes réseaux :</p>
-<ul>
-<li><code>2001:db8:acad:1::/64</code> pour le réseau des bureaux ;</li>
-<li><code>2001:db8:acad:2::/64</code> pour le Wi‑Fi invités ;</li>
-<li><code>2001:db8:acad:10::/64</code> pour les serveurs…</li>
-</ul>
-<p>Avec 16 bits, tu as 2¹⁶ = <b>65 536 sous-réseaux</b> possibles, de <code>0</code> à <code>ffff</code>, chacun pouvant contenir 2⁶⁴ adresses. Compare avec IPv4, où l'on découpait un /24 en quatre /26 de 62 machines.</p>
-<h3>Lire un préfixe</h3>
-<p>Comme 1 chiffre hexadécimal = 4 bits, un préfixe multiple de 16 tombe pile sur un hextet : /16 = 1 hextet, /32 = 2, /48 = 3, /64 = 4. Exemple : l'adresse <code>2001:db8:acad:12:a1b2::5/64</code> appartient au réseau <code>2001:db8:acad:12::/64</code> (on garde les 4 premiers hextets, et on met le reste à zéro).</p>
-<p>Et <code>2001:db8:acad:12::1/64</code> et <code>2001:db8:acad:13::1/64</code>, même réseau ? Non : leur 4e hextet diffère (12 et 13). Il leur faut un routeur pour communiquer, exactement comme deux adresses IPv4 de réseaux différents.</p>
-<div class="warn"><b>Préfixe ≠ masque</b> : en IPv6, on n'écrit jamais de masque du genre <code>ffff:ffff:ffff:ffff::</code>. On note toujours <code>/64</code> derrière l'adresse ou le réseau.</div>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>Un réseau local IPv6 est en /64 : 64 bits de réseau, 64 bits d'identifiant d'interface.</li>
-<li>Typiquement : /48 pour le site (opérateur), 16 bits de sous-réseau (toi), 64 bits d'interface.</li>
-<li>/16, /32, /48, /64 correspondent à 1, 2, 3, 4 hextets.</li></ul></div>` },
-    {
-      id: 'types', title: 'Les types d\'adresses IPv6', html: () => `
-<p class="lead">En IPv4, un PC a en général une seule adresse. En IPv6, c'est normal qu'une même interface en ait <b>plusieurs à la fois</b>, chacune avec un rôle précis. Pour s'y retrouver, il faut savoir reconnaître les types d'adresses à leur début.</p>
-<table class="cmp">
-<tr><th>Type</th><th>Plage</th><th>Commence par</th><th>À quoi ça sert</th><th>Équivalent IPv4</th></tr>
-<tr><td><b>Unicast globale</b></td><td><code>2000::/3</code></td><td>2 ou 3</td><td>joignable sur tout Internet</td><td>adresse publique</td></tr>
-<tr><td><b>Lien-local</b></td><td><code>fe80::/10</code></td><td>fe80</td><td>communiquer sur le réseau local uniquement</td><td>un peu 169.254.x.x</td></tr>
-<tr><td><b>Locale unique (ULA)</b></td><td><code>fc00::/7</code></td><td>fd (en pratique)</td><td>réseau interne, non routé sur Internet</td><td>10.0.0.0/8, 192.168.0.0/16…</td></tr>
-<tr><td><b>Multicast</b></td><td><code>ff00::/8</code></td><td>ff</td><td>envoyer à un groupe d'appareils</td><td>224.0.0.0/4</td></tr>
-<tr><td><b>Bouclage</b></td><td><code>::1/128</code></td><td>::1</td><td>parler à soi-même</td><td>127.0.0.1</td></tr>
-<tr><td><b>Non spécifiée</b></td><td><code>::/128</code></td><td>::</td><td>« pas encore d'adresse »</td><td>0.0.0.0</td></tr>
-</table>
-<h3>L'unicast globale</h3>
-<p>C'est l'adresse « normale », routable sur Internet. Toutes celles distribuées aujourd'hui sont dans <code>2000::/3</code> : elles commencent par 2 ou 3. Les adresses françaises commencent souvent par <code>2a01:</code>, <code>2a02:</code> ou <code>2001:</code>. Chaque appareil peut avoir la sienne, d'où la fin du NAT.</p>
-<h3>Le lien-local : toujours là, et indispensable</h3>
-<p>Dès qu'IPv6 est activé sur une interface, elle se fabrique une adresse en <code>fe80::</code>, sans routeur ni serveur. Elle ne sert que sur le <b>lien</b> (le réseau local) : les routeurs ne la transmettent jamais ailleurs. Contrairement à 169.254.x.x en IPv4, qui signale une panne de DHCP, l'adresse lien-local est normale et essentielle : c'est avec elle que les appareils font leurs échanges NDP, et ta <b>passerelle par défaut</b> est presque toujours l'adresse lien-local du routeur (par exemple <code>fe80::1</code>).</p>
-<p class="small">Comme toutes les interfaces ont une adresse en fe80::, il faut parfois préciser laquelle utiliser : <code>ping fe80::1%eth0</code> sous Linux, ou <code>fe80::1%12</code> sous Windows (le numéro de l'interface).</p>
-<h3>La locale unique (ULA)</h3>
-<p>Pour un réseau purement interne (des machines qui n'ont pas besoin d'Internet, un labo), on peut utiliser <code>fc00::/7</code>. En pratique, on prend <code>fd00::/8</code> suivi de 40 bits tirés au hasard, pour que deux entreprises qui fusionnent n'aient pas les mêmes adresses. C'est l'équivalent des adresses privées, mais sans intention de NAT derrière.</p>
-<h3>Le multicast remplace le broadcast</h3>
-<p>Grande nouveauté : <b>il n'y a plus d'adresse de broadcast</b> en IPv6. Le broadcast dérange tous les appareils du réseau, même ceux que le message ne concerne pas : chacun doit l'ouvrir pour s'en rendre compte. Le <b>multicast</b> s'adresse à un groupe, et seuls les membres du groupe le traitent. Deux groupes à connaître :</p>
-<ul>
-<li><code>ff02::1</code> : tous les nœuds du lien (l'équivalent le plus proche du broadcast) ;</li>
-<li><code>ff02::2</code> : tous les routeurs du lien.</li>
-</ul>
-<p class="small">Il existe aussi l'<b>anycast</b> : la même adresse est donnée à plusieurs serveurs, et le réseau t'envoie vers le plus proche. C'est très utilisé par les grands serveurs DNS publics.</p>
-<h3>Toutes ces adresses sur une seule carte réseau</h3>
-${diagAddrs({ pc: 'Portable', rows: [['Lien-local', 'fe80::9c4f:2e1a:77b0:51d3', C.teal], ['Globale (stable)', '2001:db8:acad:1:9c4f:2e1a:77b0:51d3', C.blue], ['Globale (temporaire)', '2001:db8:acad:1:5e21:a07c:3b9d:e842', C.blue], ['Locale unique', 'fd12:3456:789a:1::25', C.purple], ['Groupes écoutés', 'ff02::1 · ff02::1:ffb0:51d3 · …', C.orange]], note: 'Une seule interface, cinq lignes : c\'est tout à fait normal en IPv6.' })}
-<div class="keypoint"><b>À retenir</b><ul>
-<li>2 ou 3 au début : globale. fe80 : lien-local. fd : locale unique. ff : multicast. ::1 : bouclage. :: : non spécifiée.</li>
-<li>Toute interface IPv6 a une adresse lien-local, et c'est normal d'en avoir plusieurs autres.</li>
-<li>Plus de broadcast : le multicast (ff02::1, ff02::2…) le remplace.</li></ul></div>
-<div data-quiz></div>`, quiz: quizTypesFr },
-    {
-      id: 'config', title: 'Obtenir une adresse : SLAAC et DHCPv6', html: () => `
-<p class="lead">En IPv4, un PC obtient son adresse par DHCP (chapitre 7), ou à la main. En IPv6, il existe une troisième voie, très élégante : l'appareil <b>fabrique lui-même</b> son adresse à partir d'une information donnée par le routeur. C'est <b>SLAAC</b>, la configuration automatique sans état.</p>
-<h3>SLAAC pas à pas</h3>
-${diagSlaac({ r: 'Routeur', rs: '① RS vers ff02::2 : « Il y a un routeur ici ? »', ra: '② RA vers ff02::1 : « Le préfixe est 2001:db8:acad:1::/64 »', build: '③ 2001:db8:acad:1::/64 + identifiant = 2001:db8:acad:1:21a:2bff:fe3c:4d5e', dad: '④ DAD : « Quelqu\'un utilise déjà cette adresse ? » Personne ne répond : elle est à moi.' })}
-<ol class="steps">
-<li>Au démarrage, le PC se donne son adresse lien-local, puis envoie un <b>Router Solicitation</b> (RS) au groupe de tous les routeurs, <code>ff02::2</code>.</li>
-<li>Le routeur répond par un <b>Router Advertisement</b> (RA) vers <code>ff02::1</code>. Il y annonce le préfixe du réseau (un /64), et sa propre adresse lien-local, qui deviendra la <b>passerelle par défaut</b>. Les routeurs envoient aussi des RA d'eux-mêmes, régulièrement.</li>
-<li>Le PC colle au préfixe un <b>identifiant d'interface</b> de 64 bits, qu'il choisit lui-même.</li>
-<li>Avant de l'utiliser, il vérifie que personne d'autre ne l'a déjà : c'est la <b>détection d'adresse dupliquée</b> (DAD), faite avec un message NDP.</li>
-</ol>
-<p>Pas de serveur, pas de bail à suivre : d'où le « sans état ». Le routeur ne sait même pas quelles adresses sont utilisées.</p>
-<h3>L'identifiant d'interface : EUI-64 ou aléatoire</h3>
-<p>Comment le PC choisit-il ses 64 bits ? Historiquement, avec la méthode <b>EUI-64</b>, qui part de l'adresse MAC (48 bits) pour en faire 64 bits. Voyons-la sur la MAC <code>00:1a:2b:3c:4d:5e</code> :</p>
-${diagEui({ rows: [['Adresse MAC (48 bits)', '00:1a:2b : 3c:4d:5e'], ['① On la coupe en deux', '001a2b | 3c4d5e'], ['② On insère fffe au milieu', '001a2b fffe 3c4d5e', C.purple], ['③ On inverse le 7e bit : 00 → 02', '021a2b fffe 3c4d5e', C.orange]], res: 'Identifiant : 021a:2bff:fe3c:4d5e → s\'écrit 21a:2bff:fe3c:4d5e', note: 'Pourquoi 00 → 02 ? 00 = 0000 0000, et le 7e bit en partant de la gauche passe à 1 : 0000 0010 = 02.' })}
-<p>Résultat : <code>2001:db8:acad:1:21a:2bff:fe3c:4d5e</code>. Astuce : un <code>ff:fe</code> au milieu de l'identifiant trahit presque toujours une adresse EUI-64.</p>
-<p>Problème : la MAC d'une carte ne change en principe jamais. Ton téléphone aurait le même identifiant dans chaque café, chaque hôtel, chaque réseau, et les sites pourraient te suivre à la trace. C'est pourquoi les systèmes modernes (Windows, macOS, iOS, Android, la plupart des Linux) utilisent par défaut des identifiants <b>aléatoires</b> : une adresse stable mais différente sur chaque réseau, plus des <b>adresses temporaires</b> qui changent régulièrement et servent pour les connexions sortantes. EUI-64 reste courant sur les routeurs et pour l'adresse lien-local de certains équipements.</p>
-<h3>DHCPv6, avec ou sans état</h3>
-<p>SLAAC donne une adresse et une passerelle, et le RA peut aussi annoncer un serveur DNS (option RDNSS, ajoutée plus tard). Mais s'il faut d'autres options, ou si l'administrateur veut contrôler précisément qui a quelle adresse ? C'est là qu'intervient <b>DHCPv6</b>. Des indicateurs (drapeaux) dans le RA disent aux appareils quelle méthode utiliser :</p>
-<table class="cmp">
-<tr><th>Méthode</th><th>Adresse</th><th>DNS et autres options</th><th>Passerelle</th></tr>
-<tr><td><b>SLAAC seul</b></td><td>fabriquée par l'appareil</td><td>annoncés dans le RA (option RDNSS)</td><td>le RA</td></tr>
-<tr><td><b>SLAAC + DHCPv6 sans état</b> (drapeau O)</td><td>fabriquée par l'appareil</td><td>serveur DHCPv6</td><td>le RA</td></tr>
-<tr><td><b>DHCPv6 avec état</b> (drapeau M)</td><td>attribuée par le serveur DHCPv6, qui tient la liste des baux</td><td>serveur DHCPv6</td><td>le RA</td></tr>
-</table>
-<div class="warn"><b>Un détail qui surprend</b> : même avec DHCPv6 avec état, la passerelle par défaut ne vient <b>jamais</b> du DHCPv6. Elle vient toujours du Router Advertisement. Pas de RA, pas de passerelle.</div>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>SLAAC : le routeur annonce le préfixe (RA), l'appareil ajoute son identifiant d'interface et vérifie qu'il est unique (DAD).</li>
-<li>Identifiant : EUI-64 (dérivé de la MAC, avec fffe au milieu) ou aléatoire (le choix par défaut aujourd'hui, pour la vie privée).</li>
-<li>DHCPv6 sans état : options seulement. Avec état : il attribue aussi l'adresse. La passerelle vient toujours du RA.</li></ul></div>
-<p class="small">Le simulateur ne gère que l'IPv4 : tu peux y revoir le DHCP classique (DORA) avec la commande <code>dhcp</code>, et comparer avec ce que fait SLAAC sans serveur.</p>` },
-    {
-      id: 'ndp', title: 'NDP, le remplaçant d\'ARP', html: () => `
-<p class="lead">Tu te souviens d'ARP (chapitre 3) ? Pour envoyer une trame à une machine de son réseau, un PC doit connaître son adresse MAC, et il la demande par un broadcast : « Qui a 192.168.1.20 ? ». En IPv6, il n'y a plus de broadcast, donc plus d'ARP. C'est <b>NDP</b> (Neighbor Discovery Protocol) qui prend le relais, et il fait bien plus.</p>
-<h3>Cinq messages ICMPv6</h3>
-<p>NDP n'est pas un protocole à part : ce sont des messages <b>ICMPv6</b>, la version IPv6 d'ICMP (le protocole de ping).</p>
-<table class="cmp">
-<tr><th>Message</th><th>Qui l'envoie, vers qui</th><th>À quoi il sert</th></tr>
-<tr><td><b>RS</b> Router Solicitation</td><td>un hôte → <code>ff02::2</code></td><td>« Y a-t-il un routeur ? »</td></tr>
-<tr><td><b>RA</b> Router Advertisement</td><td>un routeur → <code>ff02::1</code> (ou l'hôte)</td><td>préfixe, passerelle, méthode de configuration</td></tr>
-<tr><td><b>NS</b> Neighbor Solicitation</td><td>un hôte → groupe multicast ciblé</td><td>« Quelle est ta MAC ? » ; sert aussi à la DAD</td></tr>
-<tr><td><b>NA</b> Neighbor Advertisement</td><td>l'hôte visé → le demandeur</td><td>« Ma MAC, c'est celle-ci »</td></tr>
-<tr><td><b>Redirect</b></td><td>un routeur → un hôte</td><td>« Pour cette destination, il y a mieux que moi »</td></tr>
-</table>
-<p>RS et RA, tu les as vus avec SLAAC. NS et NA font le travail d'ARP.</p>
-<h3>La résolution d'adresse, exemple travaillé</h3>
-<p>PC1 (<code>2001:db8:acad:1::10</code>) veut envoyer un paquet à PC2 (<code>2001:db8:acad:1::20</code>), sur le même réseau. Il lui faut la MAC de PC2.</p>
-${diagNdp({ ns: 'NS vers ff02::1:ff00:20 : « Ta MAC ? »', ignore: 'PC3 n\'est pas dans ce groupe : sa carte ignore la trame', na: 'NA en unicast : « Ma MAC, c\'est … »', note: 'Seul l\'appareil concerné est dérangé, contrairement au broadcast d\'ARP.' })}
-<ol class="steps">
-<li>Plutôt que d'envoyer à tout le monde, PC1 envoie son NS à un groupe multicast très ciblé : l'<b>adresse multicast de nœud sollicité</b>. Elle se construit avec <code>ff02::1:ff</code> suivi des <b>24 derniers bits</b> de l'adresse cherchée.</li>
-<li>Pour <code>…::20</code>, les 24 derniers bits valent <code>00:0020</code>, donc le groupe est <code>ff02::1:ff00:20</code>. Au niveau Ethernet, la trame part vers la MAC multicast <code>33:33:ff:00:00:20</code>.</li>
-<li>Chaque appareil s'abonne automatiquement au groupe correspondant à ses propres adresses. PC2 est dans <code>ff02::1:ff00:20</code>. PC3, dont l'adresse finit par 30, ne l'est pas : sa carte réseau jette la trame sans même déranger le système.</li>
-<li>PC2 répond par un <b>NA</b> en unicast, avec sa MAC.</li>
-<li>PC1 range l'information dans son <b>cache des voisins</b>, l'équivalent de la table ARP.</li>
-</ol>
-<p>Pour afficher ce cache : <code>netsh interface ipv6 show neighbors</code> sous Windows, ou <code>ip -6 neigh</code> sous Linux. C'est l'équivalent IPv6 de <code>arp -a</code>, que tu connais déjà.</p>
-<h3>ARP et NDP côte à côte</h3>
-<table class="cmp">
-<tr><th></th><th>ARP (IPv4)</th><th>NDP (IPv6)</th></tr>
-<tr><td>Envoi de la question</td><td>broadcast : tout le monde la reçoit</td><td>multicast ciblé : presque personne d'autre</td></tr>
-<tr><td>Transport</td><td>protocole à part, directement dans Ethernet</td><td>messages ICMPv6, dans IPv6</td></tr>
-<tr><td>Rôles</td><td>trouver une MAC</td><td>trouver une MAC, trouver le routeur, apprendre le préfixe, détecter les doublons, rediriger</td></tr>
-<tr><td>Table</td><td>table ARP</td><td>cache des voisins</td></tr>
-</table>
-<div class="warn"><b>Ne bloque jamais tout ICMPv6</b> : en IPv4, certains administrateurs bloquaient ICMP « par sécurité ». En IPv6, c'est une erreur grave : sans les messages NDP, plus de résolution d'adresse, plus de routeur, plus rien. On filtre ICMPv6 finement, on ne le coupe pas.</div>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>NDP remplace ARP, avec des messages ICMPv6 : RS et RA (routeurs), NS et NA (voisins), Redirect.</li>
-<li>La question NS part vers l'adresse multicast de nœud sollicité : ff02::1:ff + les 24 derniers bits de l'adresse cherchée.</li>
-<li>Le résultat va dans le cache des voisins, l'équivalent de la table ARP.</li></ul></div>
-<p class="small">Dans le simulateur, l'onglet Échanges montre les requêtes ARP en broadcast. Regarde-les en te rappelant qu'en IPv6 la même question ne serait reçue que par la machine visée.</p>` },
-    {
-      id: 'transition', title: 'Faire cohabiter IPv4 et IPv6', html: () => `
-<p class="lead">On ne peut pas éteindre IPv4 un lundi matin et allumer IPv6 à la place : des milliards d'appareils et de sites ne parlent encore qu'IPv4. Et les deux protocoles ne sont pas compatibles : un appareil qui ne parle qu'IPv6 ne peut pas joindre directement un appareil qui ne parle qu'IPv4. La transition dure donc depuis des années, avec trois grandes techniques.</p>
-<h3>1. La double pile : parler les deux langues</h3>
-<p>C'est la solution la plus répandue, et sans doute celle de ta box. Chaque appareil a <b>une adresse IPv4 et une adresse IPv6</b>, et utilise l'une ou l'autre selon la destination.</p>
-${diagDual({ app: 'Navigateur', dns: 'Réponse DNS pour www.exemple.fr', pref: 'les deux existent : IPv6 est essayé en premier', note1: 'Le DNS a deux types d\'enregistrement : A pour IPv4, AAAA pour IPv6.', note2: 'Si IPv6 échoue ou traîne, le navigateur bascule en IPv4.' })}
-<p>Comment l'appareil choisit-il ? Grâce au DNS. Tu connais les enregistrements <b>A</b> (chapitre 6), qui donnent une adresse IPv4. Il existe aussi les enregistrements <b>AAAA</b> (« quad A »), qui donnent une adresse IPv6. Si un nom a les deux, les systèmes modernes essaient IPv6 en premier. Si la connexion n'a pas abouti après un court délai (250 ms recommandées par la RFC 8305), ils lancent aussi IPv4 en parallèle, et gardent la connexion qui s'établit la première. Cette technique s'appelle <b>Happy Eyeballs</b> : elle évite qu'un IPv6 mal configuré rende un site lent.</p>
-<p>Avantage : simple et robuste. Inconvénient : il faut tout gérer deux fois (adressage, routage, pare-feu), et on ne libère aucune adresse IPv4.</p>
-<h3>2. Les tunnels : traverser un réseau qui ne connaît pas IPv6</h3>
-<p>Imagine deux sites en IPv6, reliés par un réseau qui ne parle qu'IPv4. On peut <b>encapsuler</b> chaque paquet IPv6 dans un paquet IPv4 : le paquet IPv6 voyage comme une simple donnée, et il est déballé à l'autre bout. C'est le même principe que l'encapsulation des couches que tu connais. Il en existe plusieurs variantes (6in4, 6rd, que certains opérateurs ont utilisé pour offrir IPv6 rapidement à leurs abonnés…). Les tunnels sont pratiques pour démarrer, mais ajoutent un en-tête, donc réduisent un peu la taille utile des paquets, et compliquent le dépannage.</p>
-<h3>3. NAT64 : faire parler un monde IPv6 avec un monde IPv4</h3>
-<p>Certains réseaux, notamment chez plusieurs opérateurs mobiles, sont désormais <b>uniquement en IPv6</b>. Mais comment joindre un vieux site qui n'a qu'une adresse IPv4 ? Avec deux complices :</p>
-${diagNat64({ z6: 'Réseau IPv6 uniquement', z4: 'Internet IPv4', phone: 'Téléphone', srv: 'Vieux site', dns64: 'DNS64 : « ce site n\'a pas d\'AAAA ? Je t\'en fabrique un »', note: 'L\'adresse IPv4 192.0.2.10 est cachée dans les 32 derniers bits : c0.00.02.0a.' })}
-<ol class="steps">
-<li>Le téléphone demande l'adresse du site. Le site n'a qu'un enregistrement A : <code>192.0.2.10</code>.</li>
-<li>Le serveur <b>DNS64</b> fabrique alors un faux AAAA : le préfixe spécial <code>64:ff9b::/96</code> suivi de l'adresse IPv4 en hexadécimal. 192 = c0, 0 = 00, 2 = 02, 10 = 0a, ce qui donne <code>64:ff9b::c000:20a</code>.</li>
-<li>Le téléphone envoie ses paquets IPv6 vers cette adresse. Ils arrivent au routeur <b>NAT64</b>, qui reconnaît le préfixe, extrait l'adresse IPv4, et traduit le paquet en IPv4 (un peu comme le NAT du chapitre 12, qui traduisait des adresses privées en publique).</li>
-<li>Les réponses font le chemin inverse.</li>
+<li><b>Découvrir les réseaux distants.</b> Chaque routeur connaît d'office ses réseaux directement connectés. Il les annonce à ses voisins, qui les annoncent aux leurs, et ainsi de suite.</li>
+<li><b>Maintenir les tables.</b> Un réseau qui apparaît, un lien qui tombe, un routeur qui redémarre : les annonces changent, et les tables suivent.</li>
+<li><b>Choisir le meilleur chemin.</b> S'il y a deux façons d'atteindre un réseau, le protocole compare leur <b>métrique</b> (leçon suivante) et ne garde que la meilleure dans la table.</li>
+<li><b>Converger.</b> On dit qu'un réseau a <b>convergé</b> quand tous les routeurs ont une vision cohérente de la topologie. Entre la panne et la convergence, des paquets peuvent se perdre : plus la convergence est rapide, mieux c'est.</li>
 </ol>
 <div class="keypoint"><b>À retenir</b><ul>
-<li><b>Double pile</b> : chaque appareil a les deux adresses. Le DNS (A et AAAA) aide à choisir, IPv6 en priorité.</li>
-<li><b>Tunnels</b> : de l'IPv6 encapsulé dans de l'IPv4 pour traverser un réseau qui ne connaît pas IPv6.</li>
-<li><b>NAT64 + DNS64</b> : un réseau 100 % IPv6 peut quand même joindre les sites IPv4.</li></ul></div>
-<p class="small">Le DNS du simulateur ne gère que les enregistrements A, puisqu'il ne fait que de l'IPv4.</p>` },
+<li>Un protocole de routage ne transporte pas tes données. Il sert seulement aux routeurs à <b>remplir leur table</b>. Le transfert des paquets fonctionne ensuite exactement comme tu l'as appris au chapitre 5.</li>
+<li>Statique : simple, léger, prévisible, mais figé. Dynamique : s'adapte et passe à l'échelle, mais demande des ressources et de la rigueur.</li>
+<li>On combine souvent les deux : dynamique à l'intérieur, une route par défaut statique vers la sortie.</li></ul></div>
+<p class="small">Le simulateur ne gère que les routes statiques : ce chapitre est théorique. Les tables que tu as remplies à la main sont exactement ce qu'un protocole dynamique remplirait tout seul.</p>` },
     {
-      id: 'secu', title: 'Sécurité sans NAT, et bilan du chapitre', html: () => `
-<p class="lead">Une question revient souvent : « Si tous mes appareils ont une adresse publique, n'importe qui sur Internet peut les attaquer ? » La réponse courte : oui, si rien ne les protège. Et c'est justement le rôle du pare-feu.</p>
-<h3>Le NAT n'a jamais été un dispositif de sécurité</h3>
-<p>Avec IPv4, le NAT de ta box avait un effet secondaire agréable : une connexion entrante non sollicitée ne savait pas vers quel appareil aller, donc elle était abandonnée. Beaucoup de gens en ont conclu que « le NAT protège ». En réalité, c'était un hasard du mécanisme, pas une vraie protection. En IPv6, sans NAT, cet effet disparaît. La protection doit être <b>voulue</b> : c'est un <b>pare-feu à états</b>.</p>
-${diagFw({ lan: 'Réseau local IPv6', fw: 'Pare-feu', in: 'connexion entrante non sollicitée', back: 'réponses aux connexions sortantes', note: 'Par défaut : tout ce qui sort est permis, et seules les réponses peuvent revenir.' })}
-<p>La politique de base, celle des box grand public, ressemble à ceci :</p>
-<ol class="steps">
-<li>Autoriser tout le trafic sortant du réseau local.</li>
-<li>Autoriser le trafic entrant qui est une <b>réponse</b> à une connexion sortante (le pare-feu s'en souvient : c'est l'« état »).</li>
-<li>Autoriser les messages ICMPv6 nécessaires (NDP sur le lien, « paquet trop grand », éventuellement le ping).</li>
-<li>Refuser tout le reste en entrée, sauf ce qu'on ouvre explicitement (par exemple le port 443 vers un serveur web précis).</li>
-</ol>
-<p>C'est exactement la logique du pare-feu à états que tu as manipulé dans le simulateur sur le routeur, appliquée à IPv6. La différence, c'est qu'il n'y a plus de redirection de port à configurer : on autorise directement l'adresse globale du serveur.</p>
-<h3>Les pièges propres à IPv6</h3>
+      id: 'metric', title: 'Métrique et distance administrative : comment le routeur choisit', html: () => `
+<p class="lead">Dès qu'il y a plusieurs chemins, une question se pose : lequel prendre ? Et une autre, plus sournoise : que faire si deux sources d'information différentes proposent chacune leur route vers le même réseau ? Deux notions y répondent, et on les confond souvent.</p>
+<h3>La métrique : comparer deux chemins d'un même protocole</h3>
+<p>La <b>métrique</b> est une note que le protocole donne à chaque chemin. Plus elle est petite, meilleur est le chemin. Chaque protocole a sa façon de calculer :</p>
 <ul>
-<li><b>La double pile oubliée</b> : les règles IPv4 et IPv6 sont séparées. Un pare-feu soigné en IPv4 et ouvert en IPv6, c'est une porte blindée à côté d'une fenêtre ouverte. Et IPv6 est souvent activé par défaut sur les systèmes, même si personne ne l'a configuré.</li>
-<li><b>Les faux RA</b> : n'importe quel appareil du réseau local peut envoyer un Router Advertisement et se faire passer pour le routeur, puis voir passer tout le trafic. Les switchs d'entreprise proposent une protection appelée <b>RA Guard</b>, qui n'accepte les RA que sur les ports des vrais routeurs.</li>
-<li><b>ICMPv6 coupé</b> : on l'a vu, bloquer tout ICMPv6 casse IPv6.</li>
-<li><b>Le traçage</b> : les identifiants EUI-64 révèlent la MAC. D'où les adresses aléatoires et temporaires.</li>
+<li><b>RIP</b> compte les <b>sauts</b>, c'est-à-dire le nombre de routeurs à traverser. Simple, mais aveugle : une liaison lente à 2 Mbit/s compte autant qu'une fibre à 10 Gbit/s.</li>
+<li><b>OSPF</b> additionne un <b>coût</b> par lien, calculé à partir de la bande passante : plus le lien est rapide, plus son coût est faible.</li>
+<li>D'autres protocoles, comme EIGRP chez Cisco, combinent plusieurs critères (bande passante, délai).</li>
 </ul>
-<p>Un point rassurant : un réseau /64 contient tellement d'adresses qu'il est impossible de le balayer adresse par adresse comme on le fait en IPv4. Mais ce n'est pas une protection : les attaquants trouvent les adresses autrement (DNS, journaux, adresses prévisibles comme <code>::1</code>). Et contrairement à une idée répandue, IPv6 n'est pas chiffré par nature : IPsec existe pour IPv4 comme pour IPv6, et n'est pas activé automatiquement.</p>
+<p>Prenons un exemple. Pour aller vers un réseau, deux chemins : le premier traverse 2 routeurs par des liens à 10 Mbit/s, le second 4 routeurs par des liens à 1 Gbit/s. RIP choisit le premier (2 sauts contre 4). OSPF choisit très probablement le second, parce que les liens lents coûtent cher. Ni l'un ni l'autre n'a « raison » dans l'absolu : ils n'ont pas la même définition du meilleur.</p>
+<p>Si deux chemins ont exactement la même métrique, beaucoup de routeurs les gardent tous les deux et répartissent le trafic entre eux : on parle d'<b>équilibrage de charge à coût égal</b> (ECMP).</p>
+<h3>La distance administrative : départager des sources différentes</h3>
+<p>Problème : un routeur peut faire tourner RIP et OSPF en même temps, et avoir en plus une route statique. Si RIP dit « 10.5.0.0/16, à 2 sauts » et OSPF dit « 10.5.0.0/16, coût 30 », comment comparer 2 sauts et un coût de 30 ? Impossible : ce ne sont pas les mêmes unités.</p>
+<p>Le routeur utilise alors une note de <b>confiance</b> attribuée à chaque source : la <b>distance administrative</b> (DA). La plus petite gagne. Voici les valeurs par défaut chez Cisco, celles qu'on apprend en cours :</p>
+<table class="cmp">
+<tr><th>Source de la route</th><th>Distance administrative</th></tr>
+<tr><td>Réseau directement connecté</td><td>0</td></tr>
+<tr><td>Route statique</td><td>1</td></tr>
+<tr><td>BGP externe (eBGP)</td><td>20</td></tr>
+<tr><td>EIGRP (routes internes)</td><td>90</td></tr>
+<tr><td>OSPF</td><td>110</td></tr>
+<tr><td>RIP</td><td>120</td></tr>
+<tr><td>EIGRP (routes externes)</td><td>170</td></tr>
+<tr><td>BGP interne (iBGP)</td><td>200</td></tr>
+</table>
+${diagAD({ rip1: 'Annonce RIP', rip2: '10.5.0.0/16 · 2 sauts · DA 120', ospf1: 'Annonce OSPF', ospf2: '10.5.0.0/16 · coût 30 · DA 110', table: 'Table de routage de R1', via: 'apprise par OSPF', why: '110 &lt; 120 : OSPF l\'emporte', note: 'On ne compare jamais 2 sauts et un coût de 30 : on compare la confiance dans la source.' })}
+<p>Sur un routeur Cisco, la ligne installée ressemble à <code>O 10.5.0.0/16 [110/30] via 10.0.0.2</code>. Lis-la de gauche à droite : <code>O</code> pour OSPF, le réseau, puis entre crochets <b>[distance administrative / métrique]</b>, et enfin le prochain saut. La route RIP n'est pas perdue : elle attend en réserve, et reviendrait si OSPF ne connaissait plus ce réseau.</p>
+<div class="analogy"><b>🧭 Une astuce bien pratique : la route statique flottante</b><br>On peut donner à une route statique une distance administrative plus grande que celle du protocole, par exemple 130. Tant qu'OSPF connaît le réseau (110), la route statique reste cachée. Si OSPF le perd, elle « remonte à la surface » et sert de secours. C'est très utilisé pour une liaison de secours 4G.</div>
+<h3>L'ordre complet des décisions</h3>
+<div class="warn"><b>Le piège classique</b> : la distance administrative ne départage que des routes vers <b>exactement le même préfixe</b>. Si le routeur a une route vers <code>10.5.0.0/16</code> et une autre vers <code>10.5.3.0/24</code>, il n'y a rien à départager : pour un paquet destiné à <code>10.5.3.7</code>, la route la plus précise (/24) gagne toujours, quelle que soit sa source.</div>
+<ol class="steps">
+<li><b>Le préfixe le plus long</b> d'abord : parmi les routes qui correspondent à la destination, la plus précise (le plus grand /N) gagne. La route par défaut 0.0.0.0/0, qui correspond à tout, ne sert donc qu'en dernier recours.</li>
+<li>À préfixe égal, venant de sources différentes : la plus petite <b>distance administrative</b>.</li>
+<li>À l'intérieur d'un même protocole : la plus petite <b>métrique</b>.</li>
+</ol>
+<div class="keypoint"><b>À retenir</b><ul>
+<li><b>Métrique</b> : compare les chemins proposés par un même protocole (sauts pour RIP, coût pour OSPF).</li>
+<li><b>Distance administrative</b> : compare des sources différentes pour le même préfixe. Connecté 0, statique 1, OSPF 110, RIP 120.</li>
+<li>Dans les deux cas, la plus petite valeur gagne.</li></ul></div>` },
+    {
+      id: 'rip', title: 'Le vecteur de distance : RIP et ses pièges', html: () => `
+<p class="lead">Les protocoles se rangent en deux grandes familles. La première, la plus ancienne, s'appelle <b>à vecteur de distance</b>. Son représentant le plus connu est <b>RIP</b> (Routing Information Protocol). Son principe tient en une phrase : chaque routeur dit à ses voisins ce qu'il sait, et croit ce qu'ils lui disent.</p>
+<h3>Le principe : du bouche-à-oreille</h3>
+<p>« Vecteur de distance », ça veut dire que pour chaque réseau, le routeur ne connaît que deux choses : une <b>distance</b> (la métrique) et une <b>direction</b> (le voisin à qui envoyer). Il ne voit pas le plan du réseau. Il sait juste « 10.3.0.0, c'est à 2 sauts, par là ».</p>
+${diagRip({ net: 'réseau', ann3: 'R3 : « 10.3.0.0 à 0 saut »', ann2: 'R2 : « 10.3.0.0 à 1 saut »', t1: '10.3/16 : 2 · via R2', t2: '10.3/16 : 1 · via R3', t3: '10.3/16 : 0 · direct', note: 'Chaque routeur ajoute 1 à ce que son voisin annonce, et garde la plus petite valeur.' })}
+<p>Suivons-le pas à pas, en comptant comme Cisco : la métrique d'une route, c'est le nombre de routeurs à traverser après soi. (Petite précision : dans le vrai message RIP, ce « +1 » est déjà ajouté par l'émetteur, et R3 envoie donc la valeur 1. Les tables obtenues sont les mêmes.)</p>
+<ol class="steps">
+<li>R3 est directement connecté à <code>10.3.0.0/16</code>. Il l'annonce à R2 : « je l'atteins à 0 saut ».</li>
+<li>R2 ajoute 1 (il faut passer par R3) et inscrit : <code>10.3.0.0/16</code>, métrique 1, via R3. Puis il l'annonce à R1 : « je l'atteins à 1 saut ».</li>
+<li>R1 ajoute 1 et inscrit : métrique 2, via R2.</li>
+<li>Si R1 apprend un jour un autre chemin avec une métrique plus petite, il le remplace. Sinon, il garde celui-là.</li>
+</ol>
+<h3>Les caractéristiques de RIP</h3>
+<ul>
+<li><b>Métrique = nombre de sauts</b>, sans tenir compte du débit.</li>
+<li><b>Limite à 15 sauts.</b> Une métrique de 16 signifie « injoignable ». RIP ne convient donc qu'aux réseaux de taille modeste. On verra que cette limite a une vraie raison d'être.</li>
+<li><b>Mises à jour périodiques</b> : toutes les <b>30 secondes</b>, chaque routeur envoie <b>toute sa table</b> à ses voisins, même si rien n'a changé. C'est simple, mais bavard.</li>
+<li><b>Détection des pannes lente</b> : si un voisin se tait, le routeur attend par défaut 180 secondes avant de déclarer ses routes invalides. Plusieurs minutes peuvent s'écouler avant que tout le monde soit d'accord.</li>
+<li><b>Deux versions</b> : RIPv1, très ancienne, ne transmet pas les masques (elle ne gère pas le découpage en sous-réseaux du chapitre 11). RIPv2 transmet les masques et envoie ses annonces en multicast vers <code>224.0.0.9</code> plutôt qu'en broadcast.</li>
+</ul>
+<h3>Le gros piège : la boucle de routage</h3>
+<p>Accroche-toi, c'est le passage le plus subtil du chapitre, mais il explique beaucoup de choses. Reprenons R2 et R3. Le lien entre R3 et le réseau X tombe.</p>
+${diagLoop({ a1: 'R2 → R3 : « X ? Je l\'ai à 1 saut ! »', a2: 'R3 → R2 : « Alors moi, je l\'ai à 2 »', count: 'R3 : 2 → R2 : 3 → R3 : 4 → R2 : 5 → … → 16 = injoignable', note: 'Pendant tout ce temps, les paquets vers X font des allers-retours entre R2 et R3.' })}
+<ol class="steps">
+<li>R3 constate la panne : X n'est plus joignable pour lui.</li>
+<li>Mais avant que R3 n'ait prévenu qui que ce soit, R2 envoie sa mise à jour habituelle : « X, je l'atteins à 1 saut ». R2 ne sait pas que ce chemin passait justement par R3.</li>
+<li>R3 se dit : « Tiens, R2 a trouvé un chemin ! » Il inscrit X à 2 sauts, via R2.</li>
+<li>Maintenant, R2 envoie ses paquets vers X à R3, et R3 les renvoie à R2. C'est une <b>boucle de routage</b>. Les paquets tournent jusqu'à ce que leur TTL tombe à 0 (tu as vu ce mécanisme avec <code>tracert</code>).</li>
+<li>Pire : à chaque échange, la métrique augmente. R3 annonce 2, R2 passe à 3, R3 à 4… C'est le <b>comptage à l'infini</b>.</li>
+</ol>
+<p>Voilà à quoi sert la limite de 15 : sans elle, le comptage ne s'arrêterait jamais. Avec elle, dès qu'on atteint 16, tout le monde considère X comme injoignable, et la boucle cesse.</p>
+<h3>Les parades</h3>
+<ul>
+<li><b>Split horizon</b> (horizon partagé) : un routeur ne réannonce jamais une route par l'interface par laquelle il l'a apprise. R2 tient X de R3 ? Il ne parlera jamais de X à R3. La boucle ci-dessus devient impossible.</li>
+<li><b>Empoisonnement de route</b> : quand R3 perd X, il annonce aussitôt « X à 16 », plutôt que de se taire. Tout le monde apprend la panne vite.</li>
+<li><b>Mises à jour déclenchées</b> : en cas de changement, on n'attend pas les 30 secondes, on prévient tout de suite.</li>
+<li><b>Hold-down</b> : pendant un moment après une panne, on se méfie des « bonnes nouvelles » concernant ce réseau.</li>
+</ul>
+<div class="keypoint"><b>À retenir</b><ul>
+<li>Vecteur de distance : chaque routeur ne connaît qu'une distance et une direction, et fait confiance à ses voisins.</li>
+<li>RIP : métrique en sauts, maximum 15 (16 = injoignable), table complète envoyée toutes les 30 s.</li>
+<li>Risque : boucle de routage et comptage à l'infini. Parades : split horizon, empoisonnement, mises à jour déclenchées.</li></ul></div>` },
+    {
+      id: 'ospf', title: 'L\'état de liens : OSPF et l\'algorithme de Dijkstra', html: () => `
+<p class="lead">La seconde famille fonctionne tout autrement. Au lieu de croire ce que disent les voisins, chaque routeur reçoit une description de <b>tout</b> le réseau et calcule lui-même ses chemins. C'est l'<b>état de liens</b>, et son représentant phare, standard dans les entreprises, est <b>OSPF</b> (Open Shortest Path First).</p>
+<p>Avec RIP, c'est comme demander son chemin aux passants : « la gare ? trois rues par là ». Avec OSPF, chacun a le plan complet de la ville et trace lui-même son trajet. C'est plus de travail au départ, mais on ne se fait plus balader par une rumeur périmée.</p>
+${diagOspf({ steps: [['Hello', 'trouver ses voisins', 'et rester en contact'], ['LSA', 'décrire ses liens', 'et les diffuser à tous'], ['Base LSDB', 'tous ont la même', 'carte du réseau'], ['SPF', 'Dijkstra calcule', 'les meilleurs chemins']], note: 'Les étapes 1 à 3 construisent la carte. L\'étape 4 en tire la table de routage.' })}
+<h3>1. Les voisins et les paquets Hello</h3>
+<p>Un routeur OSPF envoie régulièrement des paquets <b>Hello</b> sur ses interfaces, à l'adresse multicast <code>224.0.0.5</code> (par défaut toutes les 10 secondes sur un réseau Ethernet). Deux routeurs qui s'entendent et ont des réglages compatibles deviennent <b>voisins</b>, puis échangent leurs informations. Si un voisin se tait pendant 40 secondes (l'intervalle « dead »), on le considère comme disparu.</p>
+<h3>2. Les LSA</h3>
+<p>Chaque routeur décrit ses propres liens dans des <b>LSA</b> (Link State Advertisements) : « je suis R4, j'ai un lien vers R2 de coût 1, un lien vers R5 de coût 5, et le réseau 10.4.0.0/16 ». Ces LSA sont <b>inondées</b> : chaque routeur les retransmet à ses voisins, jusqu'à ce que tout le monde les ait. Contrairement à RIP, on n'envoie pas toute la table toutes les 30 secondes : on envoie une LSA quand quelque chose change (plus un rafraîchissement toutes les 30 minutes).</p>
+<h3>3. La base de topologie (LSDB)</h3>
+<p>En rassemblant toutes les LSA, chaque routeur construit la même <b>base de données d'état de liens</b> (LSDB) : la carte complète, avec tous les routeurs, tous les liens et leurs coûts. Tous les routeurs d'une même zone ont exactement la même carte.</p>
+<h3>4. Le calcul SPF : l'algorithme de Dijkstra</h3>
+<p>Il reste à trouver le chemin le moins coûteux vers chaque destination. OSPF utilise l'algorithme <b>SPF</b> (Shortest Path First) inventé par Edsger Dijkstra. Faisons-le à la main sur un petit réseau, du point de vue du routeur A. Les nombres sont les coûts des liens.</p>
+${graph({ note: 'En vert, l\'arbre des plus courts chemins calculé par A.' }, ['AC', 'CD', 'DB', 'BE'])}
+<p>La règle : on part de A avec un coût 0. À chaque tour, on <b>valide</b> le routeur non encore validé qui a le plus petit coût connu, puis on regarde ses voisins : si passer par lui est moins cher que ce qu'on connaissait, on met à jour.</p>
+<table class="cmp">
+<tr><th>Tour</th><th>On valide</th><th>Ce qu'on découvre</th><th>Coûts connus après le tour</th></tr>
+<tr><td>1</td><td>A (0)</td><td>B = 0+10 = 10, C = 0+1 = 1</td><td>B 10 · C 1 · D ∞ · E ∞</td></tr>
+<tr><td>2</td><td>C (1)</td><td>D = 1+1 = 2</td><td>B 10 · D 2 · E ∞</td></tr>
+<tr><td>3</td><td>D (2)</td><td>B = 2+1 = <b>3</b> (mieux que 10 !), E = 2+5 = 7</td><td>B 3 · E 7</td></tr>
+<tr><td>4</td><td>B (3)</td><td>E = 3+1 = <b>4</b> (mieux que 7)</td><td>E 4</td></tr>
+<tr><td>5</td><td>E (4)</td><td>plus rien à améliorer</td><td>terminé</td></tr>
+</table>
+<p>Résultat : pour aller en B, A passe par C puis D (coût 3), et non par le lien direct de coût 10. Pour E, le chemin A → C → D → B → E coûte 4, contre 11 par A → B → E. Dans la table de routage de A, B, D et E ont donc tous le même prochain saut : <b>C</b>. Remarque : RIP, qui compte les sauts, aurait choisi A → B → E (2 sauts), en empruntant le lien lent.</p>
+<div class="warn"><b>Le routeur ne calcule que pour lui</b> : chaque routeur fait tourner Dijkstra en se mettant lui-même à la racine. B obtiendra donc un arbre différent de celui de A, à partir de la même carte.</div>
+<h3>Le coût lié à la bande passante</h3>
+<p>Par défaut chez Cisco, le coût d'un lien vaut <b>bande passante de référence ÷ débit du lien</b>, avec une référence de 100 Mbit/s. Un lien à 10 Mbit/s coûte 100 ÷ 10 = <b>10</b>, un lien à 100 Mbit/s coûte <b>1</b>. Problème : un lien à 1 Gbit/s donnerait 0,1, arrondi à 1, comme le 100 Mbit/s. C'est pourquoi on relève la référence sur les réseaux modernes (par exemple à 10 000 Mbit/s, sur tous les routeurs) pour que la fibre rapide soit bien préférée.</p>
+<h3>Les zones, en bref</h3>
+<p>Sur un très grand réseau, la carte deviendrait énorme et chaque changement ferait recalculer tout le monde. OSPF permet donc de découper le réseau en <b>zones</b> (areas). Tous les routeurs d'une zone partagent la même carte détaillée, mais ne voient qu'un résumé des autres zones. Toutes les zones se rattachent à une zone centrale, la <b>zone 0</b> (backbone). Les routeurs à la frontière s'appellent des ABR. Sur un petit réseau, on met tout en zone 0.</p>
+<div class="keypoint"><b>À retenir</b><ul>
+<li>État de liens : chaque routeur a la carte complète et calcule lui-même ses chemins.</li>
+<li>OSPF : Hello pour les voisins, LSA pour décrire les liens, LSDB identique pour tous, SPF (Dijkstra) pour calculer.</li>
+<li>Métrique : coût = référence ÷ débit. Le chemin le moins coûteux peut traverser plus de routeurs.</li>
+<li>Les zones limitent la taille de la carte. La zone 0 est le cœur.</li></ul></div>` },
+    {
+      id: 'protocols', title: 'RIP, OSPF, et le routage entre organisations (BGP)', html: () => `
+<p class="lead">Tu connais maintenant les deux grandes familles. Prenons un peu de recul : comment se comparent-elles, et comment fonctionne Internet tout entier, qui relie des dizaines de milliers d'organisations ?</p>
+${diagCompare({ rip1: '« Bouche à oreille » :', rip2: 'chacun répète ce que ses voisins disent', rip3: 'meilleur chemin = le moins de routeurs', ripA: 'simple, lent à réagir, petits réseaux', o1: '« Carte complète » :', o2: 'chacun connaît le plan de tout le réseau', o3: 'meilleur chemin = le moins coûteux', oA: 'rapide et précis, le standard en entreprise' })}
+<table class="cmp">
+<tr><th></th><th>RIP (vecteur de distance)</th><th>OSPF (état de liens)</th></tr>
+<tr><td>Ce que voit un routeur</td><td>une distance et une direction par réseau</td><td>la carte complète de sa zone</td></tr>
+<tr><td>Métrique</td><td>nombre de sauts (max 15)</td><td>coût lié au débit</td></tr>
+<tr><td>Mises à jour</td><td>toute la table, toutes les 30 s</td><td>une LSA quand ça change</td></tr>
+<tr><td>Convergence</td><td class="ko">lente (dizaines de secondes à minutes)</td><td class="ok">rapide (souvent moins d'une seconde à quelques secondes)</td></tr>
+<tr><td>Ressources</td><td class="ok">très peu</td><td class="ko">plus de mémoire et de calcul</td></tr>
+<tr><td>Taille de réseau</td><td>petit</td><td>moyen à très grand (grâce aux zones)</td></tr>
+</table>
+<h3>Les systèmes autonomes</h3>
+<p>Internet n'est pas un seul réseau géré par quelqu'un. C'est un assemblage de dizaines de milliers de réseaux indépendants : opérateurs, hébergeurs, grandes entreprises, universités. Chacun s'appelle un <b>système autonome</b> (AS, Autonomous System) : un ensemble de réseaux géré par une même organisation, avec sa propre politique de routage. Chaque AS a un numéro, l'<b>ASN</b>.</p>
+${diagAS({ igp1: 'OSPF à l\'intérieur', igp2: 'IS-IS à l\'intérieur', igp3: 'OSPF à l\'intérieur', note: 'Chaque AS choisit son IGP. Entre AS, tout le monde parle BGP. (Numéros d\'AS d\'exemple, à usage privé.)' })}
+<h3>IGP et EGP</h3>
+<ul>
+<li>Un <b>IGP</b> (Interior Gateway Protocol) sert <b>à l'intérieur</b> d'un AS : RIP, OSPF, EIGRP, IS-IS. Son but est technique : trouver le chemin le plus rapide.</li>
+<li>Un <b>EGP</b> (Exterior Gateway Protocol) sert <b>entre</b> les AS. Aujourd'hui, il n'y en a qu'un : <b>BGP</b> (Border Gateway Protocol).</li>
+</ul>
+<h3>BGP, conceptuellement</h3>
+<p>BGP n'essaie pas d'abord de trouver le chemin le plus rapide. Il répond à des questions de <b>politique</b> et de business : « par quel opérateur je préfère faire passer mon trafic ? lequel me coûte moins cher ? à qui j'accepte de servir de transit ? ». Quelques idées clés :</p>
+<ul>
+<li>Deux routeurs BGP voisins ouvrent une session TCP (port 179) et s'échangent des préfixes, par exemple « le préfixe 203.0.113.0/24 est joignable chez moi ».</li>
+<li>Chaque annonce porte la liste des AS traversés (l'AS_PATH). On parle de protocole à <b>vecteur de chemin</b>. Un routeur qui voit son propre numéro dans la liste rejette l'annonce : c'est ainsi que BGP évite les boucles entre AS.</li>
+<li>Les administrateurs ajoutent des règles pour préférer ou refuser certaines routes.</li>
+<li>La table BGP d'Internet compte aujourd'hui environ un million de préfixes IPv4. Une erreur d'annonce peut rendre un service mondial injoignable : c'est déjà arrivé à de grands sites.</li>
+</ul>
+<div class="reallife"><b>🏡 Chez toi</b><br>Ta box ne fait tourner aucun de ces protocoles : elle a juste une route par défaut vers ton opérateur. Mais ton opérateur, lui, fait tourner un IGP dans son propre réseau, et BGP avec les autres opérateurs pour que tes paquets trouvent leur chemin jusqu'à n'importe quel site du monde.</div>
+<div data-quiz></div>`, quiz: quizProtoFr },
+    {
+      id: 'converge', title: 'Une panne en direct : la convergence, et le bilan', html: () => `
+<p class="lead">Pour finir, mettons tout ensemble. Reprenons le réseau de la leçon OSPF, et coupons le lien entre C et D. Que se passe-t-il, seconde par seconde ?</p>
+<p>Avant la panne, A envoyait tout ce qui allait vers B, D et E par C (revois le tableau de Dijkstra). Le lien C–D tombe.</p>
+${diagTimeline({ ev: [['t = 0', 'le lien C–D', 'est coupé'], ['détection', 'C et D voient', 'l\'interface tomber'], ['inondation', 'C et D diffusent', 'de nouvelles LSA'], ['calcul', 'chaque routeur', 'relance Dijkstra'], ['convergé', 'nouvelles tables', 'cohérentes partout']], note: 'Si la panne est vue tout de suite, OSPF fait tout cela en moins d\'une seconde à quelques secondes.' })}
+<ol class="steps">
+<li><b>Détection.</b> Si le câble est directement branché entre C et D, leurs interfaces passent à « down » immédiatement. Si un switch se trouve au milieu, l'interface reste allumée : il faut alors attendre que les Hello cessent pendant l'intervalle dead (40 s par défaut). C'est pour ça qu'on règle parfois des timers plus courts.</li>
+<li><b>Inondation.</b> C et D émettent de nouvelles LSA : « je n'ai plus de lien vers D », « je n'ai plus de lien vers C ». Elles se propagent à tous les routeurs.</li>
+<li><b>Recalcul.</b> Chaque routeur met à jour sa LSDB et relance Dijkstra. Pour A, maintenant : B coûte 10 (lien direct), D coûte 10+1 = 11 (via B), E coûte 10+1 = 11 (via B). C reste à 1.</li>
+<li><b>Nouvelle table.</b> A envoie désormais vers B, D et E par le prochain saut <b>B</b>. Le réseau a convergé.</li>
+</ol>
+${graph({ note: 'Après la panne : A passe désormais par le lien direct vers B, plus lent mais seul disponible.' }, ['AB', 'AC', 'DB', 'BE'], 'CD')}
+<h3>Et avec RIP ?</h3>
+<p>Sans mises à jour déclenchées, C et D attendraient la prochaine annonce périodique (jusqu'à 30 secondes). Si un routeur ne remarque pas la panne lui-même, il attend que les routes expirent (180 secondes par défaut). Et pendant ce temps, sans split horizon, une boucle comme celle de la leçon RIP peut apparaître. Le réseau finit par converger, mais il faut parfois plusieurs minutes. Pour un appel vidéo ou un site marchand, c'est très long.</p>
+<div class="warn"><b>Ce qui se passe pendant la convergence</b> : tant que tous les routeurs ne sont pas d'accord, certains paquets sont envoyés vers un chemin qui n'existe plus et se perdent, ou tournent en boucle jusqu'à expiration de leur TTL. C'est normal et temporaire. C'est pour cela qu'on juge un protocole sur la vitesse de sa convergence.</div>
 <h3>Récapitulatif du chapitre</h3>
-<table class="cmp">
-<tr><th></th><th>IPv4</th><th>IPv6</th></tr>
-<tr><td>Taille, écriture</td><td>32 bits, décimal pointé</td><td>128 bits, 8 hextets hexadécimaux, abrégeables</td></tr>
-<tr><td>Réseau local</td><td>/24, /26… selon les besoins</td><td>/64 presque toujours</td></tr>
-<tr><td>Diffusion</td><td>broadcast</td><td>multicast (ff02::1, ff02::2…)</td></tr>
-<tr><td>Trouver une MAC</td><td>ARP</td><td>NDP (NS / NA)</td></tr>
-<tr><td>Configuration</td><td>manuelle ou DHCP</td><td>manuelle, SLAAC, DHCPv6 sans ou avec état</td></tr>
-<tr><td>Adresses par interface</td><td>une en général</td><td>plusieurs (lien-local, globale(s), temporaires…)</td></tr>
-<tr><td>NAT</td><td>indispensable faute d'adresses</td><td>inutile en principe</td></tr>
-<tr><td>Protection</td><td>pare-feu (et l'effet de bord du NAT)</td><td>pare-feu à états, indispensable</td></tr>
-</table>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>IPv4 est épuisé. IPv6 offre 2¹²⁸ adresses, écrites en 8 hextets, avec deux règles d'abréviation (zéros de tête, un seul ::).</li>
-<li>Un réseau local est en /64. Types : globale (2000::/3), lien-local (fe80::/10), locale unique (fc00::/7), multicast (ff00::/8), ::1, ::. Plus de broadcast.</li>
-<li>SLAAC (RS/RA + identifiant EUI-64 ou aléatoire), DHCPv6 sans ou avec état. NDP (NS/NA) remplace ARP.</li>
-<li>Cohabitation : double pile, tunnels, NAT64. Sans NAT, le pare-feu à états est indispensable, en IPv4 comme en IPv6.</li></ul></div>
-<p class="small">Le simulateur ne gère que l'IPv4 : ce chapitre est théorique.</p>
+<li><b>Statique</b> : simple et prévisible, mais ne s'adapte pas. <b>Dynamique</b> : les routeurs découvrent les réseaux, maintiennent leurs tables, choisissent le meilleur chemin et convergent après une panne.</li>
+<li><b>Métrique</b> : compare les chemins d'un même protocole. <b>Distance administrative</b> : compare des sources différentes (connecté 0, statique 1, OSPF 110, RIP 120). Le préfixe le plus long passe avant tout.</li>
+<li><b>RIP</b> (vecteur de distance) : sauts, maximum 15, mises à jour toutes les 30 s. Risque de boucle et de comptage à l'infini, limité par le split horizon.</li>
+<li><b>OSPF</b> (état de liens) : Hello, LSA, LSDB, Dijkstra. Coût lié au débit, zones autour de la zone 0, convergence rapide.</li>
+<li><b>IGP</b> dans un système autonome, <b>BGP</b> entre systèmes autonomes, avec des règles de politique.</li></ul></div>
+<p class="small">Dans le simulateur, toutes les routes sont statiques. Bon exercice : sur un réseau à plusieurs routeurs, débranche mentalement un lien et demande-toi quelles routes il faudrait réécrire à la main. C'est exactement le travail qu'un protocole dynamique t'épargnerait.</p>
 <div data-quiz></div>`, quiz: quizFr },
   ],
   en: [
     {
-      id: 'why', title: 'Why IPv6, and what an address looks like', html: () => `
-<p class="lead">An IPv4 address is 32 bits long. That gives 2³², about 4.3 billion addresses. In the early 1980s, when IPv4 was standardised, it seemed endless: only a few hundred computers were connected. Today there are more phones than people, not counting computers, TVs, watches and connected cameras.</p>
-<h3>IPv4 exhaustion</h3>
-<p>And not all 4.3 billion are usable: whole ranges are reserved (private addresses, multicast, 127.0.0.0/8…). Public addresses are handed out by IANA to five regional registries, which hand them to operators. IANA gave out its last blocks in <b>2011</b>. The European registry, RIPE NCC, handed out its very last block in <b>2019</b>. Today a public IPv4 address is bought on a market, for tens of dollars each.</p>
-<p>How did the Internet keep going? With patches:</p>
-<ul>
-<li><b>Private addresses and NAT</b> (chapter 12): your whole home shares a single public address.</li>
-<li><b>CGNAT</b>: some operators go further and share one public address between <b>several customers</b>. It works, but it complicates online gaming, hosting a server at home, and tracing abuse.</li>
-</ul>
-<p>These patches break one of the Internet's original principles: that any device can reach any other directly. <b>IPv6</b>, standardised in the 1990s (first version in 1995), fixes the problem at its root.</p>
-<h3>128 bits: a dizzying number</h3>
-<p>An IPv6 address is <b>128 bits</b> instead of 32. Careful, that's not 4 times more addresses: each extra bit <b>doubles</b> the number of possibilities. We go from 2³² to 2¹²⁸, about 3.4 × 10³⁸ addresses, i.e. 340 undecillion. Enough to give billions of addresses to every human being without ever running out.</p>
-<h3>The format: 8 hextets in hexadecimal</h3>
-<p>Writing 128 bits in dotted decimal would give 16 numbers, unreadable. So we use <b>hexadecimal</b> (digits 0 to 9 then a to f, each digit worth 4 bits). The address is cut into <b>8 groups of 16 bits</b>, called <b>hextets</b>, of 4 hexadecimal digits each, separated by “:”.</p>
-${diagHex({ bin: '2001 = 0010 0000 0000 0001  (4 digits × 4 bits = 16 bits)', note1: '8 hextets × 16 bits = 128 bits. Letters a to f are preferably written in lowercase.', note2: '2001:db8::/32 is a range reserved for documentation: ideal for examples.' })}
-<p>To read a hextet in binary, convert each digit separately: <code>2</code> = 0010, <code>0</code> = 0000, <code>0</code> = 0000, <code>1</code> = 0001. And <code>d</code> = 13 = 1101, <code>b</code> = 11 = 1011, <code>8</code> = 1000, so <code>0db8</code> = 0000 1101 1011 1000. You won't do this every day, but knowing that <b>1 hex digit = 4 bits</b> will help you with prefixes.</p>
+      id: 'why', title: 'Static or dynamic: why let routers decide', html: () => `
+<p class="lead">In chapter 5, you wrote routes by hand. With two routers, that takes two minutes. But picture a company with fifty routers spread over several sites, and links that fail now and then. Who is going to recompute every table at three in the morning when a digger tears out a cable?</p>
+<p><b>Dynamic routing</b> answers: the routers themselves. Instead of getting their routes from a human, they talk to each other using a <b>routing protocol</b>, and each one derives its own table.</p>
+${diagDyn({ b1: 'R1: “I know 10.1.0.0”', b2: 'R3: “I know 10.3.0.0”', note: 'Routers announce their networks to each other and build their tables by themselves.' })}
+<h3>The two approaches, honestly compared</h3>
+<p>Dynamic routing isn't “better” in absolute terms. Each has its strengths, and real networks almost always mix both.</p>
 <table class="cmp">
-<tr><th></th><th>IPv4</th><th>IPv6</th></tr>
-<tr><td>Size</td><td>32 bits</td><td>128 bits</td></tr>
-<tr><td>Notation</td><td>4 decimal numbers: <code>192.168.1.20</code></td><td>8 hexadecimal hextets: <code>2001:db8::20</code></td></tr>
-<tr><td>Number of addresses</td><td>about 4.3 billion</td><td>about 3.4 × 10³⁸</td></tr>
-<tr><td>Network part</td><td>mask or prefix (/24)</td><td>prefix only (/64)</td></tr>
+<tr><th></th><th>Static routes</th><th>Dynamic routing</th></tr>
+<tr><td>Setting up</td><td class="ok">Very simple on a small network</td><td class="ko">You must understand and configure a protocol</td></tr>
+<tr><td>When a link fails</td><td class="ko">Nothing changes: someone must step in by hand</td><td class="ok">Routers find another path by themselves</td></tr>
+<tr><td>When the network grows</td><td class="ko">Work explodes: every new network touches every router</td><td class="ok">You declare the network on one router, the others learn it</td></tr>
+<tr><td>Resources</td><td class="ok">None: no computing, no extra traffic</td><td class="ko">CPU, memory and some bandwidth for the announcements</td></tr>
+<tr><td>Security, predictability</td><td class="ok">The path is exactly the one you wrote</td><td class="ko">A misconfigured (or malicious) router can announce anything, hence authenticated announcements</td></tr>
 </table>
-<p>IPv6 also took the opportunity to simplify the packet header: it has a fixed size of 40 bytes, the TTL field is now called <b>Hop Limit</b> (same role), and routers no longer fragment packets along the way.</p>
-<div class="reallife"><b>🏡 You're probably already using it</b><br>Most home routers and mobile networks run IPv6 alongside IPv4. About half of Google's users connect over IPv6, and France is among the most advanced countries. In your phone's Wi‑Fi settings you may find an address starting with <code>2a01:</code> or <code>fe80:</code>.</div>
-<p>These addresses look scary, but don't worry: you almost never type them. DNS and automatic configuration take care of it. You still need to know how to read and shorten them, which is what the next lesson is about.</p>` },
-    {
-      id: 'abbrev', title: 'Shortening an IPv6 address (and expanding it back)', html: () => `
-<p class="lead">Writing <code>2001:0db8:0000:0000:0000:ff00:0042:8329</code> in full is long and error-prone. Two rules let you shorten it. They're simple, but you must apply them rigorously, and above all know how to go the other way.</p>
-${diagAddr({ groups: '8 groups of 4 hexadecimal digits, separated by “:”', rule1: '① drop leading zeros in each group', rule2: '② replace ONE run of zero groups with “::”' })}
-<h3>Rule 1: leading zeros</h3>
-<p>In each hextet you can drop the zeros <b>at the start</b>, just as you write 42 and not 0042. So <code>0db8</code> → <code>db8</code>, <code>0042</code> → <code>42</code>, <code>0000</code> → <code>0</code>. But never touch zeros that come after another digit: <code>0100</code> → <code>100</code> (certainly not <code>1</code>), <code>2010</code> stays <code>2010</code>.</p>
-<h3>Rule 2: the double colon</h3>
-<p>A run of one or more all-zero hextets can be replaced by <code>::</code>. But <b>only once</b> per address. Otherwise, when reading it, you couldn't tell how many zeros go on each side.</p>
-<p>Good practice (RFC 5952), so that everyone writes the same thing:</p>
-<ul>
-<li>put the <code>::</code> on the <b>longest</b> run of zero groups;</li>
-<li>if there's a tie, on the <b>first</b> one;</li>
-<li>don't use it for a single zero group: it would still be understood, but RFC 5952 forbids it in the recommended form;</li>
-<li>write letters in lowercase.</li>
-</ul>
-<h3>Examples: from full form to short form</h3>
-<table class="cmp">
-<tr><th>Full form</th><th>Short form</th><th>Note</th></tr>
-<tr><td><code>2001:0db8:0000:0000:0000:ff00:0042:8329</code></td><td><code>2001:db8::ff00:42:8329</code></td><td>3 zero groups in a row</td></tr>
-<tr><td><code>fe80:0000:0000:0000:0204:61ff:fe9d:f156</code></td><td><code>fe80::204:61ff:fe9d:f156</code></td><td>0204 → 204</td></tr>
-<tr><td><code>2001:0db8:0000:0001:0000:0000:0000:0001</code></td><td><code>2001:db8:0:1::1</code></td><td>the :: goes on the run of 3, not on the lone 0</td></tr>
-<tr><td><code>2001:0db8:0000:0000:0001:0000:0000:0001</code></td><td><code>2001:db8::1:0:0:1</code></td><td>2 vs 2 tie: the first one</td></tr>
-<tr><td><code>2001:0db8:0aaa:0001:0000:0000:0000:0100</code></td><td><code>2001:db8:aaa:1::100</code></td><td>0100 → 100, not 1</td></tr>
-<tr><td><code>ff02:0000:0000:0000:0000:0000:0000:0002</code></td><td><code>ff02::2</code></td><td>all routers on the link</td></tr>
-<tr><td><code>0000:0000:0000:0000:0000:0000:0000:0001</code></td><td><code>::1</code></td><td>loopback</td></tr>
-<tr><td><code>0000:0000:0000:0000:0000:0000:0000:0000</code></td><td><code>::</code></td><td>the unspecified address</td></tr>
-</table>
-<h3>The other way: expanding to the full address</h3>
-<p>This is where people slip up most. The method is always the same:</p>
+<p>In practice: a static route for the single exit of a small site (exactly what your home router does with its default route), and a dynamic protocol as soon as there are several possible paths or many networks.</p>
+<h3>What a routing protocol actually does</h3>
+<p>Whatever the protocol, it always carries out the same four tasks:</p>
+${diagJobs({ jobs: [['Discover', 'find its neighbours', 'and their networks'], ['Maintain', 'keep the table', 'up to date'], ['Choose', 'keep the best path', 'for each network'], ['Converge', 'agree again', 'after a failure']], note: 'All this happens between routers, before a single one of your packets goes through.' })}
 <ol class="steps">
-<li><b>Count</b> the groups written on either side of the <code>::</code>.</li>
-<li>The <code>::</code> stands for <b>8 minus that number</b> of <code>0000</code> groups.</li>
-<li>Pad each group back to 4 digits by adding zeros <b>in front</b>.</li>
-</ol>
-<p>Example: <code>2001:db8:a::12</code>. Groups written: 2001, db8, a, 12, so 4. The <code>::</code> therefore stands for 8 − 4 = 4 zero groups. Result: <code>2001:0db8:000a:0000:0000:0000:0000:0012</code>.</p>
-<p>Example: <code>fe80::1:2</code>. Groups written: fe80, 1, 2, so 3. 5 groups are missing: <code>fe80:0000:0000:0000:0000:0000:0001:0002</code>.</p>
-<p>Example: <code>2001:db8:0:1::1</code>. Groups written: 2001, db8, 0, 1, 1, so 5. 3 groups are missing: <code>2001:0db8:0000:0001:0000:0000:0000:0001</code>.</p>
-<div class="warn"><b>The three classic mistakes</b><br>① Using two <code>::</code>: <code>2001::1::5</code> is invalid, because you can't tell how to split the 5 missing groups. ② Dropping trailing zeros: <code>0db8</code> becomes <code>db8</code>, but <code>ab00</code> stays <code>ab00</code>. ③ Miscounting groups when expanding: always check you end up with 8.</div>
-<div class="keypoint"><b>Key points</b><ul>
-<li>Rule 1: drop the leading zeros of each hextet, never the others.</li>
-<li>Rule 2: a single run of zero groups becomes <code>::</code>, preferably the longest.</li>
-<li>To expand: <code>::</code> stands for 8 minus the number of groups written.</li></ul></div>
-<div data-quiz></div>`, quiz: quizAbbrEn },
-    {
-      id: 'diff', title: 'The prefix and the famous /64', html: () => `
-<p class="lead">In IPv4 you spent time with masks: 255.255.255.0, /24, /26… Good news: in IPv6 the logic is the same, but simpler. There's no dotted-decimal mask any more: you only write the <b>prefix length</b>, and in the vast majority of cases it's <b>/64</b>.</p>
-${diagSplit({ net: 'First 64 bits: the network', host: 'Last 64 bits: the device', netD: 'given by the provider and the router', hostD: 'often chosen by the device itself', note: 'The prefix is written as in IPv4: 2001:db8:acad:1::/64' })}
-<h3>Why /64 everywhere?</h3>
-<p>On an IPv6 local network the rule is: <b>64 bits for the network, 64 bits for the interface</b>. That might look wasteful (2⁶⁴ is 18 quintillion addresses for a single local network!), but it's deliberate. Automatic configuration, which we'll see later, needs those 64 bits so that each device can build its own address with no risk of collision. So no more subnet calculations to save three addresses: in IPv6, a network never runs out of addresses.</p>
-<h3>The structure of a global address</h3>
-<p>A global address is usually read in three parts:</p>
-${diagStruct({ p1: 'Global routing prefix', p2: 'Subnet', p3: 'Interface identifier', b1: '48 bits', b3: '64 bits', g1: 'assigned to the site by the ISP', g2: 'chosen by you', g3: 'the device on the network', note: 'Here: 2001:db8:acad:1::10/64' })}
-<ul>
-<li>The <b>global routing prefix</b> is assigned to your site by the provider. A company often gets a /48. A home customer gets, depending on the provider, a /56, sometimes a /48 or only a /64.</li>
-<li>The <b>subnet ID</b> is yours: it's what tells your different local networks apart.</li>
-<li>The <b>interface ID</b> identifies the device, like the host part in IPv4.</li>
-</ul>
-<h3>Worked example: splitting a /48</h3>
-<p>Your company gets <code>2001:db8:acad::/48</code>. The first 48 bits, that is the first 3 hextets (3 × 16 = 48), are fixed. The 4th hextet, 16 bits, is yours to number your networks:</p>
-<ul>
-<li><code>2001:db8:acad:1::/64</code> for the office network;</li>
-<li><code>2001:db8:acad:2::/64</code> for guest Wi‑Fi;</li>
-<li><code>2001:db8:acad:10::/64</code> for the servers…</li>
-</ul>
-<p>With 16 bits you have 2¹⁶ = <b>65,536 possible subnets</b>, from <code>0</code> to <code>ffff</code>, each able to hold 2⁶⁴ addresses. Compare with IPv4, where you split a /24 into four /26s of 62 machines.</p>
-<h3>Reading a prefix</h3>
-<p>Since 1 hex digit = 4 bits, a prefix that's a multiple of 16 lands exactly on a hextet: /16 = 1 hextet, /32 = 2, /48 = 3, /64 = 4. Example: the address <code>2001:db8:acad:12:a1b2::5/64</code> belongs to the network <code>2001:db8:acad:12::/64</code> (keep the first 4 hextets and set the rest to zero).</p>
-<p>And <code>2001:db8:acad:12::1/64</code> and <code>2001:db8:acad:13::1/64</code>, same network? No: their 4th hextet differs (12 and 13). They need a router to communicate, exactly like two IPv4 addresses on different networks.</p>
-<div class="warn"><b>Prefix ≠ mask</b>: in IPv6 you never write a mask like <code>ffff:ffff:ffff:ffff::</code>. You always write <code>/64</code> after the address or network.</div>
-<div class="keypoint"><b>Key points</b><ul>
-<li>An IPv6 local network is a /64: 64 bits of network, 64 bits of interface ID.</li>
-<li>Typically: /48 for the site (provider), 16 bits of subnet (you), 64 bits of interface.</li>
-<li>/16, /32, /48, /64 correspond to 1, 2, 3, 4 hextets.</li></ul></div>` },
-    {
-      id: 'types', title: 'IPv6 address types', html: () => `
-<p class="lead">In IPv4, a PC usually has one address. In IPv6 it's normal for a single interface to have <b>several at once</b>, each with a specific role. To find your way, you need to recognise address types by how they start.</p>
-<table class="cmp">
-<tr><th>Type</th><th>Range</th><th>Starts with</th><th>What it's for</th><th>IPv4 equivalent</th></tr>
-<tr><td><b>Global unicast</b></td><td><code>2000::/3</code></td><td>2 or 3</td><td>reachable across the Internet</td><td>public address</td></tr>
-<tr><td><b>Link-local</b></td><td><code>fe80::/10</code></td><td>fe80</td><td>communicating on the local network only</td><td>a bit like 169.254.x.x</td></tr>
-<tr><td><b>Unique local (ULA)</b></td><td><code>fc00::/7</code></td><td>fd (in practice)</td><td>internal network, not routed on the Internet</td><td>10.0.0.0/8, 192.168.0.0/16…</td></tr>
-<tr><td><b>Multicast</b></td><td><code>ff00::/8</code></td><td>ff</td><td>sending to a group of devices</td><td>224.0.0.0/4</td></tr>
-<tr><td><b>Loopback</b></td><td><code>::1/128</code></td><td>::1</td><td>talking to yourself</td><td>127.0.0.1</td></tr>
-<tr><td><b>Unspecified</b></td><td><code>::/128</code></td><td>::</td><td>“no address yet”</td><td>0.0.0.0</td></tr>
-</table>
-<h3>Global unicast</h3>
-<p>This is the “normal” address, routable on the Internet. All those handed out today are in <code>2000::/3</code>: they start with 2 or 3. French addresses often start with <code>2a01:</code>, <code>2a02:</code> or <code>2001:</code>. Each device can have its own, hence the end of NAT.</p>
-<h3>Link-local: always there, and essential</h3>
-<p>As soon as IPv6 is enabled on an interface, it builds itself an address in <code>fe80::</code>, with no router or server. It's only used on the <b>link</b> (the local network): routers never forward it elsewhere. Unlike 169.254.x.x in IPv4, which signals a DHCP failure, the link-local address is normal and essential: devices use it for their NDP exchanges, and your <b>default gateway</b> is almost always the router's link-local address (for example <code>fe80::1</code>).</p>
-<p class="small">Since every interface has an fe80:: address, you sometimes have to say which one to use: <code>ping fe80::1%eth0</code> on Linux, or <code>fe80::1%12</code> on Windows (the interface number).</p>
-<h3>Unique local (ULA)</h3>
-<p>For a purely internal network (machines that don't need the Internet, a lab), you can use <code>fc00::/7</code>. In practice you take <code>fd00::/8</code> followed by 40 random bits, so that two merging companies don't end up with the same addresses. It's the equivalent of private addresses, but with no NAT intended behind it.</p>
-<h3>Multicast replaces broadcast</h3>
-<p>Big change: <b>there's no broadcast address any more</b> in IPv6. Broadcast disturbs every device on the network, even those the message doesn't concern: each one has to open it to find out. <b>Multicast</b> is addressed to a group, and only group members process it. Two groups to know:</p>
-<ul>
-<li><code>ff02::1</code>: all nodes on the link (the closest thing to broadcast);</li>
-<li><code>ff02::2</code>: all routers on the link.</li>
-</ul>
-<p class="small">There's also <b>anycast</b>: the same address is given to several servers, and the network sends you to the nearest one. It's widely used by big public DNS servers.</p>
-<h3>All these addresses on a single network card</h3>
-${diagAddrs({ pc: 'Laptop', rows: [['Link-local', 'fe80::9c4f:2e1a:77b0:51d3', C.teal], ['Global (stable)', '2001:db8:acad:1:9c4f:2e1a:77b0:51d3', C.blue], ['Global (temporary)', '2001:db8:acad:1:5e21:a07c:3b9d:e842', C.blue], ['Unique local', 'fd12:3456:789a:1::25', C.purple], ['Groups joined', 'ff02::1 · ff02::1:ffb0:51d3 · …', C.orange]], note: 'One interface, five lines: perfectly normal in IPv6.' })}
-<div class="keypoint"><b>Key points</b><ul>
-<li>Starts with 2 or 3: global. fe80: link-local. fd: unique local. ff: multicast. ::1: loopback. ::: unspecified.</li>
-<li>Every IPv6 interface has a link-local address, and having several others is normal.</li>
-<li>No more broadcast: multicast (ff02::1, ff02::2…) replaces it.</li></ul></div>
-<div data-quiz></div>`, quiz: quizTypesEn },
-    {
-      id: 'config', title: 'Getting an address: SLAAC and DHCPv6', html: () => `
-<p class="lead">In IPv4, a PC gets its address via DHCP (chapter 7), or by hand. In IPv6 there's a third, very elegant way: the device <b>builds its own</b> address from information given by the router. This is <b>SLAAC</b>, stateless address autoconfiguration.</p>
-<h3>SLAAC step by step</h3>
-${diagSlaac({ r: 'Router', rs: '① RS to ff02::2: “Is there a router here?”', ra: '② RA to ff02::1: “The prefix is 2001:db8:acad:1::/64”', build: '③ 2001:db8:acad:1::/64 + identifier = 2001:db8:acad:1:21a:2bff:fe3c:4d5e', dad: '④ DAD: “Is anyone already using this address?” Nobody answers: it\'s mine.' })}
-<ol class="steps">
-<li>At startup, the PC gives itself its link-local address, then sends a <b>Router Solicitation</b> (RS) to the all-routers group, <code>ff02::2</code>.</li>
-<li>The router replies with a <b>Router Advertisement</b> (RA) to <code>ff02::1</code>. It announces the network prefix (a /64) and its own link-local address, which becomes the <b>default gateway</b>. Routers also send RAs on their own, regularly.</li>
-<li>The PC appends a 64-bit <b>interface identifier</b> of its own choosing to the prefix.</li>
-<li>Before using it, it checks that nobody else already has it: this is <b>duplicate address detection</b> (DAD), done with an NDP message.</li>
-</ol>
-<p>No server, no lease to track: hence “stateless”. The router doesn't even know which addresses are in use.</p>
-<h3>The interface identifier: EUI-64 or random</h3>
-<p>How does the PC choose its 64 bits? Historically with the <b>EUI-64</b> method, which turns the MAC address (48 bits) into 64 bits. Let's apply it to the MAC <code>00:1a:2b:3c:4d:5e</code>:</p>
-${diagEui({ rows: [['MAC address (48 bits)', '00:1a:2b : 3c:4d:5e'], ['① Cut it in half', '001a2b | 3c4d5e'], ['② Insert fffe in the middle', '001a2b fffe 3c4d5e', C.purple], ['③ Flip the 7th bit: 00 → 02', '021a2b fffe 3c4d5e', C.orange]], res: 'Identifier: 021a:2bff:fe3c:4d5e → written 21a:2bff:fe3c:4d5e', note: 'Why 00 → 02? 00 = 0000 0000, and the 7th bit from the left becomes 1: 0000 0010 = 02.' })}
-<p>Result: <code>2001:db8:acad:1:21a:2bff:fe3c:4d5e</code>. Tip: an <code>ff:fe</code> in the middle of the identifier almost always gives away an EUI-64 address.</p>
-<p>The problem: a card's MAC normally never changes. Your phone would have the same identifier in every café, every hotel, every network, and websites could track you. That's why modern systems (Windows, macOS, iOS, Android, most Linux) use <b>random</b> identifiers by default: a stable address that differs on each network, plus <b>temporary addresses</b> that change regularly and are used for outgoing connections. EUI-64 remains common on routers and for the link-local address of some equipment.</p>
-<h3>DHCPv6, stateless or stateful</h3>
-<p>SLAAC provides an address and a gateway, and the RA can also announce a DNS server (the RDNSS option, added later). But what if other options are needed, or the administrator wants precise control over who has which address? That's where <b>DHCPv6</b> comes in. Flags in the RA tell devices which method to use:</p>
-<table class="cmp">
-<tr><th>Method</th><th>Address</th><th>DNS and other options</th><th>Gateway</th></tr>
-<tr><td><b>SLAAC only</b></td><td>built by the device</td><td>announced in the RA (RDNSS option)</td><td>the RA</td></tr>
-<tr><td><b>SLAAC + stateless DHCPv6</b> (O flag)</td><td>built by the device</td><td>DHCPv6 server</td><td>the RA</td></tr>
-<tr><td><b>Stateful DHCPv6</b> (M flag)</td><td>assigned by the DHCPv6 server, which keeps the lease list</td><td>DHCPv6 server</td><td>the RA</td></tr>
-</table>
-<div class="warn"><b>A surprising detail</b>: even with stateful DHCPv6, the default gateway <b>never</b> comes from DHCPv6. It always comes from the Router Advertisement. No RA, no gateway.</div>
-<div class="keypoint"><b>Key points</b><ul>
-<li>SLAAC: the router announces the prefix (RA), the device adds its interface identifier and checks it's unique (DAD).</li>
-<li>Identifier: EUI-64 (derived from the MAC, with fffe in the middle) or random (today's default, for privacy).</li>
-<li>Stateless DHCPv6: options only. Stateful: it also assigns the address. The gateway always comes from the RA.</li></ul></div>
-<p class="small">The simulator only supports IPv4: you can revisit classic DHCP (DORA) there with the <code>dhcp</code> command, and compare with what SLAAC does without a server.</p>` },
-    {
-      id: 'ndp', title: 'NDP, ARP\'s replacement', html: () => `
-<p class="lead">Remember ARP (chapter 3)? To send a frame to a machine on its network, a PC needs its MAC address, and asks for it by broadcast: “Who has 192.168.1.20?”. In IPv6 there's no broadcast, so no ARP. <b>NDP</b> (Neighbor Discovery Protocol) takes over, and does much more.</p>
-<h3>Five ICMPv6 messages</h3>
-<p>NDP isn't a separate protocol: it's a set of <b>ICMPv6</b> messages, the IPv6 version of ICMP (the ping protocol).</p>
-<table class="cmp">
-<tr><th>Message</th><th>Who sends it, to whom</th><th>What it's for</th></tr>
-<tr><td><b>RS</b> Router Solicitation</td><td>a host → <code>ff02::2</code></td><td>“Is there a router?”</td></tr>
-<tr><td><b>RA</b> Router Advertisement</td><td>a router → <code>ff02::1</code> (or the host)</td><td>prefix, gateway, configuration method</td></tr>
-<tr><td><b>NS</b> Neighbor Solicitation</td><td>a host → targeted multicast group</td><td>“What's your MAC?”; also used for DAD</td></tr>
-<tr><td><b>NA</b> Neighbor Advertisement</td><td>the target host → the asker</td><td>“My MAC is this one”</td></tr>
-<tr><td><b>Redirect</b></td><td>a router → a host</td><td>“For this destination, there's something better than me”</td></tr>
-</table>
-<p>You saw RS and RA with SLAAC. NS and NA do ARP's job.</p>
-<h3>Address resolution, a worked example</h3>
-<p>PC1 (<code>2001:db8:acad:1::10</code>) wants to send a packet to PC2 (<code>2001:db8:acad:1::20</code>), on the same network. It needs PC2's MAC.</p>
-${diagNdp({ ns: 'NS to ff02::1:ff00:20: “Your MAC?”', ignore: 'PC3 isn\'t in this group: its card ignores the frame', na: 'Unicast NA: “My MAC is …”', note: 'Only the device concerned is disturbed, unlike ARP\'s broadcast.' })}
-<ol class="steps">
-<li>Instead of sending to everyone, PC1 sends its NS to a very targeted multicast group: the <b>solicited-node multicast address</b>. It's built from <code>ff02::1:ff</code> followed by the <b>last 24 bits</b> of the address being looked up.</li>
-<li>For <code>…::20</code>, the last 24 bits are <code>00:0020</code>, so the group is <code>ff02::1:ff00:20</code>. At the Ethernet level, the frame goes to the multicast MAC <code>33:33:ff:00:00:20</code>.</li>
-<li>Every device automatically joins the group matching its own addresses. PC2 is in <code>ff02::1:ff00:20</code>. PC3, whose address ends in 30, isn't: its network card drops the frame without even bothering the system.</li>
-<li>PC2 replies with a unicast <b>NA</b> containing its MAC.</li>
-<li>PC1 stores the information in its <b>neighbor cache</b>, the equivalent of the ARP table.</li>
-</ol>
-<p>To display this cache: <code>netsh interface ipv6 show neighbors</code> on Windows, or <code>ip -6 neigh</code> on Linux. It's the IPv6 equivalent of <code>arp -a</code>, which you already know.</p>
-<h3>ARP and NDP side by side</h3>
-<table class="cmp">
-<tr><th></th><th>ARP (IPv4)</th><th>NDP (IPv6)</th></tr>
-<tr><td>Sending the question</td><td>broadcast: everyone receives it</td><td>targeted multicast: hardly anyone else</td></tr>
-<tr><td>Transport</td><td>separate protocol, directly in Ethernet</td><td>ICMPv6 messages, inside IPv6</td></tr>
-<tr><td>Roles</td><td>find a MAC</td><td>find a MAC, find the router, learn the prefix, detect duplicates, redirect</td></tr>
-<tr><td>Table</td><td>ARP table</td><td>neighbor cache</td></tr>
-</table>
-<div class="warn"><b>Never block all ICMPv6</b>: in IPv4, some administrators blocked ICMP “for security”. In IPv6 that's a serious mistake: without NDP messages, no address resolution, no router, nothing works. ICMPv6 is filtered carefully, never cut off.</div>
-<div class="keypoint"><b>Key points</b><ul>
-<li>NDP replaces ARP, with ICMPv6 messages: RS and RA (routers), NS and NA (neighbours), Redirect.</li>
-<li>The NS question goes to the solicited-node multicast address: ff02::1:ff + the last 24 bits of the target address.</li>
-<li>The result goes into the neighbor cache, the equivalent of the ARP table.</li></ul></div>
-<p class="small">In the simulator, the Exchanges tab shows ARP requests sent by broadcast. Look at them keeping in mind that in IPv6 the same question would only reach the target machine.</p>` },
-    {
-      id: 'transition', title: 'Making IPv4 and IPv6 coexist', html: () => `
-<p class="lead">You can't switch IPv4 off one Monday morning and turn IPv6 on instead: billions of devices and sites still speak only IPv4. And the two protocols aren't compatible: a device that speaks only IPv6 can't directly reach one that speaks only IPv4. So the transition has been going on for years, with three main techniques.</p>
-<h3>1. Dual stack: speaking both languages</h3>
-<p>This is the most widespread solution, and probably your home router's. Each device has <b>an IPv4 address and an IPv6 address</b>, and uses one or the other depending on the destination.</p>
-${diagDual({ app: 'Browser', dns: 'DNS answer for www.example.com', pref: 'both exist: IPv6 is tried first', note1: 'DNS has two record types: A for IPv4, AAAA for IPv6.', note2: 'If IPv6 fails or lags, the browser falls back to IPv4.' })}
-<p>How does the device choose? Through DNS. You know <b>A</b> records (chapter 6), which give an IPv4 address. There are also <b>AAAA</b> (“quad A”) records, which give an IPv6 address. If a name has both, modern systems try IPv6 first. If the connection hasn't succeeded after a short delay (250 ms recommended by RFC 8305), they also start IPv4 in parallel, and keep whichever connection is established first. This technique is called <b>Happy Eyeballs</b>: it stops a badly configured IPv6 from making a site slow.</p>
-<p>Advantage: simple and robust. Drawback: everything must be managed twice (addressing, routing, firewall), and no IPv4 address is freed.</p>
-<h3>2. Tunnels: crossing a network that doesn't know IPv6</h3>
-<p>Picture two IPv6 sites linked by a network that only speaks IPv4. You can <b>encapsulate</b> each IPv6 packet inside an IPv4 packet: the IPv6 packet travels as plain data and is unwrapped at the other end. It's the same principle as the layer encapsulation you already know. There are several variants (6in4, 6rd, which some operators used to offer IPv6 to their customers quickly…). Tunnels are handy to get started, but they add a header, which slightly reduces the usable packet size, and they make troubleshooting harder.</p>
-<h3>3. NAT64: letting an IPv6 world talk to an IPv4 world</h3>
-<p>Some networks, notably at several mobile operators, are now <b>IPv6-only</b>. But how do you reach an old site that only has an IPv4 address? With two accomplices:</p>
-${diagNat64({ z6: 'IPv6-only network', z4: 'IPv4 Internet', phone: 'Phone', srv: 'Old site', dns64: 'DNS64: “this site has no AAAA? I\'ll make you one”', note: 'The IPv4 address 192.0.2.10 is hidden in the last 32 bits: c0.00.02.0a.' })}
-<ol class="steps">
-<li>The phone asks for the site's address. The site only has an A record: <code>192.0.2.10</code>.</li>
-<li>The <b>DNS64</b> server then builds a fake AAAA: the special prefix <code>64:ff9b::/96</code> followed by the IPv4 address in hexadecimal. 192 = c0, 0 = 00, 2 = 02, 10 = 0a, which gives <code>64:ff9b::c000:20a</code>.</li>
-<li>The phone sends its IPv6 packets to that address. They reach the <b>NAT64</b> router, which recognises the prefix, extracts the IPv4 address and translates the packet into IPv4 (a bit like chapter 12's NAT, which translated private addresses into a public one).</li>
-<li>Replies take the reverse path.</li>
+<li><b>Discover remote networks.</b> Each router knows its directly connected networks from the start. It announces them to its neighbours, who announce them to theirs, and so on.</li>
+<li><b>Maintain the tables.</b> A network appears, a link fails, a router reboots: the announcements change, and the tables follow.</li>
+<li><b>Choose the best path.</b> If there are two ways to reach a network, the protocol compares their <b>metric</b> (next lesson) and keeps only the best one in the table.</li>
+<li><b>Converge.</b> A network has <b>converged</b> when every router has a consistent view of the topology. Between the failure and convergence, packets can be lost: the faster the convergence, the better.</li>
 </ol>
 <div class="keypoint"><b>Key points</b><ul>
-<li><b>Dual stack</b>: each device has both addresses. DNS (A and AAAA) helps choose, IPv6 first.</li>
-<li><b>Tunnels</b>: IPv6 encapsulated in IPv4 to cross a network that doesn't know IPv6.</li>
-<li><b>NAT64 + DNS64</b>: a 100% IPv6 network can still reach IPv4 sites.</li></ul></div>
-<p class="small">The simulator's DNS only handles A records, since it only does IPv4.</p>` },
+<li>A routing protocol does not carry your data. It only helps routers <b>fill their table</b>. Packet forwarding then works exactly as you learned in chapter 5.</li>
+<li>Static: simple, light, predictable, but frozen. Dynamic: adapts and scales, but needs resources and rigour.</li>
+<li>Both are often combined: dynamic inside, a static default route towards the exit.</li></ul></div>
+<p class="small">The simulator only supports static routes: this chapter is theory. The tables you filled in by hand are exactly what a dynamic protocol would fill in by itself.</p>` },
     {
-      id: 'secu', title: 'Security without NAT, and chapter wrap-up', html: () => `
-<p class="lead">A question comes up often: “If all my devices have a public address, can anyone on the Internet attack them?” The short answer: yes, if nothing protects them. And that's exactly the firewall's job.</p>
-<h3>NAT was never a security feature</h3>
-<p>With IPv4, your home router's NAT had a pleasant side effect: an unsolicited incoming connection didn't know which device to go to, so it was dropped. Many people concluded that “NAT protects”. In reality it was an accident of the mechanism, not real protection. In IPv6, without NAT, that side effect disappears. Protection has to be <b>intentional</b>: a <b>stateful firewall</b>.</p>
-${diagFw({ lan: 'IPv6 local network', fw: 'Firewall', in: 'unsolicited incoming connection', back: 'replies to outgoing connections', note: 'By default: everything outgoing is allowed, and only replies can come back.' })}
-<p>The basic policy, the one consumer routers use, looks like this:</p>
-<ol class="steps">
-<li>Allow all traffic going out of the local network.</li>
-<li>Allow incoming traffic that is a <b>reply</b> to an outgoing connection (the firewall remembers: that's the “state”).</li>
-<li>Allow the necessary ICMPv6 messages (NDP on the link, “packet too big”, possibly ping).</li>
-<li>Refuse everything else coming in, except what you explicitly open (for example port 443 to one specific web server).</li>
-</ol>
-<p>It's exactly the logic of the stateful firewall you used on the router in the simulator, applied to IPv6. The difference is that there's no port forwarding to set up any more: you directly allow the server's global address.</p>
-<h3>IPv6-specific traps</h3>
+      id: 'metric', title: 'Metric and administrative distance: how the router chooses', html: () => `
+<p class="lead">As soon as there are several paths, a question comes up: which one to take? And a trickier one: what if two different sources of information each offer their own route to the same network? Two notions answer these, and they often get mixed up.</p>
+<h3>The metric: comparing two paths from the same protocol</h3>
+<p>The <b>metric</b> is a score the protocol gives each path. The smaller it is, the better the path. Each protocol computes it its own way:</p>
 <ul>
-<li><b>The forgotten dual stack</b>: IPv4 and IPv6 rules are separate. A firewall that's tight in IPv4 and open in IPv6 is an armoured door next to an open window. And IPv6 is often enabled by default on systems, even if nobody configured it.</li>
-<li><b>Rogue RAs</b>: any device on the local network can send a Router Advertisement, pretend to be the router, and then see all the traffic. Enterprise switches offer a protection called <b>RA Guard</b>, which only accepts RAs on the real routers' ports.</li>
-<li><b>ICMPv6 cut off</b>: as we saw, blocking all ICMPv6 breaks IPv6.</li>
-<li><b>Tracking</b>: EUI-64 identifiers reveal the MAC. Hence random and temporary addresses.</li>
+<li><b>RIP</b> counts <b>hops</b>, that is the number of routers to cross. Simple but blind: a slow 2 Mbit/s link counts as much as a 10 Gbit/s fibre.</li>
+<li><b>OSPF</b> adds up a <b>cost</b> per link, computed from the bandwidth: the faster the link, the lower its cost.</li>
+<li>Other protocols, such as Cisco's EIGRP, combine several criteria (bandwidth, delay).</li>
 </ul>
-<p>One reassuring point: a /64 network holds so many addresses that scanning it address by address, as people do in IPv4, is impossible. But that's not protection: attackers find addresses other ways (DNS, logs, predictable addresses like <code>::1</code>). And contrary to a common belief, IPv6 isn't encrypted by nature: IPsec exists for both IPv4 and IPv6, and isn't switched on automatically.</p>
+<p>An example. To reach a network, there are two paths: the first crosses 2 routers over 10 Mbit/s links, the second crosses 4 routers over 1 Gbit/s links. RIP picks the first (2 hops versus 4). OSPF very likely picks the second, because slow links are expensive. Neither is “right” in absolute terms: they simply don't define “best” the same way.</p>
+<p>If two paths have exactly the same metric, many routers keep both and share the traffic between them: this is <b>equal-cost multi-path</b> load balancing (ECMP).</p>
+<h3>Administrative distance: settling between different sources</h3>
+<p>The problem: a router may run RIP and OSPF at the same time, and also have a static route. If RIP says “10.5.0.0/16, 2 hops away” and OSPF says “10.5.0.0/16, cost 30”, how do you compare 2 hops and a cost of 30? You can't: they're not the same units.</p>
+<p>So the router uses a <b>trust</b> score given to each source: the <b>administrative distance</b> (AD). The lowest wins. Here are Cisco's default values, the ones taught in courses:</p>
+<table class="cmp">
+<tr><th>Route source</th><th>Administrative distance</th></tr>
+<tr><td>Directly connected network</td><td>0</td></tr>
+<tr><td>Static route</td><td>1</td></tr>
+<tr><td>External BGP (eBGP)</td><td>20</td></tr>
+<tr><td>EIGRP (internal routes)</td><td>90</td></tr>
+<tr><td>OSPF</td><td>110</td></tr>
+<tr><td>RIP</td><td>120</td></tr>
+<tr><td>EIGRP (external routes)</td><td>170</td></tr>
+<tr><td>Internal BGP (iBGP)</td><td>200</td></tr>
+</table>
+${diagAD({ rip1: 'RIP announcement', rip2: '10.5.0.0/16 · 2 hops · AD 120', ospf1: 'OSPF announcement', ospf2: '10.5.0.0/16 · cost 30 · AD 110', table: 'R1 routing table', via: 'learned through OSPF', why: '110 &lt; 120: OSPF wins', note: 'You never compare 2 hops with a cost of 30: you compare trust in the source.' })}
+<p>On a Cisco router, the installed line looks like <code>O 10.5.0.0/16 [110/30] via 10.0.0.2</code>. Read it left to right: <code>O</code> for OSPF, the network, then in brackets <b>[administrative distance / metric]</b>, and finally the next hop. The RIP route isn't lost: it waits in reserve, and would come back if OSPF no longer knew that network.</p>
+<div class="analogy"><b>🧭 A handy trick: the floating static route</b><br>You can give a static route an administrative distance higher than the protocol's, say 130. As long as OSPF knows the network (110), the static route stays hidden. If OSPF loses it, the static route “floats up” and serves as a backup. This is widely used for a 4G backup link.</div>
+<h3>The full decision order</h3>
+<div class="warn"><b>The classic trap</b>: administrative distance only settles between routes to <b>exactly the same prefix</b>. If the router has a route to <code>10.5.0.0/16</code> and another to <code>10.5.3.0/24</code>, there's nothing to settle: for a packet to <code>10.5.3.7</code>, the most specific route (/24) always wins, whatever its source.</div>
+<ol class="steps">
+<li>The <b>longest prefix</b> first: among the routes matching the destination, the most specific (the largest /N) wins. The default route 0.0.0.0/0, which matches everything, is therefore only a last resort.</li>
+<li>For the same prefix from different sources: the lowest <b>administrative distance</b>.</li>
+<li>Within one protocol: the lowest <b>metric</b>.</li>
+</ol>
+<div class="keypoint"><b>Key points</b><ul>
+<li><b>Metric</b>: compares paths offered by the same protocol (hops for RIP, cost for OSPF).</li>
+<li><b>Administrative distance</b>: compares different sources for the same prefix. Connected 0, static 1, OSPF 110, RIP 120.</li>
+<li>In both cases, the lowest value wins.</li></ul></div>` },
+    {
+      id: 'rip', title: 'Distance vector: RIP and its traps', html: () => `
+<p class="lead">Routing protocols fall into two big families. The first, and oldest, is called <b>distance vector</b>. Its best-known member is <b>RIP</b> (Routing Information Protocol). Its principle fits in one sentence: each router tells its neighbours what it knows, and believes what they tell it.</p>
+<h3>The principle: word of mouth</h3>
+<p>“Distance vector” means that for each network, the router only knows two things: a <b>distance</b> (the metric) and a <b>direction</b> (the neighbour to send to). It doesn't see the network map. It just knows “10.3.0.0 is 2 hops away, that way”.</p>
+${diagRip({ net: 'network', ann3: 'R3: “10.3.0.0 at 0 hops”', ann2: 'R2: “10.3.0.0 at 1 hop”', t1: '10.3/16: 2 · via R2', t2: '10.3/16: 1 · via R3', t3: '10.3/16: 0 · direct', note: 'Each router adds 1 to what its neighbour announces and keeps the smallest value.' })}
+<p>Let's follow it step by step, counting the Cisco way: a route's metric is the number of routers to cross after yourself. (A small detail: in the real RIP message, this “+1” is already added by the sender, so R3 actually sends the value 1. The resulting tables are the same.)</p>
+<ol class="steps">
+<li>R3 is directly connected to <code>10.3.0.0/16</code>. It announces it to R2: “I reach it at 0 hops”.</li>
+<li>R2 adds 1 (it has to go through R3) and records: <code>10.3.0.0/16</code>, metric 1, via R3. Then it announces it to R1: “I reach it at 1 hop”.</li>
+<li>R1 adds 1 and records: metric 2, via R2.</li>
+<li>If R1 ever learns another path with a smaller metric, it replaces this one. Otherwise, it keeps it.</li>
+</ol>
+<h3>RIP's characteristics</h3>
+<ul>
+<li><b>Metric = hop count</b>, ignoring bandwidth.</li>
+<li><b>15-hop limit.</b> A metric of 16 means “unreachable”. RIP therefore only suits modest-sized networks. We'll see this limit has a real reason to exist.</li>
+<li><b>Periodic updates</b>: every <b>30 seconds</b>, each router sends its <b>whole table</b> to its neighbours, even if nothing has changed. Simple, but chatty.</li>
+<li><b>Slow failure detection</b>: if a neighbour goes quiet, the router waits 180 seconds by default before declaring its routes invalid. Several minutes can pass before everyone agrees.</li>
+<li><b>Two versions</b>: RIPv1, very old, doesn't carry masks (it can't handle the subnetting of chapter 11). RIPv2 carries masks and sends its announcements by multicast to <code>224.0.0.9</code> instead of broadcast.</li>
+</ul>
+<h3>The big trap: the routing loop</h3>
+<p>Hang on, this is the subtlest part of the chapter, but it explains a lot. Back to R2 and R3. The link between R3 and network X fails.</p>
+${diagLoop({ a1: 'R2 → R3: “X? I have it at 1 hop!”', a2: 'R3 → R2: “Then I have it at 2”', count: 'R3: 2 → R2: 3 → R3: 4 → R2: 5 → … → 16 = unreachable', note: 'All this time, packets to X bounce back and forth between R2 and R3.' })}
+<ol class="steps">
+<li>R3 notices the failure: X is no longer reachable for it.</li>
+<li>But before R3 has warned anyone, R2 sends its usual update: “X, I reach it at 1 hop”. R2 doesn't know that this path went precisely through R3.</li>
+<li>R3 thinks: “Oh, R2 found a path!” It records X at 2 hops, via R2.</li>
+<li>Now R2 sends its packets for X to R3, and R3 sends them back to R2. This is a <b>routing loop</b>. Packets go round until their TTL drops to 0 (you saw this mechanism with <code>tracert</code>).</li>
+<li>Worse: with each exchange, the metric grows. R3 announces 2, R2 goes to 3, R3 to 4… This is <b>counting to infinity</b>.</li>
+</ol>
+<p>That's what the 15 limit is for: without it, the counting would never stop. With it, as soon as 16 is reached, everyone considers X unreachable, and the loop ends.</p>
+<h3>The countermeasures</h3>
+<ul>
+<li><b>Split horizon</b>: a router never advertises a route back out of the interface it learned it on. R2 got X from R3? It will never talk about X to R3. The loop above becomes impossible.</li>
+<li><b>Route poisoning</b>: when R3 loses X, it immediately announces “X at 16” instead of staying silent. Everyone learns about the failure quickly.</li>
+<li><b>Triggered updates</b>: when something changes, don't wait 30 seconds, warn right away.</li>
+<li><b>Hold-down</b>: for a while after a failure, be wary of “good news” about that network.</li>
+</ul>
+<div class="keypoint"><b>Key points</b><ul>
+<li>Distance vector: each router only knows a distance and a direction, and trusts its neighbours.</li>
+<li>RIP: metric in hops, maximum 15 (16 = unreachable), full table sent every 30 s.</li>
+<li>Risk: routing loop and counting to infinity. Countermeasures: split horizon, poisoning, triggered updates.</li></ul></div>` },
+    {
+      id: 'ospf', title: 'Link state: OSPF and Dijkstra\'s algorithm', html: () => `
+<p class="lead">The second family works quite differently. Instead of believing what neighbours say, each router receives a description of the <b>whole</b> network and computes its paths itself. This is <b>link state</b>, and its flagship protocol, the standard in companies, is <b>OSPF</b> (Open Shortest Path First).</p>
+<p>With RIP, it's like asking passers-by for directions: “the station? three streets that way”. With OSPF, everyone has the full city map and plans their own route. More work up front, but nobody gets misled by an outdated rumour.</p>
+${diagOspf({ steps: [['Hello', 'find neighbours', 'and stay in touch'], ['LSA', 'describe its links', 'and flood them'], ['LSDB', 'everyone has', 'the same map'], ['SPF', 'Dijkstra computes', 'the best paths']], note: 'Steps 1 to 3 build the map. Step 4 turns it into the routing table.' })}
+<h3>1. Neighbours and Hello packets</h3>
+<p>An OSPF router regularly sends <b>Hello</b> packets on its interfaces, to the multicast address <code>224.0.0.5</code> (by default every 10 seconds on an Ethernet network). Two routers that hear each other and have compatible settings become <b>neighbours</b>, then exchange their information. If a neighbour stays silent for 40 seconds (the “dead” interval), it's considered gone.</p>
+<h3>2. LSAs</h3>
+<p>Each router describes its own links in <b>LSAs</b> (Link State Advertisements): “I'm R4, I have a link to R2 with cost 1, a link to R5 with cost 5, and network 10.4.0.0/16”. These LSAs are <b>flooded</b>: each router passes them on to its neighbours until everyone has them. Unlike RIP, you don't send the whole table every 30 seconds: you send an LSA when something changes (plus a refresh every 30 minutes).</p>
+<h3>3. The topology database (LSDB)</h3>
+<p>By gathering all the LSAs, each router builds the same <b>link-state database</b> (LSDB): the complete map, with every router, every link and their costs. All routers in the same area have exactly the same map.</p>
+<h3>4. The SPF computation: Dijkstra's algorithm</h3>
+<p>What remains is finding the cheapest path to each destination. OSPF uses the <b>SPF</b> (Shortest Path First) algorithm invented by Edsger Dijkstra. Let's run it by hand on a small network, from router A's point of view. The numbers are link costs.</p>
+${graph({ note: 'In green, the shortest-path tree computed by A.' }, ['AC', 'CD', 'DB', 'BE'])}
+<p>The rule: start from A with cost 0. Each round, <b>confirm</b> the not-yet-confirmed router with the smallest known cost, then look at its neighbours: if going through it is cheaper than what you knew, update.</p>
+<table class="cmp">
+<tr><th>Round</th><th>Confirm</th><th>What we discover</th><th>Known costs after the round</th></tr>
+<tr><td>1</td><td>A (0)</td><td>B = 0+10 = 10, C = 0+1 = 1</td><td>B 10 · C 1 · D ∞ · E ∞</td></tr>
+<tr><td>2</td><td>C (1)</td><td>D = 1+1 = 2</td><td>B 10 · D 2 · E ∞</td></tr>
+<tr><td>3</td><td>D (2)</td><td>B = 2+1 = <b>3</b> (better than 10!), E = 2+5 = 7</td><td>B 3 · E 7</td></tr>
+<tr><td>4</td><td>B (3)</td><td>E = 3+1 = <b>4</b> (better than 7)</td><td>E 4</td></tr>
+<tr><td>5</td><td>E (4)</td><td>nothing left to improve</td><td>done</td></tr>
+</table>
+<p>Result: to reach B, A goes through C then D (cost 3), not through the direct link costing 10. For E, the path A → C → D → B → E costs 4, versus 11 via A → B → E. In A's routing table, B, D and E therefore all have the same next hop: <b>C</b>. Note: RIP, which counts hops, would have picked A → B → E (2 hops), using the slow link.</p>
+<div class="warn"><b>A router only computes for itself</b>: each router runs Dijkstra with itself as the root. B will therefore get a different tree from A's, from the same map.</div>
+<h3>Cost linked to bandwidth</h3>
+<p>By default on Cisco, a link's cost is <b>reference bandwidth ÷ link speed</b>, with a 100 Mbit/s reference. A 10 Mbit/s link costs 100 ÷ 10 = <b>10</b>, a 100 Mbit/s link costs <b>1</b>. The catch: a 1 Gbit/s link would give 0.1, rounded up to 1, same as 100 Mbit/s. That's why the reference is raised on modern networks (for example to 10,000 Mbit/s, on every router) so that fast fibre is clearly preferred.</p>
+<h3>Areas, briefly</h3>
+<p>On a very large network, the map would become huge and every change would make everyone recompute. So OSPF lets you split the network into <b>areas</b>. All routers in an area share the same detailed map, but only see a summary of the other areas. Every area attaches to a central one, <b>area 0</b> (the backbone). Routers on the border are called ABRs. On a small network, everything goes in area 0.</p>
+<div class="keypoint"><b>Key points</b><ul>
+<li>Link state: each router has the full map and computes its own paths.</li>
+<li>OSPF: Hello for neighbours, LSAs to describe links, the same LSDB for all, SPF (Dijkstra) to compute.</li>
+<li>Metric: cost = reference ÷ speed. The cheapest path may cross more routers.</li>
+<li>Areas limit the size of the map. Area 0 is the core.</li></ul></div>` },
+    {
+      id: 'protocols', title: 'RIP, OSPF, and routing between organisations (BGP)', html: () => `
+<p class="lead">You now know the two big families. Let's step back: how do they compare, and how does the whole Internet work, linking tens of thousands of organisations?</p>
+${diagCompare({ rip1: '“Word of mouth”:', rip2: 'each repeats what its neighbours say', rip3: 'best path = fewest routers', ripA: 'simple, slow to react, small networks', o1: '“Full map”:', o2: 'each knows the whole network\'s layout', o3: 'best path = lowest cost', oA: 'fast and precise, the company standard' })}
+<table class="cmp">
+<tr><th></th><th>RIP (distance vector)</th><th>OSPF (link state)</th></tr>
+<tr><td>What a router sees</td><td>a distance and a direction per network</td><td>the full map of its area</td></tr>
+<tr><td>Metric</td><td>hop count (max 15)</td><td>cost linked to speed</td></tr>
+<tr><td>Updates</td><td>the whole table every 30 s</td><td>an LSA when something changes</td></tr>
+<tr><td>Convergence</td><td class="ko">slow (tens of seconds to minutes)</td><td class="ok">fast (often under a second to a few seconds)</td></tr>
+<tr><td>Resources</td><td class="ok">very few</td><td class="ko">more memory and computing</td></tr>
+<tr><td>Network size</td><td>small</td><td>medium to very large (thanks to areas)</td></tr>
+</table>
+<h3>Autonomous systems</h3>
+<p>The Internet isn't one network run by someone. It's an assembly of tens of thousands of independent networks: operators, hosting companies, large firms, universities. Each one is called an <b>autonomous system</b> (AS): a set of networks run by a single organisation, with its own routing policy. Each AS has a number, the <b>ASN</b>.</p>
+${diagAS({ igp1: 'OSPF inside', igp2: 'IS-IS inside', igp3: 'OSPF inside', note: 'Each AS picks its own IGP. Between ASes, everyone speaks BGP. (Example AS numbers, for private use.)' })}
+<h3>IGP and EGP</h3>
+<ul>
+<li>An <b>IGP</b> (Interior Gateway Protocol) works <b>inside</b> an AS: RIP, OSPF, EIGRP, IS-IS. Its goal is technical: find the fastest path.</li>
+<li>An <b>EGP</b> (Exterior Gateway Protocol) works <b>between</b> ASes. Today there's only one: <b>BGP</b> (Border Gateway Protocol).</li>
+</ul>
+<h3>BGP, conceptually</h3>
+<p>BGP doesn't primarily try to find the fastest path. It answers questions of <b>policy</b> and business: “which operator do I prefer to send my traffic through? which one costs me less? for whom do I agree to provide transit?”. A few key ideas:</p>
+<ul>
+<li>Two neighbouring BGP routers open a TCP session (port 179) and exchange prefixes, for example “prefix 203.0.113.0/24 can be reached through me”.</li>
+<li>Each announcement carries the list of ASes crossed (the AS_PATH). It's called a <b>path vector</b> protocol. A router that sees its own number in the list rejects the announcement: that's how BGP avoids loops between ASes.</li>
+<li>Administrators add rules to prefer or refuse certain routes.</li>
+<li>The Internet's BGP table today holds about a million IPv4 prefixes. A wrong announcement can make a global service unreachable: it has already happened to big websites.</li>
+</ul>
+<div class="reallife"><b>🏡 At home</b><br>Your home router runs none of these protocols: it just has a default route to your provider. But your provider runs an IGP inside its own network, and BGP with other operators, so that your packets find their way to any site in the world.</div>
+<div data-quiz></div>`, quiz: quizProtoEn },
+    {
+      id: 'converge', title: 'A live failure: convergence, and the wrap-up', html: () => `
+<p class="lead">To finish, let's put it all together. Take the network from the OSPF lesson and cut the link between C and D. What happens, second by second?</p>
+<p>Before the failure, A sent everything for B, D and E through C (look back at the Dijkstra table). The C–D link goes down.</p>
+${diagTimeline({ ev: [['t = 0', 'the C–D link', 'is cut'], ['detection', 'C and D see', 'the interface drop'], ['flooding', 'C and D send', 'new LSAs'], ['computing', 'every router', 'reruns Dijkstra'], ['converged', 'new tables', 'consistent everywhere']], note: 'If the failure is seen at once, OSPF does all this in under a second to a few seconds.' })}
+<ol class="steps">
+<li><b>Detection.</b> If the cable runs directly between C and D, their interfaces go “down” immediately. If there's a switch in between, the interface stays up: you then have to wait for the Hellos to stop for the dead interval (40 s by default). That's why shorter timers are sometimes configured.</li>
+<li><b>Flooding.</b> C and D send new LSAs: “I no longer have a link to D”, “I no longer have a link to C”. They spread to every router.</li>
+<li><b>Recomputing.</b> Each router updates its LSDB and reruns Dijkstra. For A, now: B costs 10 (direct link), D costs 10+1 = 11 (via B), E costs 10+1 = 11 (via B). C stays at 1.</li>
+<li><b>New table.</b> A now sends towards B, D and E via next hop <b>B</b>. The network has converged.</li>
+</ol>
+${graph({ note: 'After the failure: A now uses the direct link to B, slower but the only one left.' }, ['AB', 'AC', 'DB', 'BE'], 'CD')}
+<h3>And with RIP?</h3>
+<p>Without triggered updates, C and D would wait for the next periodic announcement (up to 30 seconds). If a router doesn't notice the failure itself, it waits for routes to expire (180 seconds by default). And meanwhile, without split horizon, a loop like the one in the RIP lesson can appear. The network does converge in the end, but it can take several minutes. For a video call or an online shop, that's a very long time.</p>
+<div class="warn"><b>What happens during convergence</b>: until all routers agree, some packets are sent down a path that no longer exists and get lost, or loop until their TTL expires. That's normal and temporary. It's why a protocol is judged on how fast it converges.</div>
 <h3>Chapter summary</h3>
-<table class="cmp">
-<tr><th></th><th>IPv4</th><th>IPv6</th></tr>
-<tr><td>Size, notation</td><td>32 bits, dotted decimal</td><td>128 bits, 8 hexadecimal hextets, can be shortened</td></tr>
-<tr><td>Local network</td><td>/24, /26… as needed</td><td>/64 almost always</td></tr>
-<tr><td>Sending to all</td><td>broadcast</td><td>multicast (ff02::1, ff02::2…)</td></tr>
-<tr><td>Finding a MAC</td><td>ARP</td><td>NDP (NS / NA)</td></tr>
-<tr><td>Configuration</td><td>manual or DHCP</td><td>manual, SLAAC, stateless or stateful DHCPv6</td></tr>
-<tr><td>Addresses per interface</td><td>usually one</td><td>several (link-local, global(s), temporary…)</td></tr>
-<tr><td>NAT</td><td>essential for lack of addresses</td><td>unnecessary in principle</td></tr>
-<tr><td>Protection</td><td>firewall (and NAT's side effect)</td><td>stateful firewall, essential</td></tr>
-</table>
 <div class="keypoint"><b>Key points</b><ul>
-<li>IPv4 is exhausted. IPv6 offers 2¹²⁸ addresses, written as 8 hextets, with two shortening rules (leading zeros, a single ::).</li>
-<li>A local network is a /64. Types: global (2000::/3), link-local (fe80::/10), unique local (fc00::/7), multicast (ff00::/8), ::1, ::. No more broadcast.</li>
-<li>SLAAC (RS/RA + EUI-64 or random identifier), stateless or stateful DHCPv6. NDP (NS/NA) replaces ARP.</li>
-<li>Coexistence: dual stack, tunnels, NAT64. Without NAT, a stateful firewall is essential, in IPv4 as in IPv6.</li></ul></div>
-<p class="small">The simulator only supports IPv4: this chapter is theory.</p>
+<li><b>Static</b>: simple and predictable, but doesn't adapt. <b>Dynamic</b>: routers discover networks, maintain their tables, choose the best path and converge after a failure.</li>
+<li><b>Metric</b>: compares paths from the same protocol. <b>Administrative distance</b>: compares different sources (connected 0, static 1, OSPF 110, RIP 120). The longest prefix comes before everything.</li>
+<li><b>RIP</b> (distance vector): hops, maximum 15, updates every 30 s. Risk of loops and counting to infinity, limited by split horizon.</li>
+<li><b>OSPF</b> (link state): Hello, LSA, LSDB, Dijkstra. Cost linked to speed, areas around area 0, fast convergence.</li>
+<li><b>IGP</b> inside an autonomous system, <b>BGP</b> between autonomous systems, with policy rules.</li></ul></div>
+<p class="small">In the simulator, all routes are static. A good exercise: on a network with several routers, mentally unplug a link and ask yourself which routes you'd have to rewrite by hand. That's exactly the work a dynamic protocol would save you.</p>
 <div data-quiz></div>`, quiz: quizEn },
   ],
 };
 
 export default {
-  id: 'ipv6', icon: '🔢', part: 2,
-  title: { fr: 'IPv6', en: 'IPv6' },
-  summary: { fr: 'La nouvelle génération d\'adresses : pourquoi elle existe, comment la lire et l\'abréger, ses types d\'adresses, SLAAC, NDP, la cohabitation avec IPv4 et la sécurité.', en: 'The new generation of addresses: why it exists, how to read and shorten it, its address types, SLAAC, NDP, coexistence with IPv4, and security.' },
+  id: 'dynrouting', icon: '🗺️', part: 2,
+  title: { fr: 'Le routage dynamique', en: 'Dynamic routing' },
+  summary: { fr: 'Quand les routeurs construisent eux-mêmes leurs tables et contournent les pannes : métrique, distance administrative, RIP, OSPF et Dijkstra, BGP et la convergence.', en: 'When routers build their own tables and route around failures: metric, administrative distance, RIP, OSPF and Dijkstra, BGP and convergence.' },
   lessons: LESSONS,
 };

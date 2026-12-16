@@ -17,7 +17,7 @@ export function buildContext(app) {
   if (!topo.nodes.length) L.push('(aucun : le viewport est vide)');
   for (const n of topo.nodes) {
     const t = TYPES[n.type];
-    L.push(`- ${n.name} — ${t.label}`);
+    L.push(`- ${n.name} — ${t.label}${n.type === 'server' ? ' (Linux)' : ''}`);
     for (const i of n.ifaces) {
       const p = topo.peer(i);
       const addr = n.type === 'switch' ? '' : ` IP ${i.ip || '(non configurée)'}${i.mask ? ` masque ${i.mask} (/${prefixOf(i.mask)})` : ''}`;
@@ -37,7 +37,7 @@ export function buildContext(app) {
       const fw = n.firewall;
       L.push(`    · pare-feu : ${fw?.enabled ? `actif, politique par défaut « ${fw.defaultAction === 'deny' ? 'bloquer' : 'autoriser'} », règles : ${fw.rules.length ? fw.rules.map((r, k) => `${k + 1}) ${r.action === 'deny' ? 'bloquer' : 'autoriser'} ${r.proto} de ${r.src || 'tout'} vers ${r.dst || 'tout'}${r.port ? ` port ${r.port}` : ''}`).join(' ; ') : 'aucune'} (les réponses aux échanges autorisés passent automatiquement)` : 'désactivé'}`);
     }
-    if (t.router) L.push(`    · routes statiques : ${n.routes.length ? n.routes.map(r => `${r.dest || '?'}/${r.mask || '?'} via ${r.gw || '?'}`).join(' ; ') : 'aucune'}`);
+    if (t.router || n.routes?.length) L.push(`    · routes statiques : ${n.routes.length ? n.routes.map(r => `${r.dest || '?'}/${r.mask || '?'} via ${r.gw || '?'}`).join(' ; ') : 'aucune'}`);
   }
 
   L.push('', `## Câbles (${topo.links.length})`);

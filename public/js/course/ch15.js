@@ -1,608 +1,681 @@
-// Chapitre 15 — La couche physique : câbles, fibre et Wi‑Fi
-import { svg, txt, box, cable, arrow, dev, C } from './kit.js';
+// Chapitre 15 — Le réseau sous Linux
+// Sorties capturées dans le terminal du simulateur (linux.js), calé sur Debian 13. Sources : fin de chaque leçon.
+import { portsNet, curlNet, digNet, repairNet } from './linux-nets.js';
 
-// ---------- Schémas ----------
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** bloc de terminal : les lignes d'invite (« …$ ») sont mises en valeur */
+const sh = s => `<pre class="shell">${s.trim().split('\n').map(l => { const i = l.indexOf('$ '); return /^admin@/.test(l) && i > 0 ? `<b>${esc(l.slice(0, i + 1))}</b>${esc(l.slice(i + 1))}` : esc(l); }).join('\n')}</pre>`;
+const src = (title, links) => `<p class="sources"><b>${title}</b> ${links.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join(' · ')}</p>`;
+const man = (n, s) => [`${n}(${s})`, `https://man7.org/linux/man-pages/man${s}/${n}.${s}.html`];
+const DEBREF = ['Debian Reference, ch. 5', 'https://www.debian.org/doc/manuals/debian-reference/ch05.en.html'];
+const UBUNTU = ['Ubuntu Server, Configuring networks', 'https://ubuntu.com/server/docs/explanation/networking/configuring-networks/'];
 
-// Les trois grandes familles de supports
-const diagMedia = L => svg(680, 230, `
-  ${[[L.cu, L.cuD, L.cuR, '#f97316', '⚡'], [L.fo, L.foD, L.foR, '#0ea5e9', '💡'], [L.wifi, L.wifiD, L.wifiR, '#8b5cf6', '📶']].map(([n, d, r, col, ico], i) => {
-    const x = 20 + i * 220;
-    return `${box(x, 20, 200, 190, col + '12', col, 14)}${txt(x + 100, 62, ico, { size: 28 })}${txt(x + 100, 96, n, { weight: 800, fill: col, size: 14 })}
-      ${txt(x + 100, 122, d, { size: 11.5, fill: C.slate })}${txt(x + 100, 160, r, { size: 11.5, weight: 700, fill: C.slate })}`;
-  }).join('')}
-`);
+// ---------- sorties (w = nom du serveur web, a = serveur d'administration, d = domaine) ----------
+const IPA = w => sh(`admin@${w}:~$ ip addr
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    link/ether 02:a5:a7:ad:7a:72 brd ff:ff:ff:ff:ff:ff
+    inet 192.168.2.10/24 brd 192.168.2.255 scope global eth0
+       valid_lft forever preferred_lft forever`);
+const IPR = w => sh(`admin@${w}:~$ ip route
+default via 192.168.2.1 dev eth0
+192.168.2.0/24 dev eth0 proto kernel scope link src 192.168.2.10`);
+const IPN = w => sh(`admin@${w}:~$ ip neigh
+192.168.2.1 dev eth0 lladdr 02:f5:1f:d8:2c:88 REACHABLE`);
+const PING = w => sh(`admin@${w}:~$ ping -c 4 192.168.1.10
+PING 192.168.1.10 (192.168.1.10) 56(84) bytes of data.
+64 bytes from 192.168.1.10: icmp_seq=1 ttl=63 time=6400 ms
+64 bytes from 192.168.1.10: icmp_seq=2 ttl=63 time=5400 ms
+64 bytes from 192.168.1.10: icmp_seq=3 ttl=63 time=4400 ms
+64 bytes from 192.168.1.10: icmp_seq=4 ttl=63 time=3400 ms
 
-// Une suite de bits transformée en signal électrique (deux niveaux)
-const diagSignal = L => {
-  const bits = [1, 0, 1, 1, 0, 0, 0, 1];
-  const x0 = 120, w = 60, hi = 70, lo = 130;
-  let d = `M${x0} ${bits[0] ? hi : lo}`;
-  bits.forEach((b, i) => {
-    const y = b ? hi : lo;
-    d += ` L${x0 + i * w} ${y} L${x0 + (i + 1) * w} ${y}`;
-  });
-  return svg(680, 200, `
-    ${bits.map((b, i) => txt(x0 + i * w + w / 2, 45, b, { size: 18, weight: 800, mono: true, fill: b ? C.blue : C.muted })).join('')}
-    ${bits.map((_, i) => `<line x1="${x0 + i * w}" y1="58" x2="${x0 + i * w}" y2="142" stroke="#e2e8f0" stroke-width="1"/>`).join('')}
-    <path d="${d}" fill="none" stroke="${C.orange}" stroke-width="3"/>
-    ${txt(108, hi + 4, L.high, { anchor: 'end', size: 11, fill: C.slate })}${txt(108, lo + 4, L.low, { anchor: 'end', size: 11, fill: C.slate })}
-    <path d="M362 148 v6 h176 v-6" fill="none" stroke="${C.red}" stroke-width="2"/>
-    ${txt(450, 172, L.zeros, { size: 11.5, fill: C.red, weight: 700 })}
-    ${txt(340, 194, L.zeros2, { size: 11, fill: C.muted })}
-  `);
-};
+--- 192.168.1.10 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3000ms
+rtt min/avg/max/mdev = 3400.000/4900.000/6400.000/1118.034 ms`);
+const PINGKO = w => sh(`admin@${w}:~$ ping -c 2 192.168.2.99
+PING 192.168.2.99 (192.168.2.99) 56(84) bytes of data.
+From 192.168.2.10 icmp_seq=1 Destination Host Unreachable
+From 192.168.2.10 icmp_seq=2 Destination Host Unreachable
 
-// Bande passante, débit, latence : le tuyau
-const diagPipe = L => svg(680, 220, `
-  ${dev('pc', 60, 100, L.src, '', 48)}${dev('server', 620, 100, L.dst, '', 48)}
-  ${box(100, 60, 480, 80, '#e0f2fe', '#0ea5e9', 10)}
-  ${[0, 1, 2, 3, 4].map(i => `<rect x="${130 + i * 70}" y="82" width="40" height="36" rx="5" fill="${C.blue}"/>`).join('')}
-  ${[0, 1].map(i => `<rect x="${480 + i * 50}" y="82" width="34" height="36" rx="5" fill="#bae6fd" stroke="#7dd3fc"/>`).join('')}
-  <path d="M590 60 v80" stroke="${C.purple}" stroke-width="2"/><path d="M586 60 h8 M586 140 h8" stroke="${C.purple}" stroke-width="2"/>
-  ${txt(600, 50, L.bw, { anchor: 'end', size: 11.5, weight: 700, fill: C.purple })}
-  ${arrow(100, 165, 580, 165, 'teal', { dash: false })}${txt(340, 185, L.lat, { size: 11.5, weight: 700, fill: C.teal })}
-  ${txt(260, 50, L.thr, { size: 11.5, weight: 700, fill: C.blue })}
-  ${txt(340, 210, L.note, { size: 11, fill: C.muted })}
-`);
+--- 192.168.2.99 ping statistics ---
+2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1000ms`);
+const TRACE = w => sh(`admin@${w}:~$ traceroute 192.168.1.10
+traceroute to 192.168.1.10 (192.168.1.10), 30 hops max, 60 byte packets
+ 1  192.168.2.1 (192.168.2.1)  1600.000 ms  1600.000 ms  1600.000 ms
+ 2  192.168.1.10 (192.168.1.10)  3200.000 ms  3200.000 ms  3200.000 ms`);
+const SS = w => sh(`admin@${w}:~$ sudo ss -tlnp
+State    Recv-Q  Send-Q      Local Address:Port     Peer Address:Port  Process
+LISTEN   0       511                 0.0.0.0:80             0.0.0.0:*  users:(("nginx",pid=812,fd=6))`);
+const SSU = l => sh(`admin@${l}:~$ ss -uln
+State    Recv-Q  Send-Q      Local Address:Port     Peer Address:Port
+UNCONN   0       0               192.168.1.2:53             0.0.0.0:*
+UNCONN   0       0                 127.0.0.1:53             0.0.0.0:*
+UNCONN   0       0               192.168.1.2:67             0.0.0.0:*`);
+const STATUS = w => sh(`admin@${w}:~$ systemctl status nginx
+○ nginx.service - A high performance web server and a reverse proxy server
+     Loaded: loaded (/usr/lib/systemd/system/nginx.service; disabled; preset: enabled)
+     Active: inactive (dead)`);
+const CURLV = (a, d, page, len) => sh(`admin@${a}:~$ curl -v http://${d}
+* Trying 192.168.1.30:80...
+* Connected to ${d} (192.168.1.30) port 80
+> GET / HTTP/1.1
+> Host: ${d}
+> User-Agent: curl/8.14.1
+> Accept: */*
+>
+< HTTP/1.1 200 OK
+< Content-Type: text/html
+< Content-Length: ${len}
+<
+${page}`);
+const CURLI = (a, d, len) => sh(`admin@${a}:~$ curl -I http://${d}
+HTTP/1.1 200 OK
+Content-Type: text/html
+Content-Length: ${len}`);
+const DIG = (a, d) => sh(`admin@${a}:~$ dig ${d}
 
-// Câble à paires torsadées et prise RJ45 (brochage T568B)
-const diagRj45 = L => {
-  const cols = [['#fff', '#f97316'], ['#f97316', '#f97316'], ['#fff', '#16a34a'], ['#2563eb', '#2563eb'], ['#fff', '#2563eb'], ['#16a34a', '#16a34a'], ['#fff', '#92400e'], ['#92400e', '#92400e']];
-  const pins = cols.map(([a, b], i) => {
-    const x = 400 + i * 28;
-    return `<rect x="${x}" y="60" width="18" height="70" rx="3" fill="${a}" stroke="${b}" stroke-width="3"/>${txt(x + 9, 150, i + 1, { size: 11, weight: 700, mono: true })}`;
-  }).join('');
-  const pair = (y, col) => `<path d="M30 ${y} C 60 ${y - 12}, 80 ${y + 12}, 110 ${y} S 160 ${y - 12}, 190 ${y} S 240 ${y + 12}, 270 ${y}" fill="none" stroke="${col}" stroke-width="4"/>
-    <path d="M30 ${y} C 60 ${y + 12}, 80 ${y - 12}, 110 ${y} S 160 ${y + 12}, 190 ${y} S 240 ${y - 12}, 270 ${y}" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="5 4" opacity=".55"/>`;
-  return svg(680, 210, `
-    ${pair(55, '#f97316')}${pair(90, '#16a34a')}${pair(125, '#2563eb')}${pair(160, '#92400e')}
-    ${txt(150, 25, L.pairs, { size: 12, weight: 700 })}
-    ${box(385, 40, 240, 100, '#f1f5f9', '#94a3b8', 10)}${pins}
-    ${txt(505, 25, L.plug, { size: 12, weight: 700 })}
-    ${txt(505, 180, L.std, { size: 11, fill: C.muted })}
-    ${txt(150, 195, L.twist, { size: 11, fill: C.muted })}
-  `);
-};
+; <<>> DiG 9.20.30-1~deb13u1-Debian <<>> ${d}
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 12237
+;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+;; WARNING: recursion requested but not available
 
-// La règle des 100 m : canal = 90 m de câble fixe + cordons
-const diag100m = L => svg(680, 200, `
-  ${cable(80, 90, 600, 90)}
-  ${dev('switch', 80, 90, L.sw, '', 52)}
-  ${box(175, 70, 60, 40, '#f1f5f9', '#94a3b8', 6)}${txt(205, 128, L.panel, { size: 11, weight: 700 })}
-  ${box(475, 72, 36, 36, '#f1f5f9', '#94a3b8', 6)}${txt(493, 128, L.wall, { size: 11, weight: 700 })}
-  ${dev('pc', 600, 90, 'PC', '', 50)}
-  <path d="M85 150 v8 h120 v-8" fill="none" stroke="${C.orange}" stroke-width="2"/>${txt(145, 176, L.patch, { size: 11, fill: C.orange, weight: 700 })}
-  <path d="M205 150 v8 h288 v-8" fill="none" stroke="${C.blue}" stroke-width="2"/>${txt(349, 176, L.fixed, { size: 11, fill: C.blue, weight: 700 })}
-  <path d="M493 150 v8 h105 v-8" fill="none" stroke="${C.orange}" stroke-width="2"/>${txt(545, 176, L.patch2, { size: 11, fill: C.orange, weight: 700 })}
-  ${txt(340, 28, L.total, { size: 12, weight: 700, fill: C.slate })}
-`);
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 1232
+;; QUESTION SECTION:
+;${(d + '.').padEnd(30)} IN      A
 
-// Câble droit vs câble croisé
-const diagCross = L => {
-  const side = (x, lab, rx) => `${txt(x, 30, lab, { size: 12, weight: 700 })}${['1 TX+', '2 TX−', '3 RX+', '6 RX−'].map((p, i) => {
-    const t = rx ? ['1 RX+', '2 RX−', '3 TX+', '6 TX−'][i] : p;
-    return txt(x, 60 + i * 26, t, { size: 11, mono: true, fill: C.slate });
-  }).join('')}`;
-  const line = (x1, y1, x2, y2, col) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2.5"/>`;
-  const ys = [56, 82, 108, 134];
-  return svg(680, 220, `
-    ${side(60, 'PC', false)}${side(270, 'Switch', true)}
-    ${ys.map((y, i) => line(92, y, 236, y, i < 2 ? C.orange : C.green)).join('')}
-    ${txt(165, 175, L.straight, { size: 12, weight: 700, fill: C.blue })}${txt(165, 195, L.straightD, { size: 11, fill: C.muted })}
-    ${side(410, 'PC', false)}${side(620, 'PC', false)}
-    ${line(442, ys[0], 586, ys[2], C.orange)}${line(442, ys[1], 586, ys[3], C.orange)}${line(442, ys[2], 586, ys[0], C.green)}${line(442, ys[3], 586, ys[1], C.green)}
-    ${txt(515, 175, L.cross, { size: 12, weight: 700, fill: C.purple })}${txt(515, 195, L.crossD, { size: 11, fill: C.muted })}
-  `);
-};
+;; ANSWER SECTION:
+${(d + '.').padEnd(23)} 3600    IN      A       192.168.1.30
 
-// Fibre : multimode (rebonds) vs monomode (presque droit)
-const diagFiber = L => {
-  const tube = (y, core, zig, col, title, sub) => {
-    let ray = '';
-    if (zig) {
-      let d = `M70 ${y}`; let up = true;
-      for (let x = 110; x <= 590; x += 40) { d += ` L${x} ${y + (up ? -core / 2 + 3 : core / 2 - 3)}`; up = !up; }
-      ray = `<path d="${d}" fill="none" stroke="${C.yellow}" stroke-width="2.5"/><path d="M70 ${y} L150 ${y - core / 2 + 3} L230 ${y + core / 2 - 3} L310 ${y - core / 2 + 3} L390 ${y + core / 2 - 3} L470 ${y - core / 2 + 3} L550 ${y + core / 2 - 3} L590 ${y}" fill="none" stroke="${C.red}" stroke-width="2" opacity=".7"/>`;
-    } else ray = `<line x1="70" y1="${y}" x2="590" y2="${y}" stroke="${C.red}" stroke-width="2.5"/>`;
-    return `${box(60, y - 30, 540, 60, '#e2e8f0', '#94a3b8', 30)}${box(60, y - core / 2, 540, core, '#ecfeff', col, core / 2)}${ray}
-      ${txt(340, y - 40, title, { size: 12, weight: 700, fill: col })}${txt(340, y + 50, sub, { size: 11, fill: C.muted })}`;
-  };
-  return svg(680, 260, `
-    ${tube(70, 36, true, '#0ea5e9', L.mm, L.mmD)}
-    ${tube(185, 10, false, C.purple, L.sm, L.smD)}
-    ${txt(625, 74, L.core, { size: 10.5, fill: C.slate, anchor: 'start' })}
-    ${txt(625, 97, L.clad, { size: 10.5, fill: C.slate, anchor: 'start' })}
-  `);
-};
+;; Query time: 3200 msec
+;; SERVER: 192.168.1.3#53(192.168.1.3) (UDP)
+;; WHEN: Wed Dec 16 2026 13:06:02
+;; MSG SIZE  rcvd: ${d.length + 45}`);
+const CONF = w => sh(`admin@${w}:~$ sudo ip addr del 192.168.2.10/24 dev eth0
+admin@${w}:~$ sudo ip addr add 192.168.20.10/24 dev eth0
+admin@${w}:~$ sudo ip route add default via 192.168.20.1
+admin@${w}:~$ ip route
+default via 192.168.20.1 dev eth0
+192.168.20.0/24 dev eth0 proto kernel scope link src 192.168.20.10`);
+const NETPLAN = sh(`network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    eth0:
+      addresses:
+        - 192.168.20.10/24
+      routes:
+        - to: default
+          via: 192.168.20.1
+      nameservers:
+        addresses: [192.168.1.2]`);
 
-// Le point d'accès et le SSID
-const diagWifi = L => svg(680, 240, `
-  <circle cx="340" cy="110" r="95" fill="#8b5cf611" stroke="#8b5cf6" stroke-dasharray="6 5"/><circle cx="340" cy="110" r="60" fill="#8b5cf611" stroke="#8b5cf6" stroke-dasharray="6 5"/>
-  ${dev('router', 340, 110, L.ap, '', 54)}${dev('laptop', 150, 70, '', '', 46)}${dev('pc', 540, 70, '', '', 46)}${txt(560, 190, '📱', { size: 26 })}
-  ${box(20, 190, 280, 40, '#f5f3ff', '#c4b5fd', 8)}${txt(160, 215, L.ssid, { size: 11.5, weight: 700, fill: '#5b21b6' })}
-  ${txt(150, 118, L.same, { size: 11, fill: C.muted })}
-`);
+const FR = { w: 'Serveur-Web', a: 'Serveur-Admin', l: 'Serveur-LAN', d: 'www.ecole.fr', page: '<h1>Bienvenue a l\'ecole</h1>\n<p>Le serveur web fonctionne.</p>', len: 62 };
+const EN = { w: 'Server-Web', a: 'Admin-Server', l: 'Server-LAN', d: 'www.school.edu', page: '<h1>Welcome to the school</h1>\n<p>The web server works.</p>', len: 59 };
 
-// Les canaux de la bande 2,4 GHz : seuls 1, 6 et 11 ne se chevauchent pas
-const diagChannels = L => {
-  const cx = n => 100 + (n - 1) * 40;
-  const hump = (n, col, op, sw) => `<path d="M${cx(n) - 80} 160 Q ${cx(n)} 20 ${cx(n) + 80} 160" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"/>`;
-  const free = [1, 6, 11];
-  return svg(680, 220, `
-    ${[2, 3, 4, 5, 7, 8, 9, 10, 12, 13].map(n => hump(n, '#94a3b8', 0.05, 1)).join('')}
-    ${hump(1, C.blue, 0.15, 2.5)}${hump(6, C.green, 0.15, 2.5)}${hump(11, C.orange, 0.15, 2.5)}
-    <line x1="20" y1="160" x2="660" y2="160" stroke="${C.slate}" stroke-width="1.5"/>
-    ${Array.from({ length: 13 }, (_, i) => i + 1).map(n => txt(cx(n), 180, n, { size: 11.5, mono: true, weight: free.includes(n) ? 800 : 400, fill: free.includes(n) ? C.slate : C.muted })).join('')}
-    ${txt(340, 205, L.caption, { size: 11.5, fill: C.slate })}
-  `);
-};
-
-// CSMA/CA : écouter, attendre, parler, être acquitté
-const diagCsma = L => {
-  const seg = (x, w, col, lab, y = 70) => `${box(x, y, w, 40, col + '22', col, 6)}${txt(x + w / 2, y + 25, lab, { size: 11, weight: 700, fill: col })}`;
-  return svg(680, 190, `
-    ${txt(72, 95, L.air, { anchor: 'end', size: 11, weight: 700 })}
-    ${seg(80, 120, C.muted, L.busy)}${seg(205, 50, C.slate, 'DIFS')}${seg(260, 140, C.yellow, L.wait)}${seg(405, 150, C.blue, L.data)}${seg(560, 30, C.slate, '')}${seg(595, 60, C.green, 'ACK')}
-    ${arrow(80, 140, 670, 140, 'slate', { dash: false, w: 1.5 })}${txt(660, 160, L.time, { anchor: 'end', size: 11, fill: C.muted })}
-    ${txt(140, 55, L.s1, { size: 11, fill: C.slate })}${txt(330, 55, L.s2, { size: 11, fill: C.slate })}${txt(480, 55, L.s3, { size: 11, fill: C.slate })}${txt(625, 55, L.s4, { size: 11, fill: C.slate })}
-    ${txt(340, 182, L.note, { size: 11, fill: C.muted })}
-  `);
-};
-
-// Chronologie de la sécurité Wi‑Fi
-const diagSec = L => {
-  const items = [['WEP', '1997', C.red, L.wep], ['WPA', '2003', C.orange, L.wpa], ['WPA2', '2004', C.green, L.wpa2], ['WPA3', '2018', C.teal, L.wpa3]];
-  return svg(680, 170, `
-    <line x1="60" y1="70" x2="620" y2="70" stroke="#cbd5e1" stroke-width="4"/>
-    ${items.map(([n, y, col, d], i) => {
-      const x = 95 + i * 163;
-      return `<circle cx="${x}" cy="70" r="12" fill="${col}"/>${txt(x, 40, n, { size: 15, weight: 800, fill: col })}${txt(x, 104, y, { size: 11.5, mono: true, fill: C.slate })}${txt(x, 130, d, { size: 11, fill: C.slate })}`;
-    }).join('')}
-  `);
-};
-
-// ---------- Quiz ----------
-
-const quizBitsFr = [
-  { q: 'Ta box annonce 500 Mbit/s. Combien de temps, au minimum, pour télécharger un fichier de 1 Go ?', a: ['2 secondes', 'Environ 16 secondes', 'Environ 2 minutes'], ok: 1, why: '1 Go = 8 Gbit = 8 000 Mbit. 8 000 ÷ 500 = 16 secondes. En pratique un peu plus, car le débit réel est toujours inférieur au débit annoncé.' },
-  { q: 'Tu passes d\'une offre à 100 Mbit/s à une offre à 1 Gbit/s. Ton ping vers un serveur de jeu à l\'autre bout du monde…', a: ['est divisé par 10', 'ne change presque pas', 'double'], ok: 1, why: 'La latence dépend surtout de la distance (la vitesse de la lumière dans la fibre) et des équipements traversés, pas de la largeur du tuyau. Un débit plus élevé fait passer plus de bits par seconde, il ne les fait pas arriver plus tôt.' },
+// ---------- quiz ----------
+const quizPortsFr = [
+  { q: 'ss -tln affiche « 127.0.0.1:80 » au lieu de « 0.0.0.0:80 ». Que se passe-t-il pour les clients du réseau ?', a: ['Rien de spécial, le site s\'ouvre', 'La connexion est refusée : le programme n\'écoute que la machine elle-même', 'Le site s\'ouvre, mais plus lentement'], ok: 1, why: '127.0.0.1 désigne toujours la machine locale. Un service attaché à cette adresse n\'est joignable que depuis le serveur lui-même.' },
+  { q: 'Tu tapes « sudo systemctl start nginx » et rien ne s\'affiche. Qu\'en conclus-tu ?', a: ['La commande a échoué', 'Elle a réussi : en cas d\'échec, il y aurait un message', 'Il faut redémarrer le serveur'], ok: 1, why: 'Beaucoup de commandes Linux ne disent rien quand tout va bien. Vérifie ensuite avec systemctl status ou ss.' },
 ];
-const quizBitsEn = [
-  { q: 'Your box advertises 500 Mbit/s. What is the minimum time to download a 1 GB file?', a: ['2 seconds', 'About 16 seconds', 'About 2 minutes'], ok: 1, why: '1 GB = 8 Gbit = 8,000 Mbit. 8,000 ÷ 500 = 16 seconds. In practice a bit more, because real throughput is always below the advertised rate.' },
-  { q: 'You switch from a 100 Mbit/s plan to a 1 Gbit/s plan. Your ping to a game server on the other side of the world…', a: ['is divided by 10', 'barely changes', 'doubles'], ok: 1, why: 'Latency depends mostly on distance (the speed of light in fibre) and on the equipment crossed, not on the width of the pipe. A higher rate pushes more bits per second, it doesn\'t make them arrive sooner.' },
+const quizPortsEn = [
+  { q: 'ss -tln shows “127.0.0.1:80” instead of “0.0.0.0:80”. What happens for clients on the network?', a: ['Nothing special, the site opens', 'The connection is refused: the program only listens to the machine itself', 'The site opens, but more slowly'], ok: 1, why: '127.0.0.1 always means the local machine. A service bound to that address can only be reached from the server itself.' },
+  { q: 'You type “sudo systemctl start nginx” and nothing is printed. What do you conclude?', a: ['The command failed', 'It worked: a failure would print a message', 'The server needs a reboot'], ok: 1, why: 'Many Linux commands say nothing when all is well. Then check with systemctl status or ss.' },
 ];
-
-const quizFr = [
-  { q: 'Tu veux relier deux bâtiments à 2 km. Quel support ?', a: ['Câble cuivre Cat6a', 'Fibre optique monomode', 'Wi‑Fi 6'], ok: 1, why: 'Le cuivre est limité à 100 m, le Wi‑Fi à quelques dizaines de mètres. La fibre monomode va jusqu\'à des dizaines de kilomètres, et elle ne conduit pas l\'électricité entre les deux bâtiments.' },
-  { q: 'Tu branches deux PC directement avec un câble droit, et ça marche. Pourquoi ?', a: ['Les câbles droits et croisés sont identiques', 'Les cartes réseau font de l\'auto MDI-X : elles inversent elles-mêmes émission et réception', 'Les PC utilisent le Wi‑Fi en secours'], ok: 1, why: 'Sans auto MDI-X, il faudrait un câble croisé entre deux appareils du même type. Presque tout le matériel récent détecte la situation et s\'adapte.' },
-  { q: 'Dans la bande 2,4 GHz, quels canaux choisir pour trois points d\'accès voisins ?', a: ['1, 2 et 3', '1, 6 et 11', '6, 6 et 6'], ok: 1, why: 'Un canal fait 20 MHz de large mais les canaux ne sont espacés que de 5 MHz : des canaux proches se chevauchent et se brouillent. 1, 6 et 11 sont assez éloignés pour ne pas se gêner.' },
-  { q: 'Pourquoi le Wi‑Fi utilise-t-il CSMA/CA (éviter les collisions) plutôt que de détecter les collisions comme l\'ancien Ethernet ?', a: ['Parce qu\'une antenne qui émet n\'entend pas les autres pendant ce temps', 'Parce que les ondes radio ne se percutent jamais', 'Parce que le Wi‑Fi n\'a pas d\'adresses MAC'], ok: 0, why: 'Le signal qu\'une station émet couvre largement les signaux faibles qui arrivent de loin : elle ne peut pas détecter une collision en direct. Elle attend donc un temps aléatoire avant de parler, et compte sur un accusé de réception (ACK) pour savoir si la trame est passée.' },
-  { q: 'Quel protocole de sécurité ne doit plus jamais être utilisé ?', a: ['WEP', 'WPA2', 'WPA3'], ok: 0, why: 'WEP réutilise des vecteurs d\'initialisation trop courts (24 bits) avec RC4 : en capturant assez de trafic, on retrouve la clé en quelques minutes. WPA2 avec un mot de passe solide reste correct, WPA3 est le meilleur choix aujourd\'hui.' },
+const quizEndFr = [
+  { q: 'Tu tapes « ping -n 4 192.168.1.1 » sous Linux, par habitude de Windows. Que fait -n ?', a: ['Il envoie 4 pings', 'Il demande de ne pas chercher les noms ; le nombre de pings se règle avec -c', 'Il fixe le TTL à 4'], ok: 1, why: 'Sous Linux, -n veut dire « numérique » (pas de résolution de noms), -c le nombre de paquets, et -t le TTL.' },
+  { q: 'ping répond « connect: Network is unreachable ». Où est le problème ?', a: ['La machine visée est éteinte', 'Ton serveur n\'a aucune route vers cette destination', 'Un pare-feu bloque l\'ICMP'], ok: 1, why: 'Rien n\'est parti sur le câble : le système n\'a trouvé aucune route. Regarde ip route, il manque sûrement la ligne default.' },
+  { q: 'curl répond « (7) Failed to connect ». Que sais-tu déjà ?', a: ['Le nom a bien été traduit en adresse, c\'est la connexion qui a échoué', 'Le DNS est en panne', 'La page n\'existe pas'], ok: 0, why: 'Un échec DNS donnerait l\'erreur 6, une page absente un 404 envoyé par le serveur. Avec l\'erreur 7, la connexion TCP n\'a pas pu s\'ouvrir.' },
+  { q: 'Tu as configuré un serveur avec ip addr add et ip route add. Il marche. Le lendemain, après un redémarrage, il est injoignable. Pourquoi ?', a: ['La commande ip a un défaut', 'Ces réglages ne vivent qu\'en mémoire : il fallait aussi les écrire dans un fichier de configuration', 'Le switch a oublié sa MAC'], ok: 1, why: 'La commande ip agit tout de suite, mais rien n\'est enregistré. Pour que ça dure : netplan sous Ubuntu, /etc/network/interfaces ou un équivalent sous Debian.' },
+  { q: 'dig affiche « status: NXDOMAIN ». Que veut dire cette réponse ?', a: ['Le serveur DNS est injoignable', 'Le serveur a répondu : ce nom n\'existe pas', 'Le nom existe, mais le site est arrêté'], ok: 1, why: 'NXDOMAIN est une vraie réponse. Un serveur injoignable donnerait « communications error… timed out » puis « no servers could be reached ».' },
 ];
-const quizEn = [
-  { q: 'You want to connect two buildings 2 km apart. Which medium?', a: ['Cat6a copper cable', 'Single-mode optical fibre', 'Wi‑Fi 6'], ok: 1, why: 'Copper is limited to 100 m, Wi‑Fi to a few dozen metres. Single-mode fibre reaches tens of kilometres, and it doesn\'t conduct electricity between the two buildings.' },
-  { q: 'You connect two PCs directly with a straight-through cable, and it works. Why?', a: ['Straight and crossover cables are identical', 'The network cards do auto MDI-X: they swap transmit and receive themselves', 'The PCs fall back to Wi‑Fi'], ok: 1, why: 'Without auto MDI-X, you would need a crossover cable between two devices of the same type. Almost all recent hardware detects the situation and adapts.' },
-  { q: 'In the 2.4 GHz band, which channels should three neighbouring access points use?', a: ['1, 2 and 3', '1, 6 and 11', '6, 6 and 6'], ok: 1, why: 'A channel is 20 MHz wide but channels are only 5 MHz apart: nearby channels overlap and interfere. 1, 6 and 11 are far enough apart not to disturb each other.' },
-  { q: 'Why does Wi‑Fi use CSMA/CA (avoiding collisions) instead of detecting collisions like old Ethernet?', a: ['Because an antenna that is transmitting can\'t hear the others at the same time', 'Because radio waves never collide', 'Because Wi‑Fi has no MAC addresses'], ok: 0, why: 'The signal a station transmits drowns out the weak signals arriving from far away: it can\'t detect a collision live. So it waits a random time before talking, and relies on an acknowledgement (ACK) to know the frame got through.' },
-  { q: 'Which security protocol must never be used again?', a: ['WEP', 'WPA2', 'WPA3'], ok: 0, why: 'WEP reuses initialisation vectors that are too short (24 bits) with RC4: by capturing enough traffic, the key can be recovered in minutes. WPA2 with a strong password is still acceptable; WPA3 is the best choice today.' },
+const quizEndEn = [
+  { q: 'You type “ping -n 4 192.168.1.1” on Linux, out of Windows habit. What does -n do?', a: ['It sends 4 pings', 'It asks not to look up names; the number of pings is set with -c', 'It sets the TTL to 4'], ok: 1, why: 'On Linux, -n means “numeric” (no name lookups), -c is the packet count, and -t the TTL.' },
+  { q: 'ping answers “connect: Network is unreachable”. Where is the problem?', a: ['The target machine is off', 'Your server has no route to that destination', 'A firewall blocks ICMP'], ok: 1, why: 'Nothing left on the cable: the system found no route. Look at ip route, the default line is probably missing.' },
+  { q: 'curl answers “(7) Failed to connect”. What do you already know?', a: ['The name was translated into an address; the connection is what failed', 'DNS is down', 'The page doesn\'t exist'], ok: 0, why: 'A DNS failure would give error 6, a missing page a 404 sent by the server. With error 7, the TCP connection couldn\'t be opened.' },
+  { q: 'You configured a server with ip addr add and ip route add. It works. The next day, after a reboot, it can\'t be reached. Why?', a: ['The ip command has a bug', 'Those settings only live in memory: they also had to be written to a configuration file', 'The switch forgot its MAC'], ok: 1, why: 'The ip command acts at once, but nothing is saved. To make it last: netplan on Ubuntu, /etc/network/interfaces or an equivalent on Debian.' },
+  { q: 'dig shows “status: NXDOMAIN”. What does this answer mean?', a: ['The DNS server can\'t be reached', 'The server answered: this name doesn\'t exist', 'The name exists, but the site is stopped'], ok: 1, why: 'NXDOMAIN is a real answer. An unreachable server would give “communications error… timed out”, then “no servers could be reached”.' },
 ];
-
-// ---------- Leçons ----------
 
 const LESSONS = {
   fr: [
-    {
-      id: 'layer1', title: 'La couche physique : des bits aux signaux', html: () => `
-<p class="lead">Depuis le début du cours, on parle d'adresses, de trames, de paquets. Mais au fond, sur le câble, il n'y a ni adresse ni paquet : il n'y a que de l'électricité, de la lumière ou des ondes radio. Ce chapitre descend tout en bas de la pile, à la <b>couche 1</b>, la couche physique.</p>
-<p>Son rôle tient en une phrase : <b>transformer une suite de bits en un signal qui peut voyager, et retransformer ce signal en bits à l'arrivée</b>. Elle ne sait pas ce qu'est une adresse MAC, encore moins une adresse IP. Elle reçoit des 0 et des 1 de la couche 2, et elle les envoie, c'est tout. Mais pour le faire, elle doit tout définir : la forme des prises, le type de câble, les tensions électriques, les couleurs de lumière, les fréquences radio, la vitesse.</p>
-${diagMedia({ cu: 'Cuivre (RJ45)', cuD: 'impulsions électriques', cuR: 'jusqu\'à 100 m', fo: 'Fibre optique', foD: 'impulsions de lumière', foR: 'jusqu\'à des dizaines de km', wifi: 'Wi‑Fi', wifiD: 'ondes radio', wifiR: 'quelques dizaines de m' })}
-<p>Il existe trois grandes familles de supports, et on va les voir une par une dans ce chapitre : le <b>cuivre</b> (le câble réseau classique), la <b>fibre optique</b> et le <b>sans-fil</b>. Le simulateur, lui, résume tout ça à « un câble » qui marche toujours : c'est voulu, pour qu'on puisse se concentrer sur les couches du dessus. Dans la vraie vie, la plupart des pannes réseau commencent ici : un câble abîmé, une prise mal sertie, un Wi‑Fi saturé.</p>
-
-<h3>Coder un bit : plus subtil qu'il n'y paraît</h3>
-<p>L'idée la plus simple serait : une tension haute pour 1, une tension basse pour 0. C'est le principe, et le schéma le montre pour la suite <code>10110001</code>.</p>
-${diagSignal({ high: 'tension haute', low: 'tension basse', zeros: 'trois 0 : le signal reste plat', zeros2: 'Combien de 0 exactement ? Le récepteur doit compter avec une horloge parfaitement réglée.' })}
-<p>Le problème apparaît dès qu'il y a une longue série de bits identiques : le signal reste plat. Le récepteur doit alors deviner combien de bits sont passés, en se fiant à sa propre horloge. Si les deux horloges dérivent un tout petit peu, il compte un bit de trop ou de moins, et toute la trame est fausse. Les vrais codages règlent ce problème en garantissant des <b>transitions régulières</b> dans le signal, qui servent de repère au récepteur pour rester synchronisé. L'Ethernet à 10 Mbit/s (10BASE-T, que la plupart des cartes réseau savent encore parler) utilise par exemple le codage <b>Manchester</b>, où chaque bit est représenté par un changement de niveau au milieu de son intervalle (montée ou descente).</p>
-<p>Plus on monte en vitesse, plus les codages deviennent astucieux : au lieu de deux niveaux, on en utilise plusieurs, pour transporter plusieurs bits à chaque « symbole » envoyé. Sur la fibre, on joue sur la lumière. En Wi‑Fi, on modifie l'amplitude et la phase d'une onde radio. Tu n'as pas besoin de connaître ces codages par cœur : retiens simplement qu'il y a toujours une <b>convention</b> entre émetteur et récepteur, définie par la norme, et que c'est elle qui fixe la vitesse maximale.</p>
-
-<h3>Bande passante, débit réel et latence</h3>
-<p>Trois mots reviennent sans cesse, et on les confond facilement.</p>
-${diagPipe({ src: 'Émetteur', dst: 'Récepteur', bw: 'bande passante', thr: 'débit réel : ce qui passe vraiment', lat: 'latence : le temps du trajet d\'un bout à l\'autre', note: 'Un tuyau peut être très large (gros débit) et très long (forte latence) en même temps.' })}
+    { id: 'shell', title: 'Pourquoi Linux, et comment lui parler', html: () => `
+<p class="lead">Jusqu'ici, tu as diagnostiqué des réseaux depuis des PC sous Windows. Mais à l'autre bout du câble, la machine qui répond est très souvent sous Linux. Les notions que tu connais ne changent pas. Les commandes, si.</p>
+<p>Le site W3Techs publie des statistiques sur les serveurs web : en décembre 2026, parmi les sites dont il connaît le système, <b>92,5 %</b> tournent sur un système de la famille Unix, à laquelle Linux appartient. Si tu travailles un jour dans le réseau ou l'hébergement, tu te connecteras à des machines Linux, en général sans écran ni souris : juste un terminal.</p>
+<p>Dans le simulateur, c'est pareil : <b>tous les serveurs ont maintenant un terminal Linux</b>, et les PC et portables gardent leur invite Windows. Les sorties sont calées sur <b>Debian 13</b>, une distribution très répandue sur les serveurs.</p>
+<h3>Lire l'invite</h3>
+${sh(`admin@${FR.w}:~$ hostname\n${FR.w}`)}
 <ul>
-<li><b>La bande passante</b> (ou débit théorique) : la capacité maximale du lien, en bits par seconde. Un port « Gigabit » a une bande passante de 1 Gbit/s.</li>
-<li><b>Le débit réel</b> : ce que tu obtiens vraiment. Il est toujours plus faible, parce qu'une partie des bits sert aux en-têtes (Ethernet, IP, TCP), parce que le lien est partagé, et parce que l'appareil le plus lent du chemin fixe la limite. Sur un lien Gigabit, un transfert de fichier plafonne en général autour de 940 Mbit/s.</li>
-<li><b>La latence</b> : le temps que met un bit pour aller d'un bout à l'autre. Elle se mesure en millisecondes. C'est elle que tu vois dans le « temps » (<code>time=</code>) affiché par un <code>ping</code> (qui mesure en fait l'aller-retour).</li>
-</ul>
-<div class="warn"><b>Le piège des bits et des octets</b><br>Les débits réseau s'expriment en <b>bits</b> par seconde (Mbit/s, petit b), les tailles de fichiers en <b>octets</b> (Mo, Go). Un octet = 8 bits. Un téléchargement à 100 Mbit/s fait donc passer environ 12,5 Mo par seconde, pas 100.</div>
-<p><b>Exemple travaillé.</b> Tu télécharges un jeu de 2 Go avec une fibre à 1 Gbit/s.</p>
+<li><code>admin</code> : l'utilisateur connecté.</li>
+<li><code>${FR.w}</code> : le nom de la machine. Regarde-le toujours avant de taper une commande : sur plusieurs serveurs ouverts en même temps, se tromper de fenêtre arrive à tout le monde.</li>
+<li><code>~</code> : le dossier courant, ici ton dossier personnel.</li>
+<li><code>$</code> : tu es un utilisateur ordinaire. L'administrateur, qui s'appelle <b>root</b>, a un <code>#</code> à la place.</li></ul>
+<h3><code>sudo</code> : agir en administrateur</h3>
+<p>Regarder la configuration est permis à tout le monde. La <b>modifier</b> demande les droits de root. On place alors <code>sudo</code> devant la commande, et elle seule s'exécute en administrateur. Sans lui, le système refuse :</p>
+${sh(`admin@${FR.w}:~$ ip addr add 192.168.2.20/24 dev eth0\nRTNETLINK answers: Operation not permitted`)}
+<p><i>Operation not permitted</i> signifie « opération non autorisée ». Sur une vraie machine, <code>sudo</code> demande en général ton mot de passe ; le simulateur s'en passe.</p>
+<h3>Deux habitudes à prendre</h3>
+<ul>
+<li><b>Le silence est bon signe.</b> Beaucoup de commandes Linux n'affichent rien quand elles réussissent. Si l'invite revient sans message, c'est fait. Vérifie ensuite avec une commande de lecture.</li>
+<li><b>Les majuscules comptent.</b> <code>ping -c</code> et <code>ping -C</code> sont deux options différentes.</li></ul>
+<h3>Le dictionnaire Windows → Linux</h3>
+<table class="cmp"><tr><th>Pour…</th><th>Windows</th><th>Linux</th><th>Ancien Linux</th></tr>
+<tr><td>voir son adresse</td><td><code>ipconfig</code></td><td><code>ip addr</code></td><td><code>ifconfig</code></td></tr>
+<tr><td>voir les routes</td><td><code>route print</code></td><td><code>ip route</code></td><td><code>route</code></td></tr>
+<tr><td>voir la table ARP</td><td><code>arp -a</code></td><td><code>ip neigh</code></td><td><code>arp</code></td></tr>
+<tr><td>suivre le chemin</td><td><code>tracert</code></td><td><code>traceroute</code></td><td>idem</td></tr>
+<tr><td>voir les ports ouverts</td><td><code>netstat -an</code></td><td><code>ss -tuln</code></td><td><code>netstat</code></td></tr>
+<tr><td>interroger le DNS</td><td><code>nslookup</code></td><td><code>dig</code></td><td><code>nslookup</code> (marche toujours)</td></tr></table>
+<p>La dernière colonne a son importance. Beaucoup de tutoriels en ligne utilisent encore <code>ifconfig</code>, <code>route</code>, <code>arp</code> et <code>netstat</code>. Ces outils forment le paquet <b>net-tools</b>, que la documentation de Debian qualifie d'<i>obsolete</i>. Leurs remplaçants, <code>ip</code> et <code>ss</code>, forment <b>iproute2</b>. Sur un système récent, les anciens ne sont souvent même pas installés, et tu lis alors :</p>
+${sh(`admin@${FR.w}:~$ ifconfig\n-bash: ifconfig: command not found`)}
+<p><i>Command not found</i> : « commande introuvable ». Le simulateur ajoute entre parenthèses la commande à essayer, ce qu'un vrai serveur ne fera pas.</p>
+<div class="keypoint"><b>À retenir</b><ul>
+<li>L'invite dit <b>qui</b> tu es et <b>sur quelle machine</b>.</li>
+<li>Lire est libre ; modifier demande <code>sudo</code>.</li>
+<li>Pas de message = succès, le plus souvent.</li>
+<li>Apprends <code>ip</code> et <code>ss</code> ; reconnais <code>ifconfig</code> et <code>netstat</code> quand tu les croises.</li></ul></div>
+${src('Sources :', [['W3Techs, systèmes des sites web', 'https://w3techs.com/technologies/overview/operating_system'], DEBREF, man('sudo', 8)])}` },
+
+    { id: 'ip', title: 'La commande ip : adresses, routes, voisins', html: () => `
+<p class="lead">Une seule commande, <code>ip</code>, remplace <code>ipconfig</code>, <code>route</code> et <code>arp</code>. On lui donne un <b>objet</b> (addr, route, neigh) et elle l'affiche.</p>
+<h3><code>ip addr</code> : mes adresses</h3>
+${IPA(FR.w)}
+<p>C'est plus bavard que Windows. Voici ce qui compte :</p>
+<ul>
+<li><code>lo</code> est l'interface de <b>bouclage</b> (<i>loopback</i>) : la machine qui se parle à elle-même, en <code>127.0.0.1</code>. Elle est toujours là.</li>
+<li><code>eth0</code> est la carte réseau. Sur une vraie machine, elle s'appelle souvent plutôt <code>enp0s25</code> ou <code>ens18</code> : le nom dépend de l'emplacement de la carte.</li>
+<li><code>UP</code> : l'interface est activée. <code>LOWER_UP</code> : le câble est branché et le lien fonctionne. Débranche-le, et tu liras <code>NO-CARRIER</code> et <code>state DOWN</code>.</li>
+<li><code>link/ether</code> : l'adresse <b>MAC</b>, avec des deux-points et non des tirets.</li>
+<li><code>inet 192.168.2.10/24</code> : l'adresse IPv4, avec le masque écrit en <b>préfixe</b>. <code>/24</code> équivaut à 255.255.255.0 (chapitre 11).</li>
+<li><code>brd</code> : l'adresse de broadcast du réseau.</li>
+<li><code>scope global</code> : une adresse utilisable avec les autres machines, contrairement à <code>scope host</code>, valable seulement en interne.</li></ul>
+<p>Tout ça s'abrège. <code>ip a</code> suffit, et <code>ip -br a</code> (<i>brief</i>) tient en une ligne par interface :</p>
+${sh(`admin@${FR.w}:~$ ip -br a\nlo               UNKNOWN        127.0.0.1/8\neth0             UP             192.168.2.10/24`)}
+<p>Ne t'inquiète pas du <code>UNKNOWN</code> de <code>lo</code> : cette interface n'a pas de câble, son état n'a donc pas de sens. C'est normal sur toutes les machines Linux.</p>
+<h3><code>ip route</code> : par où ça passe</h3>
+${IPR(FR.w)}
+<p>Deux lignes, et ce sont exactement les deux cas du chapitre 1 :</p>
+<ul>
+<li>la seconde : « le réseau 192.168.2.0/24 est directement sur <code>eth0</code> ». <code>proto kernel</code> veut dire que le noyau a créé cette route tout seul, quand l'adresse a été posée. <code>scope link</code> : joignable directement, sans routeur. <code>src</code> : l'adresse source à utiliser ;</li>
+<li>la première : « tout le reste passe <b>via</b> 192.168.2.1 ». C'est la passerelle. S'il manque la ligne <code>default</code>, le serveur ne sort pas de son réseau.</li></ul>
+<p>Windows écrit <code>0.0.0.0</code> et <code>On-link</code>, Linux écrit <code>default</code> et <code>scope link</code>. L'idée est la même.</p>
+<p>Et si tu ne sais pas quelle ligne va servir, demande : <code>ip route get</code> te donne la décision du système pour une destination précise.</p>
+${sh(`admin@${FR.w}:~$ ip route get 192.168.1.10\n192.168.1.10 via 192.168.2.1 dev eth0 src 192.168.2.10 uid 1000\n    cache`)}
+<h3><code>ip neigh</code> : la table ARP</h3>
+${IPN(FR.w)}
+<p><i>Neighbour</i> veut dire « voisin ». Tu retrouves le couple IP et MAC (<code>lladdr</code>, adresse de couche liaison). La nouveauté est le dernier mot, l'<b>état</b> de l'entrée :</p>
+<table class="cmp"><tr><th>État</th><th>Ce que ça veut dire</th></tr>
+<tr><td><code>REACHABLE</code></td><td>confirmée il y a peu (environ 30 secondes par défaut)</td></tr>
+<tr><td><code>STALE</code></td><td>toujours utilisable, mais à revérifier à la prochaine utilisation ; rien d'inquiétant</td></tr>
+<tr><td><code>INCOMPLETE</code></td><td>question ARP posée, réponse attendue</td></tr>
+<tr><td class="ko"><code>FAILED</code></td><td>personne n'a répondu : machine éteinte, mauvaise adresse, câble ou VLAN (le simulateur n'affiche pas cet état)</td></tr></table>
+<div class="tryit"><b>🛠️ À essayer</b><p>Dans n'importe quel réseau avec un serveur, ouvre son terminal et tape <code>ip -br a</code>, <code>ip r</code>, puis <code>ip n</code>. Compare avec un PC voisin : <code>ipconfig</code>, <code>route print</code>, <code>arp -a</code>. Retrouve chaque information d'un côté et de l'autre.</p></div>
+<div class="keypoint"><b>À retenir</b><ul>
+<li><code>ip a</code>, <code>ip r</code>, <code>ip n</code> : adresses, routes, voisins.</li>
+<li>Le masque s'écrit en préfixe, la passerelle est la ligne <code>default via</code>.</li>
+<li><code>STALE</code> est normal ; <code>FAILED</code> est une panne.</li></ul></div>
+${src('Sources :', [man('ip-address', 8), man('ip-route', 8), man('ip-neighbour', 8), man('arp', 7)])}` },
+
+    { id: 'reach', title: 'ping et traceroute, version Linux', html: () => `
+<p class="lead">Mêmes protocoles, mêmes idées, mais trois différences qui piègent tous ceux qui viennent de Windows.</p>
+<h3>Le ping qui ne s'arrête pas</h3>
+<p>Sous Windows, <code>ping</code> envoie 4 paquets. Sous Linux, il continue <b>jusqu'à ce que tu l'arrêtes</b> avec <b>Ctrl+C</b>. Pour en choisir le nombre, c'est <code>-c</code> (<i>count</i>) :</p>
+${PING(FR.w)}
+<ul>
+<li><code>56(84) bytes</code> : 56 octets de données, 84 avec les en-têtes (8 pour ICMP, 20 pour IP).</li>
+<li><code>icmp_seq</code> : le numéro du paquet. Un trou dans la suite, et tu sais lequel s'est perdu.</li>
+<li><code>ttl=63</code> : parti de 64, un routeur traversé.</li>
+<li><code>mdev</code> : l'écart-type des temps. Plus il est grand, plus la liaison est irrégulière, ce qui gêne surtout la voix et la vidéo.</li></ul>
+<p class="small">Les temps du simulateur sont ralentis exprès pour que tu voies passer les paquets. En réalité, sur un réseau local, on est souvent sous la milliseconde.</p>
+<div class="warn"><b>Les mêmes lettres, un autre sens</b><br>Sous Windows, <code>ping -n 10</code> envoie 10 pings et <code>ping -t</code> continue sans fin. Sous Linux, <code>-n</code> veut dire « ne cherche pas les noms » et <code>-t</code> règle le <b>TTL</b>. Retiens plutôt <code>-c</code>.</div>
+<h3>Quand ça échoue</h3>
+${PINGKO(FR.w)}
+<p>L'adresse après <code>From</code> est celle du serveur lui-même : son ARP n'a reçu aucune réponse, exactement comme au chapitre 4. Mais regarde le bilan : <code>0 received, +2 errors, 100% packet loss</code>. Là où Windows compte ces messages comme reçus et annonce « 0% loss », Linux les compte à part, en <b>erreurs</b>. Son résumé est donc plus fiable.</p>
+<table class="cmp"><tr><th>Ce que tu lis</th><th>Ce que ça veut dire</th><th>Sous Windows</th></tr>
+<tr><td>aucune ligne, puis <code>100% packet loss</code></td><td>aucune réponse : route de retour absente, pare-feu… Linux <b>n'écrit rien</b> pour un paquet sans réponse</td><td><code>Request timed out.</code></td></tr>
+<tr><td><code>Destination Host Unreachable</code></td><td>l'ARP a échoué, sur ta machine ou sur le routeur nommé après <code>From</code></td><td>même message</td></tr>
+<tr><td><code>Destination Net Unreachable</code></td><td>le routeur nommé après <code>From</code> n'a pas de route</td><td>même message</td></tr>
+<tr><td><code>Time to live exceeded</code></td><td>le TTL est tombé à 0 en chemin, souvent à cause d'une boucle</td><td><code>TTL expired in transit.</code></td></tr>
+<tr><td><code>ping: connect: Network is unreachable</code></td><td>ton serveur n'a <b>aucune route</b> vers cette adresse : rien n'est parti</td><td><code>General failure.</code></td></tr>
+<tr><td><code>Name or service not known</code></td><td>le DNS a répondu : ce nom n'existe pas</td><td rowspan="2"><code>could not find host</code></td></tr>
+<tr><td><code>Temporary failure in name resolution</code></td><td>le serveur DNS n'a pas répondu, ou aucun n'est configuré</td></tr></table>
+<p>Les deux dernières lignes sont un vrai progrès : Windows donne un seul message là où Linux distingue « ce nom n'existe pas » et « je n'ai pas pu demander ».</p>
+<h3><code>traceroute</code></h3>
+${TRACE(FR.w)}
+<p>Trois sondes par saut et 30 sauts au maximum, comme <code>tracert</code>. Un saut muet s'affiche <code>* * *</code>. Après un temps, <code>!N</code> signifie réseau injoignable et <code>!H</code> machine injoignable.</p>
+<p>La différence est invisible à l'écran : par défaut, Linux n'envoie pas des pings mais de petits paquets <b>UDP</b>, vers des ports peu probables à partir de 33434. Le principe du TTL ne change pas. À l'arrivée, le port est fermé et la machine répond « port injoignable » : c'est à ça que <code>traceroute</code> reconnaît la fin du trajet.</p>
+<p>Conséquence pratique : un pare-feu peut bloquer l'UDP et laisser passer l'ICMP, ou l'inverse. Si <code>traceroute</code> ne montre que des étoiles alors que le ping passe, essaie <code>sudo traceroute -I</code>, qui utilise des pings comme Windows.</p>
+<div class="tryit"><b>🛠️ À essayer</b><p>Lance <code>traceroute</code> depuis un serveur vers un PC d'un autre réseau, puis ouvre l'onglet <b>Échanges</b> du serveur. Tu verras partir de l'UDP et revenir des erreurs ICMP. Recommence avec <code>-I</code> : tout passe en ICMP.</p></div>
+<div class="keypoint"><b>À retenir</b><ul>
+<li><code>ping -c 4</code>, sinon Ctrl+C.</li>
+<li>Linux se tait quand rien ne répond : c'est le pourcentage de perte qui parle.</li>
+<li><code>Network is unreachable</code> = regarde d'abord <code>ip route</code>.</li>
+<li><code>traceroute</code> sonde en UDP, <code>traceroute -I</code> en ICMP.</li></ul></div>
+${src('Sources :', [man('ping', 8), man('traceroute', 8), ['code source de ping (iputils)', 'https://github.com/iputils/iputils/blob/master/ping/ping.c'], man('getaddrinfo', 3)])}` },
+
+    { id: 'ports', title: 'ss et systemctl : qui écoute ?', html: () => `
+<p class="lead">« Connexion refusée » : la machine répond, mais aucun programme n'attend sur ce port (chapitre 8). Depuis le client, tu ne peux pas en savoir plus. Depuis le serveur, une commande suffit.</p>
+<h3>La liste des ports en écoute</h3>
+${SS(FR.w)}
+<p>Les options se combinent :</p>
+<ul>
+<li><code>-t</code> : TCP (<code>-u</code> pour UDP) ;</li>
+<li><code>-l</code> : seulement les ports en écoute (<i>listening</i>). Sans cette option, <code>ss</code> montre les connexions déjà établies ;</li>
+<li><code>-n</code> : les numéros, pas les noms (<code>80</code> et non <code>http</code>) ;</li>
+<li><code>-p</code> : le programme. Il faut <code>sudo</code> pour voir ceux des autres utilisateurs.</li></ul>
+<p>Lis la ligne de gauche à droite : <code>LISTEN</code>, en attente de clients ; <code>0.0.0.0:80</code>, sur le port 80 ; <code>nginx</code>, le serveur web, est derrière. Pour un port en écoute, <code>Recv-Q</code> est le nombre de connexions qui attendent que le programme les prenne, et <code>Send-Q</code> le maximum de cette file d'attente. Un <code>Recv-Q</code> qui reste élevé indique un programme débordé.</p>
+<h3>L'adresse locale change tout</h3>
+<table class="cmp"><tr><th>Adresse locale</th><th>Qui peut se connecter</th></tr>
+<tr><td><code>0.0.0.0:80</code></td><td>tout le monde : le programme écoute sur <b>toutes</b> les adresses de la machine</td></tr>
+<tr><td><code>192.168.2.10:80</code></td><td>ceux qui visent cette adresse-là</td></tr>
+<tr><td class="ko"><code>127.0.0.1:80</code></td><td><b>seulement la machine elle-même</b></td></tr></table>
+<p>La dernière ligne est un grand classique. L'administrateur teste son site depuis le serveur, ça marche. Les clients, eux, reçoivent « connexion refusée ». Rien à voir avec le réseau : le programme est réglé pour n'écouter que la machine locale. C'est d'ailleurs souvent voulu, par exemple pour une base de données qui ne doit pas être exposée.</p>
+<p>Voici un serveur qui fait DNS et DHCP. En UDP, il n'y a pas de connexion, donc pas de <code>LISTEN</code> : l'état s'écrit <code>UNCONN</code>.</p>
+${SSU(FR.l)}
+<p>Le port 53 est le DNS, le 67 le DHCP : tu connais ces numéros depuis le chapitre 8. <span class="small">(Un vrai serveur DNS écoute aussi en TCP sur le port 53. Celui du simulateur ne parle qu'UDP.)</span></p>
+<h3><code>systemctl</code> : démarrer et arrêter un service</h3>
+<p>Un <b>service</b> est un programme qui tourne en arrière-plan, sans fenêtre. Sur la plupart des Linux actuels, c'est <b>systemd</b> qui les gère, et on lui parle avec <code>systemctl</code> :</p>
+${STATUS(FR.w)}
+<p><code>inactive (dead)</code> : le serveur web est arrêté. Pas de programme, donc pas de port ouvert, donc connexion refusée. On le démarre, puis on vérifie :</p>
+${sh(`admin@${FR.w}:~$ sudo systemctl start nginx\nadmin@${FR.w}:~$ ss -tln\nState    Recv-Q  Send-Q      Local Address:Port     Peer Address:Port\nLISTEN   0       511                 0.0.0.0:80             0.0.0.0:*`)}
+<ul>
+<li><code>start</code>, <code>stop</code>, <code>restart</code> agissent <b>maintenant</b> ;</li>
+<li><code>enable</code> fait démarrer le service <b>à chaque allumage</b>. Ce sont deux choses différentes : un service démarré mais pas activé ne reviendra pas après un redémarrage.</li></ul>
+<div class="tryit"><b>🎯 Exercice 1 : le port fermé</b><p>Alice ne peut plus ouvrir le site : connexion refusée. Trouve pourquoi depuis le serveur web, et répare sans toucher à la souris.</p><button class="primary" data-ex="1">Charger l'exercice</button></div>
+<div class="keypoint"><b>À retenir</b><ul>
+<li><code>sudo ss -tlnp</code> : quels ports TCP écoutent, et pour quel programme.</li>
+<li><code>0.0.0.0</code> = ouvert à tous ; <code>127.0.0.1</code> = local seulement.</li>
+<li>Connexion refusée ? Vérifie le service (<code>systemctl status</code>), puis le port (<code>ss</code>).</li></ul></div>
+${src('Sources :', [man('ss', 8), man('ip', 7), man('listen', 2), man('systemctl', 1)])}
+<div data-quiz></div>`, quiz: quizPortsFr },
+
+    { id: 'curl', title: 'curl : tester un site sans navigateur', html: () => `
+<p class="lead">Le serveur n'a pas d'écran, donc pas de navigateur. Pour savoir si un site répond, on utilise <code>curl</code>, qui envoie une requête HTTP et affiche la réponse telle quelle.</p>
+<h3>La page brute</h3>
+${sh(`admin@${FR.a}:~$ curl http://${FR.d}\n${FR.page}`)}
+<p>C'est le code HTML que ton navigateur reçoit avant de le mettre en forme. Pour un test, c'est parfait : la page est arrivée, donc le DNS, le réseau, le port et le serveur web fonctionnent tous.</p>
+<h3>Seulement les en-têtes : <code>-I</code></h3>
+${CURLI(FR.a, FR.d, FR.len)}
+<p>Souvent, le contenu ne t'intéresse pas. Tu veux le <b>code de statut</b> (chapitre 9) : 200, tout va bien ; 404, la page n'existe pas ; 500, le serveur a planté. L'option <code>-I</code> envoie une requête <code>HEAD</code>, qui demande les en-têtes sans la page.</p>
+<h3>Toute la conversation : <code>-v</code></h3>
+${CURLV(FR.a, FR.d, FR.page, FR.len)}
+<p>C'est l'option du dépannage (<i>verbose</i>, bavard). Le premier caractère dit qui parle :</p>
+<ul>
+<li><code>*</code> : <code>curl</code> raconte ce qu'il fait. On voit l'adresse trouvée par le DNS, puis la connexion TCP ;</li>
+<li><code>&gt;</code> : ce que <code>curl</code> <b>envoie</b>. Tu reconnais la requête du chapitre 9, avec son en-tête <code>Host</code> ;</li>
+<li><code>&lt;</code> : ce que le serveur <b>répond</b>.</li></ul>
+<h3>Lire les erreurs</h3>
+<p>Quand ça échoue, <code>curl</code> donne un numéro. Trois suffisent pour presque tout :</p>
+<table class="cmp"><tr><th>Message</th><th>Étape en panne</th><th>Suite de l'enquête</th></tr>
+<tr><td><code>curl: (6) Could not resolve host</code></td><td>le <b>DNS</b> : le nom n'a pas pu être traduit</td><td><code>dig</code>, <code>/etc/resolv.conf</code> (leçon suivante)</td></tr>
+<tr><td><code>curl: (7) Failed to connect</code></td><td>la <b>connexion TCP</b> : port fermé, machine ou réseau injoignable</td><td><code>ping</code>, puis <code>ss</code> sur le serveur visé</td></tr>
+<tr><td><code>curl: (28) …</code></td><td>le <b>délai</b> est écoulé sans réponse : souvent un pare-feu qui jette en silence</td><td>le pare-feu et la route de retour</td></tr></table>
+<p>Et s'il n'y a pas d'erreur mais un <code>404</code> ? Alors le réseau va très bien : c'est le serveur web qui te parle, et la demande qui est à revoir.</p>
+<p>Pour distinguer les cas, compare avec un test <b>depuis le serveur lui-même</b> : <code>curl http://localhost</code>. S'il marche en local et pas à distance, le site tourne, et le problème est entre les deux (réseau, pare-feu, ou écoute sur 127.0.0.1).</p>
+<div class="reallife"><b>🏡 Sur ton ordinateur</b><br><code>curl</code> est aussi fourni avec Windows 10 et 11 et avec macOS. Essaie <code>curl -I https://wikipedia.org</code> : tu liras un code de redirection (301, vers www.wikipedia.org), que le navigateur suit sans te le dire.</div>
+<div class="tryit"><b>🎯 Exercice 2 : le site sans navigateur</b><p>Depuis le serveur d'administration, obtiens une page, des en-têtes, un 404 et un refus, uniquement avec <code>curl</code>.</p><button class="primary" data-ex="2">Charger l'exercice</button></div>
+<div class="keypoint"><b>À retenir</b><ul>
+<li><code>curl</code> : la page. <code>curl -I</code> : les en-têtes. <code>curl -v</code> : toute la conversation.</li>
+<li>6 = DNS, 7 = connexion, 28 = délai.</li>
+<li>Un 404 prouve que le réseau fonctionne.</li></ul></div>
+${src('Sources :', [['manuel de curl', 'https://curl.se/docs/manpage.html'], ['Everything curl, codes de sortie', 'https://everything.curl.dev/cmdline/exitcode.html']])}` },
+
+    { id: 'dig', title: 'dig et resolv.conf : le DNS en détail', html: () => `
+<p class="lead"><code>nslookup</code> te donne une adresse. <code>dig</code> te montre la réponse DNS entière : qui a répondu, avec quel statut, et pour combien de temps.</p>
+<h3>Quel serveur DNS est utilisé ?</h3>
+${sh(`admin@${FR.a}:~$ cat /etc/resolv.conf\nnameserver 192.168.1.3`)}
+<p>Sous Linux, presque tous les réglages sont des <b>fichiers texte</b>. <code>cat</code> affiche leur contenu. Celui-ci donne l'adresse des serveurs DNS, un par ligne, trois au maximum ; ils sont essayés dans l'ordre.</p>
+<div class="reallife"><b>🏢 Dans la vraie vie</b><br>Sous Ubuntu notamment, tu liras souvent <code>nameserver 127.0.0.53</code>. Ce n'est pas une erreur : un petit service local, <b>systemd-resolved</b>, reçoit les questions et les transmet au vrai serveur. Pour connaître ce dernier, tape <code>resolvectl status</code>.</div>
+<h3>Lire une réponse de <code>dig</code></h3>
+${DIG(FR.a, FR.d)}
+<p>Ça fait peur la première fois. Tu n'as que quatre endroits à regarder :</p>
 <ol class="steps">
-<li>On convertit la taille en bits : 2 Go × 8 = 16 Gbit.</li>
-<li>Temps théorique : 16 Gbit ÷ 1 Gbit/s = 16 secondes.</li>
-<li>Avec un débit réel de 900 Mbit/s : 16 000 ÷ 900 ≈ 18 secondes. En Wi‑Fi à 300 Mbit/s réels : 16 000 ÷ 300 ≈ 53 secondes.</li>
-</ol>
-<p><b>Et la latence ?</b> La lumière dans une fibre (et le signal dans un câble cuivre) avance à environ 200 000 km/s, soit <b>1 ms tous les 200 km</b>. Paris – New York, c'est environ 5 800 km à vol d'oiseau : au moins 29 ms pour l'aller, donc 58 ms pour un aller-retour, même avec un lien infiniment large. En réalité on mesure plutôt 70 à 80 ms, car les câbles ne vont pas en ligne droite et chaque routeur traversé ajoute un peu d'attente. Voilà pourquoi augmenter ton débit ne réduit pas ton ping.</p>
+<li><b><code>status</code></b>, le verdict. <code>NOERROR</code> : pas d'erreur. <code>NXDOMAIN</code> : ce nom n'existe pas.</li>
+<li><b><code>ANSWER SECTION</code></b>, la réponse. De gauche à droite : le nom, <b>3600</b> le TTL en secondes (la durée pendant laquelle on peut garder la réponse en cache), <code>IN</code> pour Internet, <code>A</code> le type, puis l'adresse.</li>
+<li><b><code>SERVER</code></b>, celui qui a répondu. Ne saute jamais cette ligne : on interroge souvent un autre serveur que celui qu'on croit.</li>
+<li><b><code>flags</code></b>, les indicateurs. <code>aa</code> (<i>authoritative answer</i>) : ce serveur gère lui-même la zone, il ne répète pas la réponse d'un autre. <code>rd</code> : tu demandais une recherche récursive. S'il manque <code>ra</code>, le serveur n'en fait pas, d'où l'avertissement <i>recursion requested but not available</i>. C'est normal pour un serveur faisant seulement autorité, comme ceux du simulateur.</li></ol>
+<p>Attention au premier point : <code>NOERROR</code> avec <code>ANSWER: 0</code> est possible. Le nom existe, mais pas pour le type demandé.</p>
+<p>Et s'il n'y a pas de réponse du tout, le serveur ne s'est pas prononcé. C'est une panne, pas un « non » :</p>
+${sh(`;; communications error to 192.168.1.77#53: timed out\n;; no servers could be reached`)}
+<h3>L'arme secrète : choisir le serveur avec <code>@</code></h3>
+<p><code>dig @192.168.1.2 ${FR.d}</code> pose la question à ce serveur-là, sans tenir compte de <code>resolv.conf</code>. Et <code>+short</code> ne garde que l'adresse. Avec les deux, comparer des serveurs prend dix secondes :</p>
+${sh(`admin@${FR.a}:~$ dig @192.168.1.2 +short ${FR.d}\n192.168.1.31\nadmin@${FR.a}:~$ dig @192.168.1.3 +short ${FR.d}\n192.168.1.30`)}
+<p>Deux serveurs, deux réponses. L'un des deux est périmé. Voilà l'explication du fameux « chez moi ça marche, pas chez lui » après le déménagement d'un site.</p>
+<h3>Changer de serveur DNS</h3>
+${sh(`admin@${FR.a}:~$ echo "nameserver 192.168.1.2" | sudo tee /etc/resolv.conf\nnameserver 192.168.1.2`)}
+<p><code>echo</code> produit le texte, la barre <code>|</code> le passe à la commande suivante, et <code>tee</code> l'écrit dans le fichier (en remplaçant son contenu) tout en l'affichant. Pourquoi pas simplement <code>sudo echo … &gt; fichier</code> ? Parce que le <code>&gt;</code> est exécuté par ton terminal, sans les droits de <code>sudo</code> : tu obtiendrais <i>Permission denied</i>.</p>
+<p class="small">Sur un vrai serveur, ce fichier est souvent réécrit par le client DHCP ou par systemd-resolved. Le changement durable se fait alors dans la configuration réseau, qu'on voit dans la leçon suivante.</p>
+<div class="tryit"><b>🎯 Exercice 3 : deux DNS, deux réponses</b><p>Le site a changé de serveur, et le tien est injoignable. Un des deux DNS n'a pas été mis à jour. Trouve lequel, et corrige.</p><button class="primary" data-ex="3">Charger l'exercice</button></div>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>La couche 1 transforme les bits en signaux (électriques, lumineux, radio) et inversement. Elle ignore les adresses.</li>
-<li>Un codage garantit des transitions régulières pour que le récepteur reste synchronisé.</li>
-<li>Bande passante = capacité, débit réel = ce qui passe, latence = durée du trajet. Débit en bits, fichiers en octets : facteur 8.</li></ul></div>
-<div data-quiz></div>`, quiz: quizBitsFr },
-    {
-      id: 'cables', title: 'Le cuivre : paires torsadées et RJ45', html: () => `
-<p>Le câble que tu branches entre ton ordinateur et ta box, ou entre un PC et une prise murale au bureau, s'appelle un câble à <b>paires torsadées</b>. C'est de loin le support le plus répandu dans les réseaux locaux. Ouvrons-le.</p>
-${diagRj45({ pairs: '4 paires de fils de cuivre, torsadées', plug: 'Prise RJ45 : 8 contacts', std: 'Ordre des couleurs selon la norme T568B', twist: 'Chaque paire est enroulée sur elle-même' })}
-<p>À l'intérieur, il y a <b>8 fils</b> de cuivre, regroupés en <b>4 paires</b> de couleur (orange, vert, bleu, marron), chaque fil coloré étant accompagné d'un fil blanc rayé de la même couleur. Au bout, la prise s'appelle <b>RJ45</b> (son nom technique exact est 8P8C, mais tout le monde dit RJ45). L'ordre des fils dans la prise est fixé par une norme, très souvent <b>T568B</b> (il existe aussi T568A, qui échange les paires orange et verte).</p>
+<li>Le serveur DNS est écrit dans <code>/etc/resolv.conf</code>.</li>
+<li>Dans <code>dig</code>, lis <b>status</b>, <b>ANSWER</b> et <b>SERVER</b>.</li>
+<li><code>NXDOMAIN</code> est une réponse ; <code>timed out</code> est une panne.</li>
+<li><code>@serveur</code> pour comparer, <code>+short</code> pour aller vite.</li></ul></div>
+${src('Sources :', [['dig(1), BIND 9', 'https://manpages.debian.org/trixie/bind9-dnsutils/dig.1.en.html'], ['RFC 1035', 'https://www.rfc-editor.org/rfc/rfc1035'], man('resolv.conf', 5), man('systemd-resolved.service', 8)])}` },
 
-<h3>Pourquoi torsader les fils ?</h3>
-<p>Un câble qui transporte un signal électrique se comporte un peu comme une antenne : il capte les champs électromagnétiques autour de lui (un moteur, un néon, un câble électrique qui passe à côté) et il en émet lui-même. Ces <b>perturbations électromagnétiques</b> (on dit aussi interférences, ou EMI) déforment le signal. Il y a aussi la <b>diaphonie</b> : une paire qui « bave » sur sa voisine dans le même câble.</p>
-<p>L'astuce : sur chaque paire, le signal est envoyé sur les deux fils en même temps, mais à l'envers (l'un en positif, l'autre en négatif). Le récepteur regarde la <b>différence</b> entre les deux. Une perturbation extérieure frappe les deux fils de la même façon, puisqu'ils sont enroulés l'un autour de l'autre : elle s'ajoute aux deux, et disparaît quand on fait la différence. Plus la torsade est serrée et régulière, meilleure est la protection. Pour les environnements très perturbés (usines), on ajoute un <b>blindage</b> métallique autour des paires (câbles FTP, STP). Les câbles sans blindage s'appellent UTP.</p>
-
-<h3>Les catégories</h3>
-<p>Tous les câbles à paires torsadées ne se valent pas. On les classe en <b>catégories</b>, selon la fréquence maximale qu'ils supportent, donc le débit qu'ils permettent.</p>
-<table class="cmp">
-<tr><th>Catégorie</th><th>Fréquence</th><th>Débit typique sur 100 m</th><th>Usage</th></tr>
-<tr><td><b>Cat5e</b></td><td>100 MHz</td><td>1 Gbit/s</td><td>Encore très courant, suffisant à la maison</td></tr>
-<tr><td><b>Cat6</b></td><td>250 MHz</td><td>1 Gbit/s (10 Gbit/s jusqu'à environ 55 m)</td><td>Standard des installations récentes</td></tr>
-<tr><td><b>Cat6a</b></td><td>500 MHz</td><td>10 Gbit/s</td><td>Bureaux neufs, liaisons vers les serveurs</td></tr>
-</table>
-<p class="small">Les catégories plus anciennes (Cat3, Cat5) ne sont plus installées. Il existe aussi des catégories supérieures (Cat7, Cat8), pour des usages spécifiques en salle serveur.</p>
-<p>Un câble Cat6 branché sur une carte réseau à 100 Mbit/s ne fera pas mieux que 100 Mbit/s : comme toujours, c'est l'élément le plus lent qui fixe le débit. Et un bon câble mal serti ou écrasé sous un pied de bureau perd ses qualités.</p>
-
-<h3>La limite des 100 mètres</h3>
-<p>Le signal électrique s'affaiblit avec la distance (on parle d'<b>atténuation</b>) et se déforme. La norme Ethernet sur cuivre garantit le fonctionnement jusqu'à <b>100 m</b> entre deux équipements actifs. Au-delà, il faut un switch intermédiaire, ou passer à la fibre.</p>
-${diag100m({ sw: 'Switch', panel: 'Baie de brassage', wall: 'Prise', patch: 'cordon ≤ 5 m', fixed: 'câble fixe dans les murs ≤ 90 m', patch2: 'cordon ≤ 5 m', total: 'Total du canal : 100 m maximum' })}
-<p>Dans un bâtiment, on câble en général ainsi : un câble fixe d'au plus <b>90 m</b> court dans les murs, de la baie de brassage (dans le local technique) jusqu'à la prise murale. On ajoute de chaque côté un cordon de brassage court. Le total ne doit pas dépasser 100 m.</p>
-
-<h3>Câble droit, câble croisé et auto MDI-X</h3>
-<p>En Fast Ethernet (100 Mbit/s), seules deux paires servent : une pour émettre, une pour recevoir. Un PC émet sur les broches 1 et 2 et reçoit sur 3 et 6. Un switch fait l'inverse. Avec un câble <b>droit</b> (même ordre des fils aux deux bouts), l'émission du PC arrive bien sur la réception du switch.</p>
-${diagCross({ straight: 'Câble droit', straightD: 'appareils de types différents', cross: 'Câble croisé', crossD: 'appareils du même type' })}
-<p>Mais si tu relies <b>deux PC</b> (ou deux switchs), les deux émettent sur 1-2 et écoutent sur 3-6 : émission contre émission, rien ne passe. Il fallait alors un câble <b>croisé</b>, qui inverse les paires. Pendant des années, les techniciens ont gardé les deux types de câbles dans leur sacoche.</p>
-<p>Aujourd'hui, c'est presque fini grâce à l'<b>auto MDI-X</b> : la carte réseau détecte toute seule de quel côté arrive le signal et inverse émission et réception si nécessaire. Presque tout le matériel récent le fait, donc un câble droit marche partout. En Gigabit, les quatre paires servent dans les deux sens à la fois, et la question ne se pose plus de la même façon. Il reste utile de connaître la différence : tu la croiseras dans les cours, les examens, et sur du vieux matériel.</p>
-<div class="reallife"><b>🏡 Chez toi</b><br>Regarde les petites LED à côté de la prise réseau de ta box ou de ton PC : en général, une lumière indique que le lien est établi, et un clignotement qu'il y a du trafic. Pas de lumière du tout ? C'est un problème de couche 1 : câble débranché, abîmé ou mal enfoncé.</div>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>4 paires torsadées, prise RJ45 à 8 contacts. La torsade et la transmission différentielle protègent des perturbations.</li>
-<li>Cat5e : 1 Gbit/s. Cat6 : 1 Gbit/s (10 Gbit/s sur courte distance). Cat6a : 10 Gbit/s sur 100 m.</li>
-<li>100 m maximum entre deux équipements actifs (90 m de câble fixe + cordons).</li>
-<li>Droit entre types différents, croisé entre types identiques, mais l'auto MDI-X rend la question presque obsolète.</li></ul></div>` },
-    {
-      id: 'fiber', title: 'La fibre optique', html: () => `
-<p>Quand il faut aller plus loin que 100 m, plus vite, ou traverser un environnement électriquement hostile, on passe à la <b>fibre optique</b>. Ici, plus d'électricité : les bits voyagent sous forme d'<b>impulsions de lumière</b> dans un fil de verre plus fin qu'un cheveu.</p>
-
-<h3>Comment la lumière reste dans le fil</h3>
-<p>Une fibre est faite de deux couches de verre : au centre, le <b>cœur</b>, où circule la lumière, et autour, la <b>gaine optique</b>, un verre légèrement différent. La différence entre les deux fait que la lumière qui touche la paroi avec un angle rasant est entièrement renvoyée vers le cœur : c'est la <b>réflexion totale interne</b>. La lumière rebondit ainsi tout le long du fil, même s'il fait des courbes (pas trop serrées : une fibre pliée à angle vif laisse fuir la lumière, ou casse). Le tout est protégé par un revêtement plastique.</p>
-<p>À un bout, un émetteur (une LED ou un laser) allume et éteint la lumière très vite, ou fait varier son intensité. À l'autre bout, une photodiode transforme la lumière reçue en signal électrique. En général, il faut <b>deux fibres</b> pour un lien : une pour chaque sens.</p>
-${diagFiber({ mm: 'Multimode : cœur large (50 ou 62,5 µm)', mmD: 'la lumière suit plusieurs chemins de longueurs différentes : elle s\'étale', sm: 'Monomode : cœur très fin (environ 9 µm)', smD: 'un seul chemin, presque en ligne droite : très longues distances', core: 'cœur', clad: 'gaine' })}
-
-<h3>Multimode et monomode</h3>
-<p>Il existe deux grandes familles, et la différence tient à la taille du cœur.</p>
-<ul>
-<li><b>La fibre multimode</b> a un cœur relativement large. La lumière peut y emprunter plusieurs chemins (plusieurs « modes ») : certains rayons vont presque tout droit, d'autres rebondissent beaucoup et font donc un trajet plus long. Résultat : une impulsion de lumière s'étale au fil de la distance, et au bout d'un moment les impulsions voisines se mélangent. On l'utilise sur des distances courtes, de quelques centaines de mètres : à l'intérieur d'un bâtiment, dans une salle serveur. Les émetteurs sont moins chers.</li>
-<li><b>La fibre monomode</b> a un cœur si fin que la lumière n'a pratiquement qu'un seul chemin possible. L'impulsion reste nette sur de très longues distances : de quelques kilomètres à plusieurs dizaines de kilomètres sans répéteur. Elle demande un laser, plus précis et plus cher. C'est elle qu'utilisent les opérateurs, les liaisons entre bâtiments éloignés, et la fibre qui arrive chez toi.</li>
-</ul>
-<table class="cmp">
-<tr><th></th><th>Multimode</th><th>Monomode</th></tr>
-<tr><td>Cœur</td><td>50 ou 62,5 µm</td><td>environ 9 µm</td></tr>
-<tr><td>Source de lumière</td><td>LED ou laser simple</td><td>laser</td></tr>
-<tr><td>Distance typique</td><td>quelques centaines de mètres</td><td>jusqu'à des dizaines de km</td></tr>
-<tr><td>Usage</td><td>dans un bâtiment, salle serveur</td><td>entre bâtiments, opérateurs, fibre à la maison</td></tr>
-</table>
-
-<h3>Pourquoi la fibre ?</h3>
-<table class="cmp">
-<tr><th>Critère</th><th>Fibre</th><th>Cuivre</th></tr>
-<tr><td>Distance</td><td class="ok">km, voire dizaines de km</td><td class="ko">100 m</td></tr>
-<tr><td>Perturbations électromagnétiques</td><td class="ok">totalement insensible (c'est de la lumière)</td><td class="ko">sensible, d'où les torsades et blindages</td></tr>
-<tr><td>Liaison entre deux bâtiments</td><td class="ok">isole électriquement (pas de courant, pas de risque avec la foudre)</td><td class="ko">risque de différences de potentiel</td></tr>
-<tr><td>Débit</td><td class="ok">très élevé, et évolutif en changeant les émetteurs</td><td>jusqu'à 10 Gbit/s en usage courant</td></tr>
-<tr><td>Coût, installation</td><td class="ko">connecteurs délicats, soudure spécialisée, équipements plus chers</td><td class="ok">bon marché, se sertit facilement</td></tr>
-<tr><td>Fragilité</td><td class="ko">n'aime pas les pliures serrées</td><td class="ok">robuste</td></tr>
-</table>
-<p>Un point important : un switch a en général des ports RJ45 pour le cuivre, et parfois des emplacements pour de petits modules amovibles, les <b>SFP</b>, qui transforment le signal électrique en lumière. On choisit le module selon le type de fibre et la distance. C'est comme ça qu'on relie deux switchs de bâtiments différents.</p>
-<div class="warn"><b>Ne regarde jamais dans une fibre</b><br>Les lasers utilisés sont souvent invisibles (infrarouge) mais peuvent abîmer l'œil. Une fibre « éteinte » en apparence peut très bien être allumée.</div>
-<div class="reallife"><b>🏡 La fibre chez toi</b><br>La fibre optique qui arrive dans ton logement (FTTH, « fibre jusqu'à l'abonné ») est une fibre monomode. Elle se termine sur un petit boîtier au mur (la prise optique), puis un cordon fibre va jusqu'à la box, qui convertit la lumière en signaux électriques pour ton réseau local. Derrière la box, tout redevient du cuivre ou du Wi‑Fi.</div>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>La fibre transporte de la lumière dans un cœur de verre, guidée par réflexion totale interne. Deux fibres par lien, une par sens.</li>
-<li>Multimode : cœur large, courtes distances, moins cher. Monomode : cœur fin, laser, longues distances.</li>
-<li>Avantages : distance, débit, insensibilité aux perturbations, isolation électrique. Inconvénients : coût et fragilité.</li></ul></div>` },
-    {
-      id: 'wifi', title: 'Le Wi‑Fi : normes, bandes et canaux', html: () => `
-<p>Le Wi‑Fi, c'est un réseau local comme les autres, sauf que le câble est remplacé par des <b>ondes radio</b>. Du point de vue des couches du dessus, rien ne change : les appareils ont une adresse MAC, une adresse IP, ils font de l'ARP, du DHCP, comme sur un câble. Ce qui change, c'est tout ce qui se passe en couche 1 et 2 : le support est partagé, invisible et ouvert à tous ceux qui sont à portée.</p>
-
-<h3>Le point d'accès et le SSID</h3>
-${diagWifi({ ap: 'Point d\'accès', ssid: 'SSID = le nom du réseau, ex. « Maison-5G »', same: 'même réseau local' })}
-<p>Le <b>point d'accès</b> (AP, pour Access Point) est l'équipement qui émet le Wi‑Fi. Il joue le rôle d'un <b>switch sans fil</b> : il relie les appareils sans fil entre eux et au réseau câblé, dans le même réseau local. Il ne route pas : un PC en Wi‑Fi et un PC branché sur la même box sont dans le même sous-réseau IP. Dans une box, le point d'accès est simplement intégré à côté du routeur et du petit switch.</p>
-<p>Chaque réseau Wi‑Fi a un nom, le <b>SSID</b> : c'est ce qui apparaît dans la liste quand tu cherches un réseau. Le point d'accès l'annonce plusieurs fois par seconde dans de petites trames appelées <b>balises</b> (beacons). Pour rejoindre le réseau, ton appareil s'<b>associe</b> au point d'accès, puis s'authentifie (avec le mot de passe, on y revient dans la leçon suivante). Dans une entreprise, plusieurs points d'accès diffusent le même SSID : ton portable passe de l'un à l'autre quand tu te déplaces, c'est l'<b>itinérance</b> (roaming).</p>
-
-<h3>Les normes : 802.11 et les noms « Wi‑Fi 4, 5, 6 »</h3>
-<p>Le Wi‑Fi est défini par la famille de normes <b>IEEE 802.11</b> (Ethernet, c'est 802.3). Chaque génération a ajouté une lettre, et comme personne ne s'y retrouvait, l'industrie leur a donné des numéros plus simples.</p>
-<table class="cmp">
-<tr><th>Norme</th><th>Nom commercial</th><th>Année</th><th>Bandes</th><th>Débit théorique max</th></tr>
-<tr><td>802.11n</td><td><b>Wi‑Fi 4</b></td><td>2009</td><td>2,4 et 5 GHz</td><td>600 Mbit/s</td></tr>
-<tr><td>802.11ac</td><td><b>Wi‑Fi 5</b></td><td>2013</td><td>5 GHz</td><td>plusieurs Gbit/s</td></tr>
-<tr><td>802.11ax</td><td><b>Wi‑Fi 6</b> / <b>6E</b></td><td>2019 / 2020</td><td>2,4 et 5 GHz (+ 6 GHz pour le 6E)</td><td>environ 9,6 Gbit/s</td></tr>
-</table>
-<p class="small">Les normes plus anciennes (802.11b, a, g) ne sont plus vendues. La génération suivante, 802.11be, s'appelle Wi‑Fi 7.</p>
-<p>Attention, ces débits sont théoriques : ils supposent les meilleures conditions, plusieurs antennes de chaque côté et un appareil seul à côté du point d'accès. Le débit réel est souvent <b>deux à trois fois plus faible</b>, et il est partagé entre tous les appareils. Les progrès de chaque génération portent moins sur le débit maximum que sur la capacité à servir <b>beaucoup d'appareils à la fois</b>, ce qui est l'objectif principal du Wi‑Fi 6.</p>
-
-<h3>Les bandes de fréquence</h3>
-<p>Le Wi‑Fi utilise trois bandes de fréquences radio, libres d'usage (sans licence), avec un compromis toujours le même : <b>plus la fréquence est haute, plus le débit possible est élevé, mais moins le signal porte loin et traverse les murs</b>.</p>
-<ul>
-<li><b>2,4 GHz</b> : bonne portée, traverse bien les murs, mais peu de place (seulement 3 canaux qui ne se chevauchent pas) et très encombrée : Wi‑Fi des voisins, Bluetooth, et même les fours à micro-ondes, qui chauffent l'eau à cette fréquence.</li>
-<li><b>5 GHz</b> : beaucoup plus de canaux, donc moins d'embouteillages et plus de débit, mais une portée plus courte.</li>
-<li><b>6 GHz</b> (Wi‑Fi 6E et 7) : une bande toute neuve, très large et encore peu occupée, mais la portée la plus faible.</li>
-</ul>
-
-<h3>Les canaux</h3>
-<p>Chaque bande est découpée en <b>canaux</b>. Un point d'accès émet sur un canal donné. En 2,4 GHz, il y a 13 canaux en Europe, espacés de 5 MHz, mais chaque canal fait environ <b>20 MHz de large</b> : un canal déborde donc sur ses voisins.</p>
-${diagChannels({ caption: 'Bande 2,4 GHz : chaque canal déborde sur ses voisins. Seuls 1, 6 et 11 ne se chevauchent pas.' })}
-<p>Deux points d'accès sur des canaux qui se chevauchent se brouillent mutuellement, ce qui est encore pire que d'être sur le même canal. La règle classique est donc d'utiliser les canaux <b>1, 6 et 11</b>. En 5 GHz, il y a une vingtaine de canaux de 20 MHz qui ne se chevauchent pas (le nombre exact dépend du pays), et on peut même en coller plusieurs ensemble (40, 80, 160 MHz) pour aller plus vite : c'est une grosse partie du gain du Wi‑Fi 5.</p>
-
-<h3>Le partage du support : CSMA/CA</h3>
-<p>Voici la grande différence avec un switch. Sur un câble moderne, chaque appareil a son propre lien avec le switch, et il peut émettre et recevoir en même temps (full duplex). En Wi‑Fi, <b>tous les appareils d'un même canal partagent le même « air »</b>. Si deux appareils émettent en même temps, leurs signaux se mélangent et les deux trames sont perdues. Il faut donc parler <b>chacun son tour</b>.</p>
-<p>Le Wi‑Fi utilise pour cela une méthode appelée <b>CSMA/CA</b> (accès multiple avec écoute de la porteuse et évitement des collisions). Dans les grandes lignes :</p>
-${diagCsma({ air: 'Le canal', busy: 'occupé', wait: 'attente aléatoire', data: 'trame de données', time: 'temps', s1: '1. j\'écoute', s2: '2. j\'attends', s3: '3. je parle', s4: '4. accusé', note: 'Si l\'ACK n\'arrive pas, l\'émetteur suppose une collision et recommence, avec une attente plus longue.' })}
+    { id: 'config', title: 'Configurer un serveur au clavier', html: () => `
+<p class="lead">Jusqu'ici, tu as réglé les machines à la souris. Sur un serveur distant, tout passe par le terminal. Les trois réglages sont les mêmes qu'au chapitre 1 : une adresse, un masque, une passerelle.</p>
+<h3>Changer d'adresse</h3>
+${CONF(FR.w)}
 <ol class="steps">
-<li>L'appareil <b>écoute</b> le canal. Si quelqu'un parle, il attend que ce soit fini.</li>
-<li>Quand le canal devient libre, il attend encore un court délai fixe, puis un <b>délai aléatoire</b>. Ce hasard est la clé : si deux appareils attendaient la même chose, ils ne partiraient pas exactement en même temps.</li>
-<li>Si le canal est toujours libre à la fin de son attente, il <b>émet</b> sa trame.</li>
-<li>Le destinataire renvoie un <b>accusé de réception</b> (ACK). Pas d'ACK ? L'émetteur considère que la trame est perdue et recommence.</li>
-</ol>
-<p>Pourquoi « éviter » les collisions au lieu de les détecter, comme le faisait l'ancien Ethernet sur câble partagé ? Parce qu'une antenne qui émet est « assourdie » par son propre signal : elle ne peut pas entendre en même temps un autre appareil plus lointain. Elle ne sait donc qu'après coup, grâce à l'ACK, si tout s'est bien passé.</p>
-<p>Conséquence pratique : tout ce temps d'écoute, d'attente et d'accusés réduit le débit utile. Et plus il y a d'appareils (et de voisins sur le même canal), plus chacun attend. Un appareil lent, loin du point d'accès, occupe aussi l'air plus longtemps pour envoyer la même quantité de données, et ralentit tout le monde.</p>
-<div class="reallife"><b>🏡 Chez toi</b><br>Ta box affiche peut-être deux réseaux, du genre « Maison » et « Maison-5G » : c'est le même point d'accès qui émet sur deux bandes. Près de la box, préfère le 5 GHz (plus rapide). À l'autre bout de la maison, le 2,4 GHz passera peut-être mieux. Et pour un ordinateur fixe ou une console, un câble reste imbattable : pas de partage, pas d'attente.</div>
-<p class="small">Le simulateur ne gère pas le Wi‑Fi : tous les liens y sont des câbles. Ce que tu y apprends sur IP, ARP ou DHCP s'applique pourtant tel quel à un réseau Wi‑Fi.</p>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>Le point d'accès est un switch sans fil ; le SSID est le nom du réseau.</li>
-<li>802.11n = Wi‑Fi 4, 802.11ac = Wi‑Fi 5, 802.11ax = Wi‑Fi 6. Débits théoriques, partagés entre les appareils.</li>
-<li>2,4 GHz : portée, mais encombré (canaux 1, 6, 11). 5 et 6 GHz : plus de canaux et de débit, moins de portée.</li>
-<li>Le support est partagé : CSMA/CA fait parler les appareils chacun leur tour, avec attente aléatoire et accusés de réception.</li></ul></div>` },
-    {
-      id: 'wifisec', title: 'Sécuriser le Wi‑Fi, quiz et récapitulatif', html: () => `
-<p>Avec un câble, pour écouter le trafic, il faut se brancher physiquement : entrer dans le bâtiment, trouver une prise. Avec le Wi‑Fi, les ondes traversent les murs et débordent dans la rue. <b>N'importe qui à portée peut capter toutes les trames</b>, sans que personne ne s'en aperçoive. La seule protection possible, c'est de <b>chiffrer</b> ce qui passe dans l'air, et de ne laisser entrer que ceux qui ont la bonne clé.</p>
-${diagSec({ wep: 'cassé', wpa: 'transition', wpa2: 'AES, encore très utilisé', wpa3: 'recommandé' })}
-
-<h3>WEP : l'histoire d'un échec</h3>
-<p>Le premier protocole de sécurité du Wi‑Fi s'appelait <b>WEP</b> (Wired Equivalent Privacy, « confidentialité équivalente au filaire »). Le nom était ambitieux. Le résultat beaucoup moins.</p>
-<p>WEP chiffre chaque trame avec l'algorithme RC4, à partir de la clé du réseau combinée à un petit nombre qui change à chaque trame, le <b>vecteur d'initialisation</b> (IV). Le problème : cet IV ne fait que <b>24 bits</b>, soit environ 16 millions de valeurs. Ça paraît beaucoup, mais un réseau chargé envoie des milliers de trames par seconde : les mêmes IV reviennent forcément, et vite. Or réutiliser la même combinaison clé + IV pour chiffrer deux messages différents est une faute grave en cryptographie : en comparant les deux, on apprend des choses sur le contenu. De plus, l'IV circule en clair, et certaines valeurs font fuiter des informations sur la clé elle-même.</p>
-<p>Dès 2001, des chercheurs ont montré comment retrouver la clé en accumulant assez de trames. Les attaques se sont ensuite améliorées : aujourd'hui, des outils libres cassent une clé WEP en <b>quelques minutes</b>, quelle que soit sa complexité. Un mot de passe plus long n'y change rien, car c'est la conception qui est fautive. WEP doit être considéré comme équivalent à un réseau ouvert.</p>
-
-<h3>WPA, puis WPA2</h3>
-<p>En urgence, l'industrie a publié <b>WPA</b> (2003), une solution de transition qui pouvait tourner sur le matériel existant, avant la vraie correction : <b>WPA2</b> (2004). WPA2 utilise le chiffrement <b>AES</b>, solide et toujours considéré comme sûr. Il existe en deux versions :</p>
-<ul>
-<li><b>WPA2-Personnel</b> (ou PSK, clé pré-partagée) : un seul mot de passe pour tout le monde. C'est ce que tu as à la maison.</li>
-<li><b>WPA2-Entreprise</b> : chaque utilisateur se connecte avec ses propres identifiants, vérifiés par un serveur d'authentification (norme 802.1X, souvent avec un serveur RADIUS). Quand quelqu'un quitte l'entreprise, on désactive son compte, sans changer le mot de passe de tous les autres.</li>
-</ul>
-<p>Le point faible de WPA2-Personnel : un attaquant qui capture le court échange de connexion d'un appareil (la « poignée de main ») peut ensuite, tranquillement chez lui, essayer des millions de mots de passe par seconde pour trouver celui qui correspond. Avec un mot de passe court ou courant (« motdepasse123 »), c'est rapide. Avec une longue phrase aléatoire, c'est hors de portée.</p>
-
-<h3>WPA3</h3>
-<p><b>WPA3</b> (2018) corrige ce point faible. En mode Personnel, il remplace la clé pré-partagée par un échange appelé <b>SAE</b>, conçu pour qu'une capture ne permette plus d'essayer des mots de passe hors ligne : chaque essai demande d'interagir avec le point d'accès. Il apporte aussi la <b>confidentialité persistante</b> : même si le mot de passe fuit plus tard, le trafic enregistré auparavant reste illisible. Si tous tes appareils le supportent, c'est le choix à faire.</p>
-<div class="warn"><b>Le Wi‑Fi public</b><br>Un réseau ouvert (sans mot de passe), comme dans un café ou une gare, n'est en général pas chiffré : les autres clients peuvent voir passer ce qui n'est pas protégé par ailleurs. Heureusement, la plupart des sites utilisent aujourd'hui HTTPS, qui chiffre au niveau de l'application. Mais méfie-toi aussi des faux points d'accès qui portent le nom du café.</div>
-<div class="reallife"><b>🏡 Chez toi</b><br>Dans l'interface de ta box, vérifie le mode de sécurité : WPA2 (AES) au minimum, WPA3 ou « WPA2/WPA3 » si c'est proposé. Choisis un mot de passe long. Et si un vieil appareil n'accepte que WEP, ce n'est pas une raison pour baisser la sécurité de tout le réseau : il est temps de le remplacer.</div>
-
-<h3>Récapitulatif du chapitre</h3>
-<table class="cmp">
-<tr><th></th><th>Cuivre</th><th>Fibre</th><th>Wi‑Fi</th></tr>
-<tr><td>Signal</td><td>électrique</td><td>lumière</td><td>ondes radio</td></tr>
-<tr><td>Distance</td><td>100 m</td><td>centaines de m (multimode) à dizaines de km (monomode)</td><td>quelques dizaines de m</td></tr>
-<tr><td>Débit courant</td><td>1 à 10 Gbit/s</td><td>10 Gbit/s et plus</td><td>quelques centaines de Mbit/s réels, partagés</td></tr>
-<tr><td>Point fort</td><td>bon marché, simple</td><td>distance, insensible aux perturbations</td><td>mobilité</td></tr>
-<tr><td>Point faible</td><td>distance, perturbations</td><td>coût, fragilité</td><td>support partagé, sécurité à soigner</td></tr>
-</table>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>La couche 1 transporte des bits sous forme de signaux. Bande passante, débit réel et latence sont trois choses différentes.</li>
-<li>Cuivre : paires torsadées, RJ45, Cat5e / Cat6 / Cat6a, 100 m max, auto MDI-X.</li>
-<li>Fibre : multimode pour le court, monomode pour le long.</li>
-<li>Wi‑Fi : point d'accès et SSID, Wi‑Fi 4/5/6, bandes 2,4 / 5 / 6 GHz, canaux 1-6-11, CSMA/CA.</li>
-<li>Sécurité : jamais WEP, au moins WPA2 avec un mot de passe solide, WPA3 si possible.</li></ul></div>
-<div data-quiz></div>`, quiz: quizFr },
+<li><code>ip addr del</code> retire l'ancienne adresse. Linux accepte <b>plusieurs adresses</b> sur une même interface : en ajouter une ne remplace donc pas la précédente. (Le simulateur n'en gère qu'une : il te demandera de retirer l'ancienne d'abord.)</li>
+<li><code>ip addr add</code> pose la nouvelle. La route vers le réseau local apparaît toute seule.</li>
+<li><code>ip route add default via</code> ajoute la passerelle.</li></ol>
+<div class="warn"><b>Trois pièges</b><ul>
+<li><b>Oublier le <code>/24</code>.</b> Sans préfixe, Linux comprend <code>/32</code> : la machine se croit seule dans son réseau, et ne joint plus personne.</li>
+<li><b>La passerelle d'un autre réseau.</b> Elle doit être joignable directement, sinon : <code>Error: Nexthop has invalid gateway.</code> Vérifie d'abord ton adresse.</li>
+<li><b>Les routes qui disparaissent.</b> Retirer la dernière adresse d'une interface supprime aussi ses routes, donc la passerelle. Il faut la remettre après.</li></ul></div>
+<p>Un conseil qui évite une grosse frayeur : si tu es connecté au serveur <b>à distance</b>, supprimer son adresse coupe ta propre connexion. Prévois un autre accès (écran, console de l'hébergeur) avant de toucher au réseau.</p>
+<h3>Temporaire ou permanent ?</h3>
+<p>C'est le point le plus important de cette leçon. La commande <code>ip</code> change la configuration <b>immédiatement</b>, mais <b>en mémoire seulement</b>. La documentation d'Ubuntu est claire : ces réglages sont perdus au redémarrage. Parfait pour tester, dangereux si tu t'arrêtes là.</p>
+<p>Pour que ça dure, on l'écrit dans un fichier. Lequel ? Cela dépend de la distribution. Avec Ubuntu Server, c'est <b>netplan</b>, dans un fichier du dossier <code>/etc/netplan/</code> :</p>
+${NETPLAN}
+<p>On y retrouve tout : l'adresse et son préfixe, la route par défaut, le DNS. Les décalages comptent : en YAML, ils indiquent ce qui appartient à quoi. On applique ensuite avec <code>sudo netplan apply</code>.</p>
+<p>Sous Debian, la méthode classique est le fichier <code>/etc/network/interfaces</code>, avec les mêmes informations sous une autre forme. Les outils varient, les réglages jamais.</p>
+<p class="small">Dans le simulateur, les machines ne redémarrent pas : ce que tu tapes reste. Ces fichiers n'y existent pas, cette partie est à connaître pour la vraie vie.</p>
+<h3>La méthode complète</h3>
+<p>Voici le chapitre 14 traduit en Linux. Du bas vers le haut :</p>
+<table class="cmp"><tr><th>Question</th><th>Commande</th><th>Tu veux voir</th></tr>
+<tr><td>Câble et adresse ?</td><td><code>ip -br a</code></td><td><code>UP</code>, la bonne adresse et le bon préfixe</td></tr>
+<tr><td>Passerelle ?</td><td><code>ip r</code></td><td>une ligne <code>default via</code></td></tr>
+<tr><td>Le réseau passe ?</td><td><code>ping -c 4 &lt;passerelle&gt;</code>, puis plus loin</td><td><code>0% packet loss</code></td></tr>
+<tr><td>Le nom ?</td><td><code>dig &lt;nom&gt;</code></td><td><code>NOERROR</code> et la bonne adresse</td></tr>
+<tr><td>Le service ?</td><td><code>systemctl status</code>, <code>ss -tln</code></td><td><code>active (running)</code>, le port en <code>LISTEN</code></td></tr>
+<tr><td>Le site ?</td><td><code>curl -I http://localhost</code>, puis depuis un client</td><td><code>200 OK</code></td></tr></table>
+<div class="tryit"><b>🎯 Exercice 4 : le serveur à réparer au clavier</b><p>Un serveur vient d'être installé à la va-vite. Il a trois défauts. Répare-le entièrement depuis son terminal, jusqu'à ce qu'Alice ouvre le site.</p><button class="primary" data-ex="4">Charger l'exercice</button></div>
+<div class="keypoint"><b>Résumé du chapitre</b><ul>
+<li>Les notions de réseau sont les mêmes partout ; seules les commandes changent.</li>
+<li>Regarder : <code>ip a</code>, <code>ip r</code>, <code>ip n</code>, <code>ss</code>, <code>dig</code>, <code>curl</code>.</li>
+<li>Modifier : <code>sudo ip addr add</code>, <code>sudo ip route add</code>, <code>sudo systemctl start</code>.</li>
+<li><code>ip</code> est temporaire ; un fichier de configuration est permanent.</li></ul></div>
+${src('Sources :', [UBUNTU, ['interfaces(5), Debian', 'https://manpages.debian.org/trixie/ifupdown/interfaces.5.en.html'], man('ip-address', 8), man('ip-route', 8)])}
+<div data-quiz></div>`, quiz: quizEndFr },
   ],
   en: [
-    {
-      id: 'layer1', title: 'The physical layer: from bits to signals', html: () => `
-<p class="lead">Since the start of this course we've talked about addresses, frames and packets. But deep down, on the cable, there are no addresses and no packets: there is only electricity, light or radio waves. This chapter goes all the way down the stack, to <b>layer 1</b>, the physical layer.</p>
-<p>Its role fits in one sentence: <b>turn a sequence of bits into a signal that can travel, and turn that signal back into bits on arrival</b>. It doesn't know what a MAC address is, let alone an IP address. It receives 0s and 1s from layer 2 and sends them, that's all. But to do that it has to define everything: the shape of the plugs, the type of cable, the voltages, the colours of light, the radio frequencies, the speed.</p>
-${diagMedia({ cu: 'Copper (RJ45)', cuD: 'electrical pulses', cuR: 'up to 100 m', fo: 'Optical fibre', foD: 'pulses of light', foR: 'up to tens of km', wifi: 'Wi‑Fi', wifiD: 'radio waves', wifiR: 'a few dozen m' })}
-<p>There are three big families of media, and we'll look at them one by one in this chapter: <b>copper</b> (the classic network cable), <b>optical fibre</b> and <b>wireless</b>. The simulator sums all this up as “a cable” that always works: that's deliberate, so we can focus on the layers above. In real life, most network faults start here: a damaged cable, a badly crimped plug, a saturated Wi‑Fi.</p>
-
-<h3>Encoding a bit: subtler than it looks</h3>
-<p>The simplest idea would be: a high voltage for 1, a low voltage for 0. That's the principle, and the diagram shows it for the sequence <code>10110001</code>.</p>
-${diagSignal({ high: 'high voltage', low: 'low voltage', zeros: 'three 0s: the signal stays flat', zeros2: 'Exactly how many 0s? The receiver must count with a perfectly tuned clock.' })}
-<p>The problem shows up as soon as there's a long run of identical bits: the signal stays flat. The receiver then has to guess how many bits went by, relying on its own clock. If the two clocks drift even slightly, it counts one bit too many or too few, and the whole frame is wrong. Real encodings solve this by guaranteeing <b>regular transitions</b> in the signal, which the receiver uses as markers to stay synchronised. 10 Mbit/s Ethernet (10BASE-T, which most network cards can still speak), for example, uses <b>Manchester</b> encoding, where each bit is represented by a change of level in the middle of its time slot (rising or falling).</p>
-<p>The faster you go, the cleverer the encodings get: instead of two levels, several are used, to carry several bits in each “symbol” sent. On fibre, it's done with light. In Wi‑Fi, the amplitude and phase of a radio wave are changed. You don't need to know these encodings by heart: just remember that there is always a <b>convention</b> between sender and receiver, defined by the standard, and that it sets the maximum speed.</p>
-
-<h3>Bandwidth, real throughput and latency</h3>
-<p>Three words come up all the time, and they're easy to mix up.</p>
-${diagPipe({ src: 'Sender', dst: 'Receiver', bw: 'bandwidth', thr: 'real throughput: what actually gets through', lat: 'latency: the time to travel from one end to the other', note: 'A pipe can be very wide (high throughput) and very long (high latency) at the same time.' })}
+    { id: 'shell', title: 'Why Linux, and how to talk to it', html: () => `
+<p class="lead">So far, you've diagnosed networks from PCs running Windows. But at the other end of the cable, the machine that answers very often runs Linux. The ideas you know don't change. The commands do.</p>
+<p>The W3Techs site publishes statistics on web servers: in December 2026, among the sites whose system it knows, <b>92.5%</b> run on a system of the Unix family, which Linux belongs to. If you work in networking or hosting one day, you'll connect to Linux machines, usually with no screen and no mouse: just a terminal.</p>
+<p>The simulator does the same: <b>every server now has a Linux terminal</b>, while PCs and laptops keep their Windows prompt. The outputs are modelled on <b>Debian 13</b>, a distribution widely used on servers.</p>
+<h3>Reading the prompt</h3>
+${sh(`admin@${EN.w}:~$ hostname\n${EN.w}`)}
 <ul>
-<li><b>Bandwidth</b> (or theoretical rate): the maximum capacity of the link, in bits per second. A “Gigabit” port has a bandwidth of 1 Gbit/s.</li>
-<li><b>Real throughput</b>: what you actually get. It's always lower, because some of the bits are used by headers (Ethernet, IP, TCP), because the link is shared, and because the slowest device on the path sets the limit. On a Gigabit link, a file transfer usually tops out around 940 Mbit/s.</li>
-<li><b>Latency</b>: the time a bit takes to get from one end to the other. It's measured in milliseconds. It's what you see in the “time” (<code>time=</code>) shown by a <code>ping</code> (which actually measures the round trip).</li>
-</ul>
-<div class="warn"><b>The bits-versus-bytes trap</b><br>Network rates are expressed in <b>bits</b> per second (Mbit/s, small b), file sizes in <b>bytes</b> (MB, GB). One byte = 8 bits. A 100 Mbit/s download therefore moves about 12.5 MB per second, not 100.</div>
-<p><b>Worked example.</b> You download a 2 GB game over a 1 Gbit/s fibre line.</p>
+<li><code>admin</code>: the logged-in user.</li>
+<li><code>${EN.w}</code>: the machine's name. Always look at it before typing a command: with several servers open at once, everyone ends up in the wrong window sooner or later.</li>
+<li><code>~</code>: the current folder, here your home folder.</li>
+<li><code>$</code>: you're an ordinary user. The administrator, called <b>root</b>, gets a <code>#</code> instead.</li></ul>
+<h3><code>sudo</code>: acting as administrator</h3>
+<p>Anyone may look at the configuration. <b>Changing</b> it takes root's rights. You then put <code>sudo</code> in front of the command, and only that command runs as administrator. Without it, the system refuses:</p>
+${sh(`admin@${EN.w}:~$ ip addr add 192.168.2.20/24 dev eth0\nRTNETLINK answers: Operation not permitted`)}
+<p>On a real machine, <code>sudo</code> usually asks for your password; the simulator skips that.</p>
+<h3>Two habits to pick up</h3>
+<ul>
+<li><b>Silence is a good sign.</b> Many Linux commands print nothing when they succeed. If the prompt comes back with no message, it's done. Then check with a reading command.</li>
+<li><b>Case matters.</b> <code>ping -c</code> and <code>ping -C</code> are two different options.</li></ul>
+<h3>The Windows → Linux dictionary</h3>
+<table class="cmp"><tr><th>To…</th><th>Windows</th><th>Linux</th><th>Older Linux</th></tr>
+<tr><td>see your address</td><td><code>ipconfig</code></td><td><code>ip addr</code></td><td><code>ifconfig</code></td></tr>
+<tr><td>see the routes</td><td><code>route print</code></td><td><code>ip route</code></td><td><code>route</code></td></tr>
+<tr><td>see the ARP table</td><td><code>arp -a</code></td><td><code>ip neigh</code></td><td><code>arp</code></td></tr>
+<tr><td>follow the path</td><td><code>tracert</code></td><td><code>traceroute</code></td><td>same</td></tr>
+<tr><td>see open ports</td><td><code>netstat -an</code></td><td><code>ss -tuln</code></td><td><code>netstat</code></td></tr>
+<tr><td>query the DNS</td><td><code>nslookup</code></td><td><code>dig</code></td><td><code>nslookup</code> (still works)</td></tr></table>
+<p>The last column matters. Many online tutorials still use <code>ifconfig</code>, <code>route</code>, <code>arp</code> and <code>netstat</code>. Those tools make up the <b>net-tools</b> package, which Debian's documentation calls <i>obsolete</i>. Their replacements, <code>ip</code> and <code>ss</code>, make up <b>iproute2</b>. On a recent system the old ones often aren't even installed, and you read:</p>
+${sh(`admin@${EN.w}:~$ ifconfig\n-bash: ifconfig: command not found`)}
+<p>The simulator adds the command to try in brackets, which a real server won't do.</p>
+<div class="keypoint"><b>Key points</b><ul>
+<li>The prompt says <b>who</b> you are and <b>on which machine</b>.</li>
+<li>Reading is free; changing takes <code>sudo</code>.</li>
+<li>No message usually means success.</li>
+<li>Learn <code>ip</code> and <code>ss</code>; recognise <code>ifconfig</code> and <code>netstat</code> when you meet them.</li></ul></div>
+${src('Sources:', [['W3Techs, operating systems of websites', 'https://w3techs.com/technologies/overview/operating_system'], DEBREF, man('sudo', 8)])}` },
+
+    { id: 'ip', title: 'The ip command: addresses, routes, neighbours', html: () => `
+<p class="lead">A single command, <code>ip</code>, replaces <code>ipconfig</code>, <code>route</code> and <code>arp</code>. You give it an <b>object</b> (addr, route, neigh) and it displays it.</p>
+<h3><code>ip addr</code>: my addresses</h3>
+${IPA(EN.w)}
+<p>It's chattier than Windows. Here's what matters:</p>
+<ul>
+<li><code>lo</code> is the <b>loopback</b> interface: the machine talking to itself, at <code>127.0.0.1</code>. It's always there.</li>
+<li><code>eth0</code> is the network card. On a real machine it's often called <code>enp0s25</code> or <code>ens18</code> instead: the name depends on where the card sits.</li>
+<li><code>UP</code>: the interface is enabled. <code>LOWER_UP</code>: the cable is plugged in and the link works. Unplug it and you'll read <code>NO-CARRIER</code> and <code>state DOWN</code>.</li>
+<li><code>link/ether</code>: the <b>MAC</b> address, with colons rather than dashes.</li>
+<li><code>inet 192.168.2.10/24</code>: the IPv4 address, with the mask written as a <b>prefix</b>. <code>/24</code> is the same as 255.255.255.0 (chapter 11).</li>
+<li><code>brd</code>: the network's broadcast address.</li>
+<li><code>scope global</code>: an address you can use with other machines, unlike <code>scope host</code>, valid only internally.</li></ul>
+<p>All of this can be shortened. <code>ip a</code> is enough, and <code>ip -br a</code> (<i>brief</i>) takes one line per interface:</p>
+${sh(`admin@${EN.w}:~$ ip -br a\nlo               UNKNOWN        127.0.0.1/8\neth0             UP             192.168.2.10/24`)}
+<p>Don't worry about <code>lo</code> being <code>UNKNOWN</code>: that interface has no cable, so its state is meaningless. It's normal on every Linux machine.</p>
+<h3><code>ip route</code>: which way it goes</h3>
+${IPR(EN.w)}
+<p>Two lines, and they're exactly the two cases from chapter 1:</p>
+<ul>
+<li>the second one: “network 192.168.2.0/24 is directly on <code>eth0</code>”. <code>proto kernel</code> means the kernel created this route by itself when the address was set. <code>scope link</code>: reachable directly, with no router. <code>src</code>: the source address to use;</li>
+<li>the first one: “everything else goes <b>via</b> 192.168.2.1”. That's the gateway. If the <code>default</code> line is missing, the server can't leave its network.</li></ul>
+<p>Windows writes <code>0.0.0.0</code> and <code>On-link</code>, Linux writes <code>default</code> and <code>scope link</code>. The idea is the same.</p>
+<p>And if you don't know which line will be used, ask: <code>ip route get</code> gives you the system's decision for one destination.</p>
+${sh(`admin@${EN.w}:~$ ip route get 192.168.1.10\n192.168.1.10 via 192.168.2.1 dev eth0 src 192.168.2.10 uid 1000\n    cache`)}
+<h3><code>ip neigh</code>: the ARP table</h3>
+${IPN(EN.w)}
+<p>You'll recognise the IP and MAC pair (<code>lladdr</code>, link-layer address). What's new is the last word, the <b>state</b> of the entry:</p>
+<table class="cmp"><tr><th>State</th><th>What it means</th></tr>
+<tr><td><code>REACHABLE</code></td><td>confirmed recently (about 30 seconds by default)</td></tr>
+<tr><td><code>STALE</code></td><td>still usable, but to be rechecked the next time it's used; nothing to worry about</td></tr>
+<tr><td><code>INCOMPLETE</code></td><td>ARP question asked, waiting for the answer</td></tr>
+<tr><td class="ko"><code>FAILED</code></td><td>nobody answered: machine off, wrong address, cable or VLAN (the simulator doesn't show this state)</td></tr></table>
+<div class="tryit"><b>🛠️ Try it</b><p>In any network with a server, open its terminal and type <code>ip -br a</code>, <code>ip r</code>, then <code>ip n</code>. Compare with a nearby PC: <code>ipconfig</code>, <code>route print</code>, <code>arp -a</code>. Find each piece of information on both sides.</p></div>
+<div class="keypoint"><b>Key points</b><ul>
+<li><code>ip a</code>, <code>ip r</code>, <code>ip n</code>: addresses, routes, neighbours.</li>
+<li>The mask is written as a prefix, the gateway is the <code>default via</code> line.</li>
+<li><code>STALE</code> is normal; <code>FAILED</code> is a fault.</li></ul></div>
+${src('Sources:', [man('ip-address', 8), man('ip-route', 8), man('ip-neighbour', 8), man('arp', 7)])}` },
+
+    { id: 'reach', title: 'ping and traceroute, the Linux way', html: () => `
+<p class="lead">Same protocols, same ideas, but three differences that catch everyone coming from Windows.</p>
+<h3>The ping that never stops</h3>
+<p>On Windows, <code>ping</code> sends 4 packets. On Linux it goes on <b>until you stop it</b> with <b>Ctrl+C</b>. To choose how many, use <code>-c</code> (<i>count</i>):</p>
+${PING(EN.w)}
+<ul>
+<li><code>56(84) bytes</code>: 56 bytes of data, 84 with the headers (8 for ICMP, 20 for IP).</li>
+<li><code>icmp_seq</code>: the packet's number. If there's a gap in the series, you know which one was lost.</li>
+<li><code>ttl=63</code>: started at 64, crossed one router.</li>
+<li><code>mdev</code>: the standard deviation of the times. The larger it is, the more irregular the link, which mostly hurts voice and video.</li></ul>
+<p class="small">The simulator's times are slowed down on purpose so you can watch the packets. In reality, a local network is often under a millisecond.</p>
+<div class="warn"><b>Same letters, different meaning</b><br>On Windows, <code>ping -n 10</code> sends 10 pings and <code>ping -t</code> runs forever. On Linux, <code>-n</code> means “don't look up names” and <code>-t</code> sets the <b>TTL</b>. Remember <code>-c</code> instead.</div>
+<h3>When it fails</h3>
+${PINGKO(EN.w)}
+<p>The address after <code>From</code> is the server's own: its ARP got no answer, exactly as in chapter 4. But look at the summary: <code>0 received, +2 errors, 100% packet loss</code>. Where Windows counts these messages as received and reports “0% loss”, Linux counts them separately, as <b>errors</b>. Its summary is therefore more trustworthy.</p>
+<table class="cmp"><tr><th>What you read</th><th>What it means</th><th>On Windows</th></tr>
+<tr><td>no lines at all, then <code>100% packet loss</code></td><td>no answer: missing return route, firewall… Linux <b>prints nothing</b> for an unanswered packet</td><td><code>Request timed out.</code></td></tr>
+<tr><td><code>Destination Host Unreachable</code></td><td>ARP failed, on your machine or on the router named after <code>From</code></td><td>same message</td></tr>
+<tr><td><code>Destination Net Unreachable</code></td><td>the router named after <code>From</code> has no route</td><td>same message</td></tr>
+<tr><td><code>Time to live exceeded</code></td><td>the TTL reached 0 on the way, often because of a loop</td><td><code>TTL expired in transit.</code></td></tr>
+<tr><td><code>ping: connect: Network is unreachable</code></td><td>your server has <b>no route</b> to that address: nothing was sent</td><td><code>General failure.</code></td></tr>
+<tr><td><code>Name or service not known</code></td><td>the DNS answered: this name doesn't exist</td><td rowspan="2"><code>could not find host</code></td></tr>
+<tr><td><code>Temporary failure in name resolution</code></td><td>the DNS server didn't answer, or none is configured</td></tr></table>
+<p>The last two lines are a real improvement: Windows gives a single message where Linux separates “this name doesn't exist” from “I couldn't ask”.</p>
+<h3><code>traceroute</code></h3>
+${TRACE(EN.w)}
+<p>Three probes per hop and 30 hops at most, like <code>tracert</code>. A silent hop shows as <code>* * *</code>. After a time, <code>!N</code> means network unreachable and <code>!H</code> host unreachable.</p>
+<p>The difference can't be seen on screen: by default Linux doesn't send pings but small <b>UDP</b> packets, to unlikely ports starting at 33434. The TTL principle is unchanged. On arrival the port is closed and the machine answers “port unreachable”: that's how <code>traceroute</code> knows it has reached the end.</p>
+<p>In practice: a firewall may block UDP and let ICMP through, or the other way round. If <code>traceroute</code> shows only stars while ping works, try <code>sudo traceroute -I</code>, which uses pings like Windows.</p>
+<div class="tryit"><b>🛠️ Try it</b><p>Run <code>traceroute</code> from a server to a PC on another network, then open the server's <b>Exchanges</b> tab. You'll see UDP leaving and ICMP errors coming back. Do it again with <code>-I</code>: everything is ICMP.</p></div>
+<div class="keypoint"><b>Key points</b><ul>
+<li><code>ping -c 4</code>, otherwise Ctrl+C.</li>
+<li>Linux stays silent when nothing answers: the loss percentage does the talking.</li>
+<li><code>Network is unreachable</code> = look at <code>ip route</code> first.</li>
+<li><code>traceroute</code> probes with UDP, <code>traceroute -I</code> with ICMP.</li></ul></div>
+${src('Sources:', [man('ping', 8), man('traceroute', 8), ['ping source code (iputils)', 'https://github.com/iputils/iputils/blob/master/ping/ping.c'], man('getaddrinfo', 3)])}` },
+
+    { id: 'ports', title: 'ss and systemctl: who is listening?', html: () => `
+<p class="lead">“Connection refused”: the machine answers, but no program is waiting on that port (chapter 8). From the client, you can't learn more. From the server, one command is enough.</p>
+<h3>The list of listening ports</h3>
+${SS(EN.w)}
+<p>The options combine:</p>
+<ul>
+<li><code>-t</code>: TCP (<code>-u</code> for UDP);</li>
+<li><code>-l</code>: only <i>listening</i> ports. Without it, <code>ss</code> shows connections already established;</li>
+<li><code>-n</code>: numbers, not names (<code>80</code> rather than <code>http</code>);</li>
+<li><code>-p</code>: the program. You need <code>sudo</code> to see other users' programs.</li></ul>
+<p>Read the line from left to right: <code>LISTEN</code>, waiting for clients; <code>0.0.0.0:80</code>, on port 80; <code>nginx</code>, the web server, is behind it. For a listening port, <code>Recv-Q</code> is the number of connections waiting for the program to pick them up, and <code>Send-Q</code> the maximum size of that queue. A <code>Recv-Q</code> that stays high points to an overwhelmed program.</p>
+<h3>The local address changes everything</h3>
+<table class="cmp"><tr><th>Local address</th><th>Who can connect</th></tr>
+<tr><td><code>0.0.0.0:80</code></td><td>everyone: the program listens on <b>all</b> the machine's addresses</td></tr>
+<tr><td><code>192.168.2.10:80</code></td><td>those who target that address</td></tr>
+<tr><td class="ko"><code>127.0.0.1:80</code></td><td><b>only the machine itself</b></td></tr></table>
+<p>The last line is a great classic. The administrator tests the site from the server, and it works. Clients get “connection refused”. It has nothing to do with the network: the program is set to listen to the local machine only. That's often on purpose, for instance for a database that mustn't be exposed.</p>
+<p>Here's a server doing DNS and DHCP. UDP has no connections, hence no <code>LISTEN</code>: the state reads <code>UNCONN</code>.</p>
+${SSU(EN.l)}
+<p>Port 53 is DNS and 67 is DHCP: you've known these numbers since chapter 8. <span class="small">(A real DNS server also listens on TCP port 53. The simulator's only speaks UDP.)</span></p>
+<h3><code>systemctl</code>: starting and stopping a service</h3>
+<p>A <b>service</b> is a program running in the background, with no window. On most current Linux systems <b>systemd</b> manages them, and you talk to it with <code>systemctl</code>:</p>
+${STATUS(EN.w)}
+<p><code>inactive (dead)</code>: the web server is stopped. No program, so no open port, so connection refused. Start it, then check:</p>
+${sh(`admin@${EN.w}:~$ sudo systemctl start nginx\nadmin@${EN.w}:~$ ss -tln\nState    Recv-Q  Send-Q      Local Address:Port     Peer Address:Port\nLISTEN   0       511                 0.0.0.0:80             0.0.0.0:*`)}
+<ul>
+<li><code>start</code>, <code>stop</code>, <code>restart</code> act <b>now</b>;</li>
+<li><code>enable</code> makes the service start <b>at every boot</b>. These are two different things: a service that's started but not enabled won't come back after a reboot.</li></ul>
+<div class="tryit"><b>🎯 Exercise 1: the closed port</b><p>Alice can no longer open the site: connection refused. Find out why from the web server, and fix it without touching the mouse.</p><button class="primary" data-ex="1">Load the exercise</button></div>
+<div class="keypoint"><b>Key points</b><ul>
+<li><code>sudo ss -tlnp</code>: which TCP ports are listening, and for which program.</li>
+<li><code>0.0.0.0</code> = open to all; <code>127.0.0.1</code> = local only.</li>
+<li>Connection refused? Check the service (<code>systemctl status</code>), then the port (<code>ss</code>).</li></ul></div>
+${src('Sources:', [man('ss', 8), man('ip', 7), man('listen', 2), man('systemctl', 1)])}
+<div data-quiz></div>`, quiz: quizPortsEn },
+
+    { id: 'curl', title: 'curl: testing a site without a browser', html: () => `
+<p class="lead">The server has no screen, so no browser. To find out whether a site answers, you use <code>curl</code>, which sends an HTTP request and prints the answer as is.</p>
+<h3>The raw page</h3>
+${sh(`admin@${EN.a}:~$ curl http://${EN.d}\n${EN.page}`)}
+<p>This is the HTML code your browser receives before laying it out. For a test it's perfect: the page arrived, so DNS, network, port and web server all work.</p>
+<h3>Headers only: <code>-I</code></h3>
+${CURLI(EN.a, EN.d, EN.len)}
+<p>Often you don't care about the content. You want the <b>status code</b> (chapter 9): 200, all is well; 404, the page doesn't exist; 500, the server crashed. The <code>-I</code> option sends a <code>HEAD</code> request, which asks for the headers without the page.</p>
+<h3>The whole conversation: <code>-v</code></h3>
+${CURLV(EN.a, EN.d, EN.page, EN.len)}
+<p>This is the troubleshooting option (<i>verbose</i>). The first character says who's talking:</p>
+<ul>
+<li><code>*</code>: <code>curl</code> tells you what it's doing. You see the address found by DNS, then the TCP connection;</li>
+<li><code>&gt;</code>: what <code>curl</code> <b>sends</b>. You'll recognise the request from chapter 9, with its <code>Host</code> header;</li>
+<li><code>&lt;</code>: what the server <b>answers</b>.</li></ul>
+<h3>Reading the errors</h3>
+<p>When it fails, <code>curl</code> gives a number. Three of them cover almost everything:</p>
+<table class="cmp"><tr><th>Message</th><th>Step that failed</th><th>Where to look next</th></tr>
+<tr><td><code>curl: (6) Could not resolve host</code></td><td><b>DNS</b>: the name couldn't be translated</td><td><code>dig</code>, <code>/etc/resolv.conf</code> (next lesson)</td></tr>
+<tr><td><code>curl: (7) Failed to connect</code></td><td>the <b>TCP connection</b>: closed port, unreachable machine or network</td><td><code>ping</code>, then <code>ss</code> on the target server</td></tr>
+<tr><td><code>curl: (28) …</code></td><td><b>time</b> ran out with no answer: often a firewall dropping packets silently</td><td>the firewall and the return route</td></tr></table>
+<p>And if there's no error but a <code>404</code>? Then the network is fine: the web server is talking to you, and it's your request that needs another look.</p>
+<p>To tell the cases apart, compare with a test <b>from the server itself</b>: <code>curl http://localhost</code>. If it works locally but not remotely, the site is running and the problem lies in between (network, firewall, or listening on 127.0.0.1).</p>
+<div class="reallife"><b>🏡 On your computer</b><br><code>curl</code> also ships with Windows 10 and 11 and with macOS. Try <code>curl -I https://wikipedia.org</code>: you'll read a redirect code (301, to www.wikipedia.org), which the browser follows without telling you.</div>
+<div class="tryit"><b>🎯 Exercise 2: the site without a browser</b><p>From the admin server, get a page, some headers, a 404 and a refusal, using only <code>curl</code>.</p><button class="primary" data-ex="2">Load the exercise</button></div>
+<div class="keypoint"><b>Key points</b><ul>
+<li><code>curl</code>: the page. <code>curl -I</code>: the headers. <code>curl -v</code>: the whole conversation.</li>
+<li>6 = DNS, 7 = connection, 28 = timeout.</li>
+<li>A 404 proves the network works.</li></ul></div>
+${src('Sources:', [['curl manual', 'https://curl.se/docs/manpage.html'], ['Everything curl, exit codes', 'https://everything.curl.dev/cmdline/exitcode.html']])}` },
+
+    { id: 'dig', title: 'dig and resolv.conf: DNS in detail', html: () => `
+<p class="lead"><code>nslookup</code> gives you an address. <code>dig</code> shows you the whole DNS answer: who answered, with what status, and for how long.</p>
+<h3>Which DNS server is used?</h3>
+${sh(`admin@${EN.a}:~$ cat /etc/resolv.conf\nnameserver 192.168.1.3`)}
+<p>On Linux, almost every setting is a <b>text file</b>. <code>cat</code> prints its content. This one lists the addresses of the DNS servers, one per line, three at most; they're tried in order.</p>
+<div class="reallife"><b>🏢 In real life</b><br>On Ubuntu in particular, you'll often read <code>nameserver 127.0.0.53</code>. It isn't a mistake: a small local service, <b>systemd-resolved</b>, takes the questions and passes them on to the real server. To find out which one, type <code>resolvectl status</code>.</div>
+<h3>Reading a <code>dig</code> answer</h3>
+${DIG(EN.a, EN.d)}
+<p>It's scary the first time. There are only four places to look:</p>
 <ol class="steps">
-<li>Convert the size to bits: 2 GB × 8 = 16 Gbit.</li>
-<li>Theoretical time: 16 Gbit ÷ 1 Gbit/s = 16 seconds.</li>
-<li>With a real throughput of 900 Mbit/s: 16,000 ÷ 900 ≈ 18 seconds. Over Wi‑Fi at a real 300 Mbit/s: 16,000 ÷ 300 ≈ 53 seconds.</li>
-</ol>
-<p><b>And latency?</b> Light in a fibre (and the signal in a copper cable) travels at about 200,000 km/s, that is <b>1 ms every 200 km</b>. Paris to New York is about 5,800 km as the crow flies: at least 29 ms one way, so 58 ms for a round trip, even with an infinitely wide link. In reality you measure more like 70 to 80 ms, because cables don't run in a straight line and each router crossed adds a little waiting. That's why a faster plan doesn't lower your ping.</p>
+<li><b><code>status</code></b>, the verdict. <code>NOERROR</code>: no error. <code>NXDOMAIN</code>: this name doesn't exist.</li>
+<li><b><code>ANSWER SECTION</code></b>, the answer. From left to right: the name, <b>3600</b> the TTL in seconds (how long the answer may be kept in cache), <code>IN</code> for Internet, <code>A</code> the type, then the address.</li>
+<li><b><code>SERVER</code></b>, who answered. Never skip this line: you're often querying a different server from the one you think.</li>
+<li><b><code>flags</code></b>. <code>aa</code> (<i>authoritative answer</i>): this server manages the zone itself, it isn't repeating someone else's answer. <code>rd</code>: you asked for a recursive search. If <code>ra</code> is missing, the server doesn't do those, hence the warning <i>recursion requested but not available</i>. That's normal for a purely authoritative server, like the simulator's.</li></ol>
+<p>Careful with the first point: <code>NOERROR</code> with <code>ANSWER: 0</code> is possible. The name exists, but not for the type you asked for.</p>
+<p>And if there's no answer at all, the server hasn't given a verdict. It's a fault, not a “no”:</p>
+${sh(`;; communications error to 192.168.1.77#53: timed out\n;; no servers could be reached`)}
+<h3>The secret weapon: choosing the server with <code>@</code></h3>
+<p><code>dig @192.168.1.2 ${EN.d}</code> asks that particular server, ignoring <code>resolv.conf</code>. And <code>+short</code> keeps only the address. With both, comparing servers takes ten seconds:</p>
+${sh(`admin@${EN.a}:~$ dig @192.168.1.2 +short ${EN.d}\n192.168.1.31\nadmin@${EN.a}:~$ dig @192.168.1.3 +short ${EN.d}\n192.168.1.30`)}
+<p>Two servers, two answers. One of them is out of date. That explains the famous “it works for me, not for them” after a site has moved.</p>
+<h3>Changing the DNS server</h3>
+${sh(`admin@${EN.a}:~$ echo "nameserver 192.168.1.2" | sudo tee /etc/resolv.conf\nnameserver 192.168.1.2`)}
+<p><code>echo</code> produces the text, the <code>|</code> bar passes it to the next command, and <code>tee</code> writes it to the file (replacing its content) while printing it. Why not simply <code>sudo echo … &gt; file</code>? Because the <code>&gt;</code> is carried out by your terminal, without <code>sudo</code>'s rights: you'd get <i>Permission denied</i>.</p>
+<p class="small">On a real server, this file is often rewritten by the DHCP client or by systemd-resolved. The lasting change is then made in the network configuration, covered in the next lesson.</p>
+<div class="tryit"><b>🎯 Exercise 3: two DNS servers, two answers</b><p>The site moved to another server, and you can't reach it. One of the two DNS servers wasn't updated. Find which one, and fix it.</p><button class="primary" data-ex="3">Load the exercise</button></div>
 <div class="keypoint"><b>Key points</b><ul>
-<li>Layer 1 turns bits into signals (electrical, light, radio) and back. It ignores addresses.</li>
-<li>An encoding guarantees regular transitions so the receiver stays synchronised.</li>
-<li>Bandwidth = capacity, real throughput = what gets through, latency = travel time. Rates in bits, files in bytes: a factor of 8.</li></ul></div>
-<div data-quiz></div>`, quiz: quizBitsEn },
-    {
-      id: 'cables', title: 'Copper: twisted pairs and RJ45', html: () => `
-<p>The cable you plug between your computer and your box, or between a PC and a wall socket at the office, is called a <b>twisted-pair</b> cable. It's by far the most common medium in local networks. Let's open it up.</p>
-${diagRj45({ pairs: '4 pairs of copper wires, twisted', plug: 'RJ45 plug: 8 contacts', std: 'Colour order per the T568B standard', twist: 'Each pair is wound around itself' })}
-<p>Inside there are <b>8 copper wires</b>, grouped into <b>4 coloured pairs</b> (orange, green, blue, brown), each coloured wire paired with a white wire striped in the same colour. At the end, the plug is called <b>RJ45</b> (its exact technical name is 8P8C, but everyone says RJ45). The order of the wires in the plug is set by a standard, very often <b>T568B</b> (there's also T568A, which swaps the orange and green pairs).</p>
+<li>The DNS server is written in <code>/etc/resolv.conf</code>.</li>
+<li>In <code>dig</code>, read <b>status</b>, <b>ANSWER</b> and <b>SERVER</b>.</li>
+<li><code>NXDOMAIN</code> is an answer; <code>timed out</code> is a fault.</li>
+<li><code>@server</code> to compare, <code>+short</code> to go fast.</li></ul></div>
+${src('Sources:', [['dig(1), BIND 9', 'https://manpages.debian.org/trixie/bind9-dnsutils/dig.1.en.html'], ['RFC 1035', 'https://www.rfc-editor.org/rfc/rfc1035'], man('resolv.conf', 5), man('systemd-resolved.service', 8)])}` },
 
-<h3>Why twist the wires?</h3>
-<p>A cable carrying an electrical signal behaves a bit like an antenna: it picks up the electromagnetic fields around it (a motor, a fluorescent light, a power cable running alongside) and emits some itself. This <b>electromagnetic interference</b> (EMI) distorts the signal. There's also <b>crosstalk</b>: one pair “bleeding” onto its neighbour in the same cable.</p>
-<p>The trick: on each pair, the signal is sent on both wires at once, but inverted (one positive, the other negative). The receiver looks at the <b>difference</b> between the two. Outside interference hits both wires the same way, since they're wound around each other: it's added to both, and vanishes when the difference is taken. The tighter and more regular the twist, the better the protection. For very noisy environments (factories), a metal <b>shield</b> is added around the pairs (FTP, STP cables). Unshielded cables are called UTP.</p>
-
-<h3>Categories</h3>
-<p>Not all twisted-pair cables are equal. They're classified into <b>categories</b> according to the maximum frequency they support, and therefore the rate they allow.</p>
-<table class="cmp">
-<tr><th>Category</th><th>Frequency</th><th>Typical rate over 100 m</th><th>Use</th></tr>
-<tr><td><b>Cat5e</b></td><td>100 MHz</td><td>1 Gbit/s</td><td>Still very common, enough at home</td></tr>
-<tr><td><b>Cat6</b></td><td>250 MHz</td><td>1 Gbit/s (10 Gbit/s up to about 55 m)</td><td>Standard for recent installations</td></tr>
-<tr><td><b>Cat6a</b></td><td>500 MHz</td><td>10 Gbit/s</td><td>New offices, links to servers</td></tr>
-</table>
-<p class="small">Older categories (Cat3, Cat5) are no longer installed. Higher categories also exist (Cat7, Cat8), for specific uses in server rooms.</p>
-<p>A Cat6 cable plugged into a 100 Mbit/s network card won't do better than 100 Mbit/s: as always, the slowest element sets the rate. And a good cable that's badly crimped or crushed under a desk leg loses its qualities.</p>
-
-<h3>The 100-metre limit</h3>
-<p>The electrical signal weakens with distance (this is called <b>attenuation</b>) and gets distorted. The copper Ethernet standard guarantees operation up to <b>100 m</b> between two active devices. Beyond that, you need a switch in between, or you move to fibre.</p>
-${diag100m({ sw: 'Switch', panel: 'Patch panel', wall: 'Socket', patch: 'patch cord ≤ 5 m', fixed: 'fixed cable in the walls ≤ 90 m', patch2: 'patch cord ≤ 5 m', total: 'Total channel length: 100 m maximum' })}
-<p>In a building, cabling is usually done like this: a fixed cable of at most <b>90 m</b> runs through the walls, from the patch panel (in the wiring closet) to the wall socket. A short patch cord is added at each end. The total must not exceed 100 m.</p>
-
-<h3>Straight-through, crossover and auto MDI-X</h3>
-<p>In Fast Ethernet (100 Mbit/s), only two pairs are used: one to transmit, one to receive. A PC transmits on pins 1 and 2 and receives on 3 and 6. A switch does the opposite. With a <b>straight-through</b> cable (same wire order at both ends), the PC's transmit lands on the switch's receive.</p>
-${diagCross({ straight: 'Straight-through cable', straightD: 'devices of different types', cross: 'Crossover cable', crossD: 'devices of the same type' })}
-<p>But if you connect <b>two PCs</b> (or two switches), both transmit on 1-2 and listen on 3-6: transmit against transmit, nothing gets through. You then needed a <b>crossover</b> cable, which swaps the pairs. For years, technicians kept both kinds of cable in their bag.</p>
-<p>Today that's almost over thanks to <b>auto MDI-X</b>: the network card detects on its own which side the signal is coming from and swaps transmit and receive if needed. Almost all recent hardware does this, so a straight-through cable works everywhere. In Gigabit, all four pairs are used in both directions at once, and the question no longer arises in the same way. It's still worth knowing the difference: you'll meet it in courses, exams, and on old hardware.</p>
-<div class="reallife"><b>🏡 At home</b><br>Look at the small LEDs next to the network port on your box or PC: usually one light means the link is up, and blinking means there's traffic. No light at all? That's a layer 1 problem: cable unplugged, damaged or not pushed all the way in.</div>
-<div class="keypoint"><b>Key points</b><ul>
-<li>4 twisted pairs, 8-contact RJ45 plug. Twisting and differential transmission protect against interference.</li>
-<li>Cat5e: 1 Gbit/s. Cat6: 1 Gbit/s (10 Gbit/s over short distances). Cat6a: 10 Gbit/s over 100 m.</li>
-<li>100 m maximum between two active devices (90 m of fixed cable + patch cords).</li>
-<li>Straight-through between different types, crossover between identical types, but auto MDI-X makes the question nearly obsolete.</li></ul></div>` },
-    {
-      id: 'fiber', title: 'Optical fibre', html: () => `
-<p>When you need to go further than 100 m, faster, or through an electrically hostile environment, you switch to <b>optical fibre</b>. No more electricity here: bits travel as <b>pulses of light</b> in a glass thread thinner than a hair.</p>
-
-<h3>How light stays in the thread</h3>
-<p>A fibre is made of two layers of glass: in the centre, the <b>core</b>, where light travels, and around it the <b>cladding</b>, a slightly different glass. The difference between the two means that light hitting the boundary at a grazing angle is completely sent back into the core: this is <b>total internal reflection</b>. Light thus bounces along the whole thread, even around bends (not too tight: a fibre bent sharply leaks light, or breaks). The whole thing is protected by a plastic coating.</p>
-<p>At one end, a transmitter (an LED or a laser) switches the light on and off very fast, or varies its intensity. At the other end, a photodiode turns the received light into an electrical signal. A link usually needs <b>two fibres</b>: one for each direction.</p>
-${diagFiber({ mm: 'Multimode: wide core (50 or 62.5 µm)', mmD: 'light follows several paths of different lengths: it spreads out', sm: 'Single-mode: very thin core (about 9 µm)', smD: 'a single path, almost straight: very long distances', core: 'core', clad: 'cladding' })}
-
-<h3>Multimode and single-mode</h3>
-<p>There are two big families, and the difference comes down to the size of the core.</p>
-<ul>
-<li><b>Multimode fibre</b> has a relatively wide core. Light can take several paths (several “modes”) through it: some rays go almost straight, others bounce a lot and so travel further. Result: a pulse of light spreads out over distance, and after a while neighbouring pulses blur together. It's used over short distances, a few hundred metres: inside a building, in a server room. The transmitters are cheaper.</li>
-<li><b>Single-mode fibre</b> has a core so thin that light has practically only one possible path. The pulse stays sharp over very long distances: from a few kilometres to several tens of kilometres without a repeater. It needs a laser, which is more precise and more expensive. It's what operators use, along with links between distant buildings and the fibre that reaches your home.</li>
-</ul>
-<table class="cmp">
-<tr><th></th><th>Multimode</th><th>Single-mode</th></tr>
-<tr><td>Core</td><td>50 or 62.5 µm</td><td>about 9 µm</td></tr>
-<tr><td>Light source</td><td>LED or simple laser</td><td>laser</td></tr>
-<tr><td>Typical distance</td><td>a few hundred metres</td><td>up to tens of km</td></tr>
-<tr><td>Use</td><td>inside a building, server room</td><td>between buildings, operators, fibre to the home</td></tr>
-</table>
-
-<h3>Why fibre?</h3>
-<table class="cmp">
-<tr><th>Criterion</th><th>Fibre</th><th>Copper</th></tr>
-<tr><td>Distance</td><td class="ok">km, even tens of km</td><td class="ko">100 m</td></tr>
-<tr><td>Electromagnetic interference</td><td class="ok">completely immune (it's light)</td><td class="ko">sensitive, hence twisting and shielding</td></tr>
-<tr><td>Link between two buildings</td><td class="ok">electrically isolating (no current, no lightning risk)</td><td class="ko">risk of potential differences</td></tr>
-<tr><td>Rate</td><td class="ok">very high, and upgradable by changing the transmitters</td><td>up to 10 Gbit/s in everyday use</td></tr>
-<tr><td>Cost, installation</td><td class="ko">delicate connectors, specialised splicing, pricier equipment</td><td class="ok">cheap, easy to crimp</td></tr>
-<tr><td>Fragility</td><td class="ko">doesn't like tight bends</td><td class="ok">robust</td></tr>
-</table>
-<p>One important point: a switch usually has RJ45 ports for copper, and sometimes slots for small removable modules, <b>SFPs</b>, which convert the electrical signal into light. You choose the module according to the fibre type and the distance. That's how two switches in different buildings are linked.</p>
-<div class="warn"><b>Never look into a fibre</b><br>The lasers used are often invisible (infrared) but can damage your eyes. A fibre that looks “off” may well be lit.</div>
-<div class="reallife"><b>🏡 Fibre at home</b><br>The optical fibre that reaches your home (FTTH, “fibre to the home”) is single-mode fibre. It ends at a small box on the wall (the optical outlet), then a fibre cord runs to your box, which converts the light into electrical signals for your local network. Behind the box, everything is copper or Wi‑Fi again.</div>
-<div class="keypoint"><b>Key points</b><ul>
-<li>Fibre carries light in a glass core, guided by total internal reflection. Two fibres per link, one per direction.</li>
-<li>Multimode: wide core, short distances, cheaper. Single-mode: thin core, laser, long distances.</li>
-<li>Advantages: distance, rate, immunity to interference, electrical isolation. Drawbacks: cost and fragility.</li></ul></div>` },
-    {
-      id: 'wifi', title: 'Wi‑Fi: standards, bands and channels', html: () => `
-<p>Wi‑Fi is a local network like any other, except the cable is replaced by <b>radio waves</b>. From the point of view of the layers above, nothing changes: devices have a MAC address and an IP address, they do ARP and DHCP, just as on a cable. What changes is everything that happens at layers 1 and 2: the medium is shared, invisible and open to anyone in range.</p>
-
-<h3>The access point and the SSID</h3>
-${diagWifi({ ap: 'Access point', ssid: 'SSID = the network name, e.g. “Home-5G”', same: 'same local network' })}
-<p>The <b>access point</b> (AP) is the device that broadcasts the Wi‑Fi. It acts as a <b>wireless switch</b>: it connects wireless devices to each other and to the wired network, in the same local network. It doesn't route: a PC on Wi‑Fi and a PC plugged into the same box are in the same IP subnet. In a home box, the access point is simply built in next to the router and the small switch.</p>
-<p>Each Wi‑Fi network has a name, the <b>SSID</b>: it's what appears in the list when you look for a network. The access point announces it several times a second in small frames called <b>beacons</b>. To join the network, your device <b>associates</b> with the access point, then authenticates (with the password, more on that in the next lesson). In a company, several access points broadcast the same SSID: your laptop moves from one to the next as you walk around, which is called <b>roaming</b>.</p>
-
-<h3>The standards: 802.11 and the names “Wi‑Fi 4, 5, 6”</h3>
-<p>Wi‑Fi is defined by the <b>IEEE 802.11</b> family of standards (Ethernet is 802.3). Each generation added a letter, and since nobody could keep track, the industry gave them simpler numbers.</p>
-<table class="cmp">
-<tr><th>Standard</th><th>Marketing name</th><th>Year</th><th>Bands</th><th>Max theoretical rate</th></tr>
-<tr><td>802.11n</td><td><b>Wi‑Fi 4</b></td><td>2009</td><td>2.4 and 5 GHz</td><td>600 Mbit/s</td></tr>
-<tr><td>802.11ac</td><td><b>Wi‑Fi 5</b></td><td>2013</td><td>5 GHz</td><td>several Gbit/s</td></tr>
-<tr><td>802.11ax</td><td><b>Wi‑Fi 6</b> / <b>6E</b></td><td>2019 / 2020</td><td>2.4 and 5 GHz (+ 6 GHz for 6E)</td><td>about 9.6 Gbit/s</td></tr>
-</table>
-<p class="small">Older standards (802.11b, a, g) are no longer sold. The next generation, 802.11be, is called Wi‑Fi 7.</p>
-<p>Careful, these rates are theoretical: they assume the best conditions, several antennas on each side and a single device right next to the access point. Real throughput is often <b>two to three times lower</b>, and it's shared between all devices. Each generation's progress is less about peak rate than about the ability to serve <b>many devices at once</b>, which is the main goal of Wi‑Fi 6.</p>
-
-<h3>Frequency bands</h3>
-<p>Wi‑Fi uses three radio frequency bands that are free to use (no licence), always with the same trade-off: <b>the higher the frequency, the higher the possible rate, but the shorter the range and the worse it goes through walls</b>.</p>
-<ul>
-<li><b>2.4 GHz</b>: good range, goes through walls well, but little room (only 3 non-overlapping channels) and very crowded: neighbours' Wi‑Fi, Bluetooth, and even microwave ovens, which heat water at this frequency.</li>
-<li><b>5 GHz</b>: many more channels, so fewer traffic jams and more throughput, but shorter range.</li>
-<li><b>6 GHz</b> (Wi‑Fi 6E and 7): a brand-new band, very wide and still lightly used, but with the shortest range.</li>
-</ul>
-
-<h3>Channels</h3>
-<p>Each band is divided into <b>channels</b>. An access point transmits on a given channel. At 2.4 GHz there are 13 channels in Europe, spaced 5 MHz apart, but each channel is about <b>20 MHz wide</b>: a channel therefore spills over onto its neighbours.</p>
-${diagChannels({ caption: '2.4 GHz band: each channel spills onto its neighbours. Only 1, 6 and 11 don\'t overlap.' })}
-<p>Two access points on overlapping channels interfere with each other, which is even worse than sharing the same channel. The classic rule is therefore to use channels <b>1, 6 and 11</b>. At 5 GHz there are around twenty non-overlapping 20 MHz channels (the exact number depends on the country), and several can even be bonded together (40, 80, 160 MHz) to go faster: that's a large part of Wi‑Fi 5's gain.</p>
-
-<h3>Sharing the medium: CSMA/CA</h3>
-<p>Here is the big difference from a switch. On a modern cable, each device has its own link to the switch, and it can send and receive at the same time (full duplex). In Wi‑Fi, <b>all the devices on a channel share the same “air”</b>. If two devices transmit at once, their signals mix and both frames are lost. So they must <b>take turns</b>.</p>
-<p>Wi‑Fi uses a method called <b>CSMA/CA</b> (carrier sense multiple access with collision avoidance). In broad strokes:</p>
-${diagCsma({ air: 'Channel', busy: 'busy', wait: 'random wait', data: 'data frame', time: 'time', s1: '1. listen', s2: '2. wait', s3: '3. talk', s4: '4. ack', note: 'If the ACK doesn\'t arrive, the sender assumes a collision and tries again, with a longer wait.' })}
+    { id: 'config', title: 'Configuring a server from the keyboard', html: () => `
+<p class="lead">So far you've set machines up with the mouse. On a remote server, everything goes through the terminal. The three settings are the same as in chapter 1: an address, a mask, a gateway.</p>
+<h3>Changing the address</h3>
+${CONF('Web-Server')}
 <ol class="steps">
-<li>The device <b>listens</b> to the channel. If someone is talking, it waits until they're done.</li>
-<li>When the channel becomes free, it waits a short fixed delay, then a <b>random delay</b>. This randomness is the key: if two devices were waiting for the same thing, they won't start at exactly the same moment.</li>
-<li>If the channel is still free at the end of its wait, it <b>transmits</b> its frame.</li>
-<li>The recipient sends back an <b>acknowledgement</b> (ACK). No ACK? The sender considers the frame lost and tries again.</li>
-</ol>
-<p>Why “avoid” collisions instead of detecting them, as old Ethernet did on a shared cable? Because a transmitting antenna is “deafened” by its own signal: it can't hear another, more distant device at the same time. It only finds out afterwards, thanks to the ACK, whether everything went well.</p>
-<p>Practical consequence: all that listening, waiting and acknowledging reduces the useful throughput. And the more devices there are (and neighbours on the same channel), the longer each one waits. A slow device far from the access point also occupies the air longer to send the same amount of data, and slows everyone down.</p>
-<div class="reallife"><b>🏡 At home</b><br>Your box may show two networks, something like “Home” and “Home-5G”: it's the same access point broadcasting on two bands. Close to the box, prefer 5 GHz (faster). At the other end of the house, 2.4 GHz may get through better. And for a desktop computer or a games console, a cable is still unbeatable: no sharing, no waiting.</div>
-<p class="small">The simulator doesn't support Wi‑Fi: all links there are cables. What you learn there about IP, ARP or DHCP applies unchanged to a Wi‑Fi network, though.</p>
-<div class="keypoint"><b>Key points</b><ul>
-<li>The access point is a wireless switch; the SSID is the network name.</li>
-<li>802.11n = Wi‑Fi 4, 802.11ac = Wi‑Fi 5, 802.11ax = Wi‑Fi 6. Theoretical rates, shared between devices.</li>
-<li>2.4 GHz: range, but crowded (channels 1, 6, 11). 5 and 6 GHz: more channels and throughput, less range.</li>
-<li>The medium is shared: CSMA/CA makes devices take turns, with random waits and acknowledgements.</li></ul></div>` },
-    {
-      id: 'wifisec', title: 'Securing Wi‑Fi, quiz and recap', html: () => `
-<p>With a cable, to eavesdrop on traffic you have to plug in physically: get into the building, find a socket. With Wi‑Fi, the waves go through walls and spill into the street. <b>Anyone in range can pick up every frame</b>, without anyone noticing. The only possible protection is to <b>encrypt</b> what travels through the air, and only let in those who have the right key.</p>
-${diagSec({ wep: 'broken', wpa: 'stopgap', wpa2: 'AES, still widely used', wpa3: 'recommended' })}
-
-<h3>WEP: the story of a failure</h3>
-<p>Wi‑Fi's first security protocol was called <b>WEP</b> (Wired Equivalent Privacy). The name was ambitious. The result much less so.</p>
-<p>WEP encrypts each frame with the RC4 algorithm, using the network key combined with a small number that changes with each frame, the <b>initialisation vector</b> (IV). The problem: this IV is only <b>24 bits</b>, about 16 million values. That sounds like a lot, but a busy network sends thousands of frames per second: the same IVs inevitably come back, and quickly. And reusing the same key + IV combination to encrypt two different messages is a serious mistake in cryptography: comparing them reveals things about the content. On top of that, the IV travels in clear, and some values leak information about the key itself.</p>
-<p>As early as 2001, researchers showed how to recover the key by collecting enough frames. The attacks then improved: today, free tools crack a WEP key in <b>a few minutes</b>, however complex it is. A longer password changes nothing, because the design itself is at fault. WEP should be treated as equivalent to an open network.</p>
-
-<h3>WPA, then WPA2</h3>
-<p>In a hurry, the industry released <b>WPA</b> (2003), a stopgap that could run on existing hardware, before the real fix: <b>WPA2</b> (2004). WPA2 uses <b>AES</b> encryption, which is strong and still considered secure. It comes in two flavours:</p>
-<ul>
-<li><b>WPA2-Personal</b> (or PSK, pre-shared key): one password for everyone. That's what you have at home.</li>
-<li><b>WPA2-Enterprise</b>: each user logs in with their own credentials, checked by an authentication server (the 802.1X standard, often with a RADIUS server). When someone leaves the company, their account is disabled, without changing everyone else's password.</li>
-</ul>
-<p>WPA2-Personal's weak spot: an attacker who captures a device's short connection exchange (the “handshake”) can then, quietly at home, try millions of passwords per second to find the one that matches. With a short or common password (“password123”), it's quick. With a long random phrase, it's out of reach.</p>
-
-<h3>WPA3</h3>
-<p><b>WPA3</b> (2018) fixes that weak spot. In Personal mode, it replaces the pre-shared key with an exchange called <b>SAE</b>, designed so that a capture no longer allows passwords to be tried offline: each attempt requires interacting with the access point. It also brings <b>forward secrecy</b>: even if the password leaks later, previously recorded traffic stays unreadable. If all your devices support it, it's the one to choose.</p>
-<div class="warn"><b>Public Wi‑Fi</b><br>An open network (no password), as in a café or a station, is generally not encrypted: other customers can see whatever isn't protected some other way. Fortunately, most websites now use HTTPS, which encrypts at the application level. But also beware of fake access points carrying the café's name.</div>
-<div class="reallife"><b>🏡 At home</b><br>In your box's interface, check the security mode: WPA2 (AES) at least, WPA3 or “WPA2/WPA3” if offered. Choose a long password. And if an old device only accepts WEP, that's no reason to lower the security of the whole network: it's time to replace it.</div>
-
-<h3>Chapter recap</h3>
-<table class="cmp">
-<tr><th></th><th>Copper</th><th>Fibre</th><th>Wi‑Fi</th></tr>
-<tr><td>Signal</td><td>electrical</td><td>light</td><td>radio waves</td></tr>
-<tr><td>Distance</td><td>100 m</td><td>hundreds of m (multimode) to tens of km (single-mode)</td><td>a few dozen m</td></tr>
-<tr><td>Common rate</td><td>1 to 10 Gbit/s</td><td>10 Gbit/s and more</td><td>a few hundred Mbit/s real, shared</td></tr>
-<tr><td>Strength</td><td>cheap, simple</td><td>distance, immune to interference</td><td>mobility</td></tr>
-<tr><td>Weakness</td><td>distance, interference</td><td>cost, fragility</td><td>shared medium, security needs care</td></tr>
-</table>
-<div class="keypoint"><b>Key points</b><ul>
-<li>Layer 1 carries bits as signals. Bandwidth, real throughput and latency are three different things.</li>
-<li>Copper: twisted pairs, RJ45, Cat5e / Cat6 / Cat6a, 100 m max, auto MDI-X.</li>
-<li>Fibre: multimode for short runs, single-mode for long ones.</li>
-<li>Wi‑Fi: access point and SSID, Wi‑Fi 4/5/6, 2.4 / 5 / 6 GHz bands, channels 1-6-11, CSMA/CA.</li>
-<li>Security: never WEP, at least WPA2 with a strong password, WPA3 if possible.</li></ul></div>
-<div data-quiz></div>`, quiz: quizEn },
+<li><code>ip addr del</code> removes the old address. Linux accepts <b>several addresses</b> on one interface, so adding one doesn't replace the previous one. (The simulator only handles one: it will ask you to remove the old one first.)</li>
+<li><code>ip addr add</code> sets the new one. The route to the local network appears by itself.</li>
+<li><code>ip route add default via</code> adds the gateway.</li></ol>
+<div class="warn"><b>Three traps</b><ul>
+<li><b>Forgetting the <code>/24</code>.</b> With no prefix, Linux understands <code>/32</code>: the machine thinks it's alone in its network and can't reach anyone.</li>
+<li><b>A gateway on another network.</b> It must be directly reachable, otherwise: <code>Error: Nexthop has invalid gateway.</code> Check your address first.</li>
+<li><b>Vanishing routes.</b> Removing an interface's last address also deletes its routes, including the gateway. You have to add it again afterwards.</li></ul></div>
+<p>A tip that saves a big scare: if you're connected to the server <b>remotely</b>, removing its address cuts your own connection. Have another way in (a screen, the hosting company's console) before touching the network.</p>
+<h3>Temporary or permanent?</h3>
+<p>This is the most important point of the lesson. The <code>ip</code> command changes the configuration <b>immediately</b>, but <b>only in memory</b>. Ubuntu's documentation is clear: these settings are lost after a reboot. Perfect for testing, dangerous if you stop there.</p>
+<p>To make it last, you write it in a file. Which one? That depends on the distribution. On Ubuntu Server it's <b>netplan</b>, in a file in the <code>/etc/netplan/</code> folder:</p>
+${NETPLAN}
+<p>It's all there: the address and its prefix, the default route, the DNS. Indentation matters: in YAML, it shows what belongs to what. You then apply it with <code>sudo netplan apply</code>.</p>
+<p>On Debian, the classic method is the <code>/etc/network/interfaces</code> file, with the same information in another form. The tools vary, the settings never do.</p>
+<p class="small">In the simulator, machines never reboot: what you type stays. Those files don't exist there; this part is for real life.</p>
+<h3>The complete method</h3>
+<p>Here's chapter 14 translated into Linux, from the bottom up:</p>
+<table class="cmp"><tr><th>Question</th><th>Command</th><th>You want to see</th></tr>
+<tr><td>Cable and address?</td><td><code>ip -br a</code></td><td><code>UP</code>, the right address and prefix</td></tr>
+<tr><td>Gateway?</td><td><code>ip r</code></td><td>a <code>default via</code> line</td></tr>
+<tr><td>Does the network work?</td><td><code>ping -c 4 &lt;gateway&gt;</code>, then further away</td><td><code>0% packet loss</code></td></tr>
+<tr><td>The name?</td><td><code>dig &lt;name&gt;</code></td><td><code>NOERROR</code> and the right address</td></tr>
+<tr><td>The service?</td><td><code>systemctl status</code>, <code>ss -tln</code></td><td><code>active (running)</code>, the port in <code>LISTEN</code></td></tr>
+<tr><td>The site?</td><td><code>curl -I http://localhost</code>, then from a client</td><td><code>200 OK</code></td></tr></table>
+<div class="tryit"><b>🎯 Exercise 4: the server to repair from the keyboard</b><p>A server has just been installed in a hurry. It has three faults. Repair it entirely from its terminal, until Alice can open the site.</p><button class="primary" data-ex="4">Load the exercise</button></div>
+<div class="keypoint"><b>Chapter summary</b><ul>
+<li>Networking ideas are the same everywhere; only the commands change.</li>
+<li>To look: <code>ip a</code>, <code>ip r</code>, <code>ip n</code>, <code>ss</code>, <code>dig</code>, <code>curl</code>.</li>
+<li>To change: <code>sudo ip addr add</code>, <code>sudo ip route add</code>, <code>sudo systemctl start</code>.</li>
+<li><code>ip</code> is temporary; a configuration file is permanent.</li></ul></div>
+${src('Sources:', [UBUNTU, ['interfaces(5), Debian', 'https://manpages.debian.org/trixie/ifupdown/interfaces.5.en.html'], man('ip-address', 8), man('ip-route', 8)])}
+<div data-quiz></div>`, quiz: quizEndEn },
   ],
 };
 
 export default {
-  id: 'physical', icon: '📶', part: 2,
-  title: { fr: 'Câbles, fibre et Wi‑Fi', en: 'Cables, fibre and Wi‑Fi' },
-  summary: { fr: 'La couche la plus concrète : comment les bits voyagent vraiment sur le cuivre, la fibre et les ondes, et ce qui change avec le sans-fil.', en: 'The most concrete layer: how bits really travel over copper, fibre and radio, and what changes with wireless.' },
+  id: 'linux', icon: '🐧', part: 2,
+  title: { fr: 'Le réseau sous Linux', en: 'Networking on Linux' },
+  summary: { fr: 'Les commandes réseau des serveurs : ip, ping, ss, curl et dig, puis la configuration complète d\'un serveur au clavier.', en: 'The network commands used on servers: ip, ping, ss, curl and dig, then configuring a whole server from the keyboard.' },
   lessons: LESSONS,
+  exercises: {
+    1: {
+      title: { fr: 'Exercice : le port fermé', en: 'Exercise: the closed port' },
+      text: { fr: 'Depuis Alice, http://www.ecole.fr affiche « connexion refusée ». Ouvre le terminal du Serveur-Web (il est sous Linux) : liste les ports en écoute avec ss -tln, regarde l\'état du service nginx, démarre-le, puis vérifie avec ss. Termine en ouvrant le site depuis Alice. Tout se répare au clavier.', en: 'From Alice, http://www.school.edu shows “connection refused”. Open Server-Web\'s terminal (it runs Linux): list the listening ports with ss -tln, look at the state of the nginx service, start it, then check with ss. Finish by opening the site from Alice. Everything is fixed from the keyboard.' },
+      build: portsNet,
+    },
+    2: {
+      title: { fr: 'Exercice : le site sans navigateur', en: 'Exercise: the site without a browser' },
+      text: { fr: 'Depuis le terminal de Serveur-Admin, avec curl uniquement : affiche la page de http://www.ecole.fr, puis seulement ses en-têtes, puis provoque un 404 (demande une page qui n\'existe pas) et une connexion impossible (vise 192.168.1.40, qui n\'a pas de serveur web). Compare ce que curl répond à chaque fois.', en: 'From Admin-Server\'s terminal, using only curl: display the page at http://www.school.edu, then only its headers, then trigger a 404 (ask for a page that doesn\'t exist) and a failed connection (target 192.168.1.40, which has no web server). Compare what curl answers each time.' },
+      build: curlNet,
+    },
+    3: {
+      title: { fr: 'Exercice : deux DNS, deux réponses', en: 'Exercise: two DNS servers, two answers' },
+      text: { fr: 'Depuis Serveur-Admin, curl http://www.ecole.fr échoue : le site a déménagé sur une autre machine. Le réseau a deux serveurs DNS, DNS1 (192.168.1.2) et DNS2 (192.168.1.3). Interroge chacun avec dig @adresse, trouve celui qui donne l\'ancienne adresse, puis fais utiliser le bon à Serveur-Admin en écrivant /etc/resolv.conf.', en: 'From Admin-Server, curl http://www.school.edu fails: the site has moved to another machine. The network has two DNS servers, DNS1 (192.168.1.2) and DNS2 (192.168.1.3). Query each one with dig @address, find the one giving the old address, then make Admin-Server use the right one by writing /etc/resolv.conf.' },
+      build: digNet,
+    },
+    4: {
+      title: { fr: 'Exercice : le serveur à réparer au clavier', en: 'Exercise: the server to repair from the keyboard' },
+      text: { fr: 'Serveur-Web devrait avoir l\'adresse 192.168.20.10/24, la passerelle 192.168.20.1 et un serveur web en marche. Il a trois défauts. Trouve-les (ip -br a, ip r, systemctl status nginx) et corrige-les uniquement depuis son terminal Linux. But final : Alice ouvre http://192.168.20.10.', en: 'Web-Server should have the address 192.168.20.10/24, the gateway 192.168.20.1 and a running web server. It has three faults. Find them (ip -br a, ip r, systemctl status nginx) and fix them using only its Linux terminal. Final goal: Alice opens http://192.168.20.10.' },
+      build: repairNet,
+    },
+  },
 };

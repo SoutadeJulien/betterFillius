@@ -188,13 +188,13 @@ ${diagTable({ conn1: '← connectée (On-link)', conn2: '← connectée (On-link
 <tr><td><b>Par défaut</b></td><td>Une route statique particulière, <code>0.0.0.0/0</code>, qui veut dire « tout le reste ». On lui consacre la dernière leçon.</td><td>« Tout le reste via la box ».</td></tr>
 <tr><td><b>Dynamique</b></td><td>Apprise automatiquement : les routeurs discutent entre eux avec un protocole de routage (RIP, OSPF, BGP…) et s'échangent les réseaux qu'ils connaissent.</td><td>R2 annonce à R1 qu'il connaît <code>192.168.3.0/24</code>.</td></tr>
 </table>
-<p>Les routes connectées sont gratuites, mais elles ne suffisent jamais dès qu'il y a plus d'un routeur : R1 ne peut pas deviner qu'un réseau <code>192.168.3.0</code> existe derrière R2. Dans ce chapitre, on écrit les autres routes à la main (routes statiques). Le routage dynamique, indispensable dans les grands réseaux, fait l'objet du <b>chapitre 18</b> ; le simulateur, lui, ne le propose pas.</p>
-<p class="small">Sur du vrai matériel, chaque ligne de la table commence souvent par une lettre qui indique sa source. Sur un routeur Cisco, par exemple, <code>C</code> veut dire connectée, <code>S</code> statique, <code>O</code> apprise par OSPF. Et si deux sources proposent une route vers le même réseau, le routeur fait confiance à la plus fiable selon un classement interne (on en reparle au chapitre 18).</p>
+<p>Les routes connectées sont gratuites, mais elles ne suffisent jamais dès qu'il y a plus d'un routeur : R1 ne peut pas deviner qu'un réseau <code>192.168.3.0</code> existe derrière R2. Dans ce chapitre, on écrit les autres routes à la main (routes statiques). Le routage dynamique, indispensable dans les grands réseaux, fait l'objet du <b>chapitre 19</b> ; le simulateur, lui, ne le propose pas.</p>
+<p class="small">Sur du vrai matériel, chaque ligne de la table commence souvent par une lettre qui indique sa source. Sur un routeur Cisco, par exemple, <code>C</code> veut dire connectée, <code>S</code> statique, <code>O</code> apprise par OSPF. Et si deux sources proposent une route vers le même réseau, le routeur fait confiance à la plus fiable selon un classement interne (on en reparle au chapitre 19).</p>
 <div class="tryit"><b>🔎 Dans le simulateur</b><p>Ouvre la fenêtre d'un routeur, onglet <b>Tables</b>, pour voir sa table de routage. Ou tape <code>route print</code> dans son terminal : tu obtiens exactement la sortie ci-dessus. Change l'IP d'une interface et regarde la route connectée changer toute seule.</p></div>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Une route = <b>destination + masque</b> (un bloc d'adresses) → <b>passerelle</b> (prochain saut) et <b>interface</b> de sortie.</li>
 <li>Routes <b>connectées</b> : automatiques, pour les réseaux où le routeur a une interface.</li>
-<li>Routes <b>statiques</b> (à la main), <b>par défaut</b> (tout le reste), <b>dynamiques</b> (apprises par un protocole, chapitre 18).</li></ul></div>` },
+<li>Routes <b>statiques</b> (à la main), <b>par défaut</b> (tout le reste), <b>dynamiques</b> (apprises par un protocole, chapitre 19).</li></ul></div>` },
     {
       id: 'lpm', title: 'La correspondance la plus longue', html: () => `
 <p>Dans une vraie table, il arrive très souvent que <b>plusieurs routes correspondent</b> à la même destination. Par exemple, une route pour tout <code>10.0.0.0/8</code> et une autre, plus précise, pour <code>10.1.2.0/24</code>. Laquelle choisir ? La règle est universelle, tous les routeurs du monde l'appliquent : on prend la route la <b>plus précise</b>, c'est-à-dire celle qui a le <b>préfixe le plus long</b>. En anglais : <i>longest prefix match</i>.</p>
@@ -251,7 +251,7 @@ ${diagNextHop({ b1a: 'Route statique', b1b: 'via 10.0.0.2', b2a: 'Où est 10.0.0
 <li>Mettre en prochain saut une adresse du routeur lui-même (<code>10.0.0.1</code> sur R1) : il se confierait le paquet à lui-même.</li>
 <li>Mettre en prochain saut une adresse qui n'est pas dans un réseau voisin (voir ci-dessus).</li></ul></div>
 <h3>Avantages et limites des routes statiques</h3>
-<p>Les routes statiques sont simples, prévisibles, ne consomment rien et ne révèlent rien du réseau à l'extérieur. Pour un petit réseau ou une route par défaut, c'est parfait. Mais elles ne s'adaptent pas : si un lien tombe, la route reste là, pointant vers un voisin injoignable, jusqu'à ce qu'un humain la corrige. Et dans un réseau de 50 routeurs, les écrire et les maintenir à la main deviendrait vite un cauchemar. C'est là qu'interviennent les protocoles de routage dynamique (chapitre 18).</p>
+<p>Les routes statiques sont simples, prévisibles, ne consomment rien et ne révèlent rien du réseau à l'extérieur. Pour un petit réseau ou une route par défaut, c'est parfait. Mais elles ne s'adaptent pas : si un lien tombe, la route reste là, pointant vers un voisin injoignable, jusqu'à ce qu'un humain la corrige. Et dans un réseau de 50 routeurs, les écrire et les maintenir à la main deviendrait vite un cauchemar. C'est là qu'interviennent les protocoles de routage dynamique (chapitre 19).</p>
 <p class="small">Dans le simulateur : sélectionne le routeur en mode Conception, section « Routes statiques », bouton « + Ajouter une route », puis remplis destination, masque et passerelle.</p>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Une route statique : destination + masque + prochain saut.</li>
@@ -302,7 +302,7 @@ ${diagAgg({ route: 'Sur R1 : 192.168.0.0/22 via R2   (au lieu de 4 routes en /24
 <h3>Récapitulatif du chapitre</h3>
 <div class="keypoint"><b>À retenir</b><ul>
 <li>Un routeur décide <b>saut par saut</b> : IP de destination → table de routage → interface de sortie et prochain saut → nouvelle trame.</li>
-<li>Une route = destination + masque → passerelle + interface. Sources : <b>connectées</b>, <b>statiques</b>, <b>par défaut</b>, <b>dynamiques</b> (chapitre 18).</li>
+<li>Une route = destination + masque → passerelle + interface. Sources : <b>connectées</b>, <b>statiques</b>, <b>par défaut</b>, <b>dynamiques</b> (chapitre 19).</li>
 <li>Plusieurs routes correspondent ? La plus <b>longue</b> (la plus précise) gagne.</li>
 <li>Le prochain saut doit être dans un réseau directement connecté.</li>
 <li>Un ping est un aller-retour : pense toujours à la <b>route de retour</b>.</li>
@@ -361,13 +361,13 @@ ${diagTable({ conn1: '← connected (On-link)', conn2: '← connected (On-link)'
 <tr><td><b>Default</b></td><td>A special static route, <code>0.0.0.0/0</code>, meaning “everything else”. The last lesson is devoted to it.</td><td>“Everything else via the home router”.</td></tr>
 <tr><td><b>Dynamic</b></td><td>Learned automatically: routers talk to each other with a routing protocol (RIP, OSPF, BGP…) and exchange the networks they know.</td><td>R2 tells R1 it knows <code>192.168.3.0/24</code>.</td></tr>
 </table>
-<p>Connected routes come for free, but they're never enough as soon as there's more than one router: R1 can't guess that a <code>192.168.3.0</code> network exists behind R2. In this chapter we write the other routes by hand (static routes). Dynamic routing, essential in large networks, is the subject of <b>chapter 18</b>; the simulator doesn't offer it.</p>
-<p class="small">On real equipment, each line of the table often starts with a letter showing its source. On a Cisco router, for example, <code>C</code> means connected, <code>S</code> static, <code>O</code> learned through OSPF. And if two sources offer a route to the same network, the router trusts the more reliable one according to an internal ranking (more on that in chapter 18).</p>
+<p>Connected routes come for free, but they're never enough as soon as there's more than one router: R1 can't guess that a <code>192.168.3.0</code> network exists behind R2. In this chapter we write the other routes by hand (static routes). Dynamic routing, essential in large networks, is the subject of <b>chapter 19</b>; the simulator doesn't offer it.</p>
+<p class="small">On real equipment, each line of the table often starts with a letter showing its source. On a Cisco router, for example, <code>C</code> means connected, <code>S</code> static, <code>O</code> learned through OSPF. And if two sources offer a route to the same network, the router trusts the more reliable one according to an internal ranking (more on that in chapter 19).</p>
 <div class="tryit"><b>🔎 In the simulator</b><p>Open a router's window, <b>Tables</b> tab, to see its routing table. Or type <code>route print</code> in its terminal: you get exactly the output above. Change an interface's IP and watch the connected route change by itself.</p></div>
 <div class="keypoint"><b>Key points</b><ul>
 <li>A route = <b>destination + mask</b> (a block of addresses) → <b>gateway</b> (next hop) and outgoing <b>interface</b>.</li>
 <li><b>Connected</b> routes: automatic, for networks where the router has an interface.</li>
-<li><b>Static</b> routes (by hand), <b>default</b> (everything else), <b>dynamic</b> (learned through a protocol, chapter 18).</li></ul></div>` },
+<li><b>Static</b> routes (by hand), <b>default</b> (everything else), <b>dynamic</b> (learned through a protocol, chapter 19).</li></ul></div>` },
     {
       id: 'lpm', title: 'Longest prefix match', html: () => `
 <p>In a real table, it very often happens that <b>several routes match</b> the same destination. For example, one route for all of <code>10.0.0.0/8</code> and another, more specific one for <code>10.1.2.0/24</code>. Which one to choose? The rule is universal, every router in the world applies it: take the <b>most specific</b> route, the one with the <b>longest prefix</b>. This is called <i>longest prefix match</i>.</p>
@@ -424,7 +424,7 @@ ${diagNextHop({ b1a: 'Static route', b1b: 'via 10.0.0.2', b2a: 'Where is 10.0.0.
 <li>Putting one of the router's own addresses as the next hop (<code>10.0.0.1</code> on R1): it would hand the packet to itself.</li>
 <li>Putting a next hop that isn't on a neighbouring network (see above).</li></ul></div>
 <h3>Pros and cons of static routes</h3>
-<p>Static routes are simple, predictable, cost nothing and reveal nothing about the network to the outside. For a small network or a default route, they're perfect. But they don't adapt: if a link goes down, the route stays there, pointing at an unreachable neighbour, until a human fixes it. And in a network of 50 routers, writing and maintaining them by hand would quickly become a nightmare. That's where dynamic routing protocols come in (chapter 18).</p>
+<p>Static routes are simple, predictable, cost nothing and reveal nothing about the network to the outside. For a small network or a default route, they're perfect. But they don't adapt: if a link goes down, the route stays there, pointing at an unreachable neighbour, until a human fixes it. And in a network of 50 routers, writing and maintaining them by hand would quickly become a nightmare. That's where dynamic routing protocols come in (chapter 19).</p>
 <p class="small">In the simulator: select the router in Design mode, “Static routes” section, “+ Add a route” button, then fill in destination, mask and gateway.</p>
 <div class="keypoint"><b>Key points</b><ul>
 <li>A static route: destination + mask + next hop.</li>
@@ -475,7 +475,7 @@ ${diagAgg({ route: 'On R1: 192.168.0.0/22 via R2   (instead of 4 /24 routes)', r
 <h3>Chapter summary</h3>
 <div class="keypoint"><b>Key points</b><ul>
 <li>A router decides <b>hop by hop</b>: destination IP → routing table → outgoing interface and next hop → new frame.</li>
-<li>A route = destination + mask → gateway + interface. Sources: <b>connected</b>, <b>static</b>, <b>default</b>, <b>dynamic</b> (chapter 18).</li>
+<li>A route = destination + mask → gateway + interface. Sources: <b>connected</b>, <b>static</b>, <b>default</b>, <b>dynamic</b> (chapter 19).</li>
 <li>Several routes match? The <b>longest</b> (most specific) wins.</li>
 <li>The next hop must be on a directly connected network.</li>
 <li>A ping is a round trip: always think about the <b>return route</b>.</li>

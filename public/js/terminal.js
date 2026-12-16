@@ -53,9 +53,14 @@ export class Terminal {
     app.termHistory ??= new Map();
     if (!app.termHistory.has(node.id)) app.termHistory.set(node.id, []);
     this.history = app.termHistory.get(node.id);
+    this.banner();
+  }
+  banner() {
     this.print('BetterFilius Command Prompt [simulated Windows shell]', 'muted');
     this.print('Type "help" for the list of commands.\n', 'muted');
   }
+  /** famille de terminal : « windows » ici, « linux » pour les serveurs (linux.js) */
+  get shell() { return 'windows'; }
   get sim() { return this.app.sim; }
   report(ev) { this.app.report?.({ from: this.node, ...ev }); }
   get host() { return TYPES[this.node.type].host; }
@@ -88,6 +93,9 @@ export class Terminal {
     if (this.history[this.history.length - 1] !== line) this.history.push(line);
     if (this.history.length > 200) this.history.splice(0, this.history.length - 200);
     if (!this.sim) { this.print('The network is not running: switch to Simulation mode to use the terminal.\n', 'err'); return; }
+    this.exec(line);
+  }
+  exec(line) {
     const [raw, ...args] = line.split(/\s+/);
     const cmd = raw.toLowerCase().replace(/\.exe$/, '');
     const fn = COMMANDS[cmd];

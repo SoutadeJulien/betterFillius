@@ -1,124 +1,190 @@
-// Chapitre 16 — Les VLAN
-import { svg, txt, box, cable, arrow, envelope, step, dev, C } from './kit.js';
-
-// ---------- Petits outils locaux ----------
-const wire = (x1, y1, x2, y2, col, w = 4) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>`;
-const tag = (x, y, s, col, fill) => `${box(x - 34, y - 13, 68, 24, fill, col, 6)}${txt(x, y + 4, s, { mono: true, size: 11, weight: 700, fill: col })}`;
+// Chapitre 16 — La couche physique : câbles, fibre et Wi‑Fi
+import { svg, txt, box, cable, arrow, dev, C } from './kit.js';
 
 // ---------- Schémas ----------
 
-// Un réseau « à plat » : un broadcast atteint tout le monde
-const diagFlat = L => {
-  const xs = [70, 180, 290, 390, 500, 610];
-  return svg(680, 270, `
-    ${xs.map(x => cable(340, 70, x, 175)).join('')}
-    ${dev('switch', 340, 60, '', '', 58)}
-    ${xs.map((x, i) => dev(i === 5 ? 'laptop' : 'pc', x, 190, L.names[i], '', 42)).join('')}
-    ${xs.slice(1).map(x => envelope(340 + (x - 340) * 0.6, 70 + 105 * 0.6, C.red)).join('')}
-    ${txt(70, 140, L.src, { size: 11, weight: 700, fill: C.red })}
-    ${txt(340, 18, L.title, { size: 12, weight: 700, fill: C.slate })}
-    ${txt(340, 260, L.caption, { size: 11, fill: C.muted })}
+// Les trois grandes familles de supports
+const diagMedia = L => svg(680, 230, `
+  ${[[L.cu, L.cuD, L.cuR, '#f97316', '⚡'], [L.fo, L.foD, L.foR, '#0ea5e9', '💡'], [L.wifi, L.wifiD, L.wifiR, '#8b5cf6', '📶']].map(([n, d, r, col, ico], i) => {
+    const x = 20 + i * 220;
+    return `${box(x, 20, 200, 190, col + '12', col, 14)}${txt(x + 100, 62, ico, { size: 28 })}${txt(x + 100, 96, n, { weight: 800, fill: col, size: 14 })}
+      ${txt(x + 100, 122, d, { size: 11.5, fill: C.slate })}${txt(x + 100, 160, r, { size: 11.5, weight: 700, fill: C.slate })}`;
+  }).join('')}
+`);
+
+// Une suite de bits transformée en signal électrique (deux niveaux)
+const diagSignal = L => {
+  const bits = [1, 0, 1, 1, 0, 0, 0, 1];
+  const x0 = 120, w = 60, hi = 70, lo = 130;
+  let d = `M${x0} ${bits[0] ? hi : lo}`;
+  bits.forEach((b, i) => {
+    const y = b ? hi : lo;
+    d += ` L${x0 + i * w} ${y} L${x0 + (i + 1) * w} ${y}`;
+  });
+  return svg(680, 200, `
+    ${bits.map((b, i) => txt(x0 + i * w + w / 2, 45, b, { size: 18, weight: 800, mono: true, fill: b ? C.blue : C.muted })).join('')}
+    ${bits.map((_, i) => `<line x1="${x0 + i * w}" y1="58" x2="${x0 + i * w}" y2="142" stroke="#e2e8f0" stroke-width="1"/>`).join('')}
+    <path d="${d}" fill="none" stroke="${C.orange}" stroke-width="3"/>
+    ${txt(108, hi + 4, L.high, { anchor: 'end', size: 11, fill: C.slate })}${txt(108, lo + 4, L.low, { anchor: 'end', size: 11, fill: C.slate })}
+    <path d="M362 148 v6 h176 v-6" fill="none" stroke="${C.red}" stroke-width="2"/>
+    ${txt(450, 172, L.zeros, { size: 11.5, fill: C.red, weight: 700 })}
+    ${txt(340, 194, L.zeros2, { size: 11, fill: C.muted })}
   `);
 };
 
-// Un switch, deux VLAN
-const diagVlan = L => svg(680, 260, `
-  ${wire(340, 130, 120, 60, C.blue)}${wire(340, 130, 120, 200, C.blue)}${wire(340, 130, 560, 60, C.orange)}${wire(340, 130, 560, 200, C.orange)}
-  ${dev('switch', 340, 130, L.sw, '', 64)}
-  ${dev('pc', 120, 60, L.c1, '', 44)}${dev('pc', 120, 200, L.c2, '', 44)}${dev('pc', 560, 60, L.g1, '', 44)}${dev('laptop', 560, 200, L.g2, '', 44)}
-  ${box(30, 228, 200, 26, '#dbeafe', C.blue, 6)}${txt(130, 246, 'VLAN 10 · ' + L.compta, { size: 11.5, weight: 700, fill: C.blue })}
-  ${box(450, 228, 200, 26, '#ffedd5', C.orange, 6)}${txt(550, 246, 'VLAN 20 · ' + L.guests, { size: 11.5, weight: 700, fill: C.orange })}
-  <circle cx="300" cy="112" r="6" fill="${C.blue}"/><circle cx="300" cy="150" r="6" fill="${C.blue}"/><circle cx="380" cy="112" r="6" fill="${C.orange}"/><circle cx="380" cy="150" r="6" fill="${C.orange}"/>
-  ${txt(340, 20, L.one, { size: 11.5, fill: C.slate })}
+// Bande passante, débit, latence : le tuyau
+const diagPipe = L => svg(680, 220, `
+  ${dev('pc', 60, 100, L.src, '', 48)}${dev('server', 620, 100, L.dst, '', 48)}
+  ${box(100, 60, 480, 80, '#e0f2fe', '#0ea5e9', 10)}
+  ${[0, 1, 2, 3, 4].map(i => `<rect x="${130 + i * 70}" y="82" width="40" height="36" rx="5" fill="${C.blue}"/>`).join('')}
+  ${[0, 1].map(i => `<rect x="${480 + i * 50}" y="82" width="34" height="36" rx="5" fill="#bae6fd" stroke="#7dd3fc"/>`).join('')}
+  <path d="M590 60 v80" stroke="${C.purple}" stroke-width="2"/><path d="M586 60 h8 M586 140 h8" stroke="${C.purple}" stroke-width="2"/>
+  ${txt(600, 50, L.bw, { anchor: 'end', size: 11.5, weight: 700, fill: C.purple })}
+  ${arrow(100, 165, 580, 165, 'teal', { dash: false })}${txt(340, 185, L.lat, { size: 11.5, weight: 700, fill: C.teal })}
+  ${txt(260, 50, L.thr, { size: 11.5, weight: 700, fill: C.blue })}
+  ${txt(340, 210, L.note, { size: 11, fill: C.muted })}
 `);
 
-// Le trajet d'une trame à travers un trunk
-const diagTrunk = L => svg(680, 300, `
-  ${wire(200, 90, 480, 90, C.purple, 7)}
-  ${wire(200, 90, 110, 200, C.blue)}${wire(200, 90, 270, 200, C.orange)}${wire(480, 90, 410, 200, C.blue)}${wire(480, 90, 570, 200, C.orange)}
-  ${dev('switch', 200, 90, '', '', 58)}${dev('switch', 480, 90, '', '', 58)}${txt(200, 46, L.sw1, { weight: 700 })}${txt(480, 46, L.sw2, { weight: 700 })}
-  ${dev('pc', 110, 210, 'A', 'VLAN 10', 42)}${dev('pc', 270, 210, 'B', 'VLAN 20', 42)}${dev('pc', 410, 210, 'C', 'VLAN 10', 42)}${dev('pc', 570, 210, 'D', 'VLAN 20', 42)}
-  ${step(155, 145, '1', C.blue)}${txt(138, 132, L.s1, { size: 10.5, fill: C.blue, anchor: 'end' })}
-  ${tag(350, 68, 'tag 10', C.blue, '#dbeafe')}${step(300, 68, '2', C.blue)}
-  ${step(445, 145, '3', C.blue)}${txt(428, 160, L.s3, { size: 10.5, fill: C.blue, anchor: 'end' })}
-  ${txt(340, 120, L.trunk, { size: 12, weight: 700, fill: C.purple })}
-  ${txt(340, 284, L.caption, { size: 11, fill: C.muted })}
+// Câble à paires torsadées et prise RJ45 (brochage T568B)
+const diagRj45 = L => {
+  const cols = [['#fff', '#f97316'], ['#f97316', '#f97316'], ['#fff', '#16a34a'], ['#2563eb', '#2563eb'], ['#fff', '#2563eb'], ['#16a34a', '#16a34a'], ['#fff', '#92400e'], ['#92400e', '#92400e']];
+  const pins = cols.map(([a, b], i) => {
+    const x = 400 + i * 28;
+    return `<rect x="${x}" y="60" width="18" height="70" rx="3" fill="${a}" stroke="${b}" stroke-width="3"/>${txt(x + 9, 150, i + 1, { size: 11, weight: 700, mono: true })}`;
+  }).join('');
+  const pair = (y, col) => `<path d="M30 ${y} C 60 ${y - 12}, 80 ${y + 12}, 110 ${y} S 160 ${y - 12}, 190 ${y} S 240 ${y + 12}, 270 ${y}" fill="none" stroke="${col}" stroke-width="4"/>
+    <path d="M30 ${y} C 60 ${y + 12}, 80 ${y - 12}, 110 ${y} S 160 ${y + 12}, 190 ${y} S 240 ${y - 12}, 270 ${y}" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="5 4" opacity=".55"/>`;
+  return svg(680, 210, `
+    ${pair(55, '#f97316')}${pair(90, '#16a34a')}${pair(125, '#2563eb')}${pair(160, '#92400e')}
+    ${txt(150, 25, L.pairs, { size: 12, weight: 700 })}
+    ${box(385, 40, 240, 100, '#f1f5f9', '#94a3b8', 10)}${pins}
+    ${txt(505, 25, L.plug, { size: 12, weight: 700 })}
+    ${txt(505, 180, L.std, { size: 11, fill: C.muted })}
+    ${txt(150, 195, L.twist, { size: 11, fill: C.muted })}
+  `);
+};
+
+// La règle des 100 m : canal = 90 m de câble fixe + cordons
+const diag100m = L => svg(680, 200, `
+  ${cable(80, 90, 600, 90)}
+  ${dev('switch', 80, 90, L.sw, '', 52)}
+  ${box(175, 70, 60, 40, '#f1f5f9', '#94a3b8', 6)}${txt(205, 128, L.panel, { size: 11, weight: 700 })}
+  ${box(475, 72, 36, 36, '#f1f5f9', '#94a3b8', 6)}${txt(493, 128, L.wall, { size: 11, weight: 700 })}
+  ${dev('pc', 600, 90, 'PC', '', 50)}
+  <path d="M85 150 v8 h120 v-8" fill="none" stroke="${C.orange}" stroke-width="2"/>${txt(145, 176, L.patch, { size: 11, fill: C.orange, weight: 700 })}
+  <path d="M205 150 v8 h288 v-8" fill="none" stroke="${C.blue}" stroke-width="2"/>${txt(349, 176, L.fixed, { size: 11, fill: C.blue, weight: 700 })}
+  <path d="M493 150 v8 h105 v-8" fill="none" stroke="${C.orange}" stroke-width="2"/>${txt(545, 176, L.patch2, { size: 11, fill: C.orange, weight: 700 })}
+  ${txt(340, 28, L.total, { size: 12, weight: 700, fill: C.slate })}
 `);
 
-// L'étiquette 802.1Q dans la trame Ethernet
-const diagTag = L => {
-  const f = [[30, 100, 'MAC dest.', '6'], [130, 100, 'MAC source', '6'], [230, 90, '802.1Q', '4'], [320, 60, 'Type', '2'], [380, 210, L.data, '46 – 1500'], [590, 60, 'FCS', '4']];
-  const t = [[40, 240, 'TPID = 0x8100', '16 bits'], [280, 60, 'PCP', '3 bits'], [340, 40, 'DEI', '1'], [380, 260, L.vid, L.vidD]];
+// Câble droit vs câble croisé
+const diagCross = L => {
+  const side = (x, lab, rx) => `${txt(x, 30, lab, { size: 12, weight: 700 })}${['1 TX+', '2 TX−', '3 RX+', '6 RX−'].map((p, i) => {
+    const t = rx ? ['1 RX+', '2 RX−', '3 TX+', '6 TX−'][i] : p;
+    return txt(x, 60 + i * 26, t, { size: 11, mono: true, fill: C.slate });
+  }).join('')}`;
+  const line = (x1, y1, x2, y2, col) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2.5"/>`;
+  const ys = [56, 82, 108, 134];
+  return svg(680, 220, `
+    ${side(60, 'PC', false)}${side(270, 'Switch', true)}
+    ${ys.map((y, i) => line(92, y, 236, y, i < 2 ? C.orange : C.green)).join('')}
+    ${txt(165, 175, L.straight, { size: 12, weight: 700, fill: C.blue })}${txt(165, 195, L.straightD, { size: 11, fill: C.muted })}
+    ${side(410, 'PC', false)}${side(620, 'PC', false)}
+    ${line(442, ys[0], 586, ys[2], C.orange)}${line(442, ys[1], 586, ys[3], C.orange)}${line(442, ys[2], 586, ys[0], C.green)}${line(442, ys[3], 586, ys[1], C.green)}
+    ${txt(515, 175, L.cross, { size: 12, weight: 700, fill: C.purple })}${txt(515, 195, L.crossD, { size: 11, fill: C.muted })}
+  `);
+};
+
+// Fibre : multimode (rebonds) vs monomode (presque droit)
+const diagFiber = L => {
+  const tube = (y, core, zig, col, title, sub) => {
+    let ray = '';
+    if (zig) {
+      let d = `M70 ${y}`; let up = true;
+      for (let x = 110; x <= 590; x += 40) { d += ` L${x} ${y + (up ? -core / 2 + 3 : core / 2 - 3)}`; up = !up; }
+      ray = `<path d="${d}" fill="none" stroke="${C.yellow}" stroke-width="2.5"/><path d="M70 ${y} L150 ${y - core / 2 + 3} L230 ${y + core / 2 - 3} L310 ${y - core / 2 + 3} L390 ${y + core / 2 - 3} L470 ${y - core / 2 + 3} L550 ${y + core / 2 - 3} L590 ${y}" fill="none" stroke="${C.red}" stroke-width="2" opacity=".7"/>`;
+    } else ray = `<line x1="70" y1="${y}" x2="590" y2="${y}" stroke="${C.red}" stroke-width="2.5"/>`;
+    return `${box(60, y - 30, 540, 60, '#e2e8f0', '#94a3b8', 30)}${box(60, y - core / 2, 540, core, '#ecfeff', col, core / 2)}${ray}
+      ${txt(340, y - 40, title, { size: 12, weight: 700, fill: col })}${txt(340, y + 50, sub, { size: 11, fill: C.muted })}`;
+  };
   return svg(680, 260, `
-    ${f.map(([x, w, n, b], i) => `${box(x, 40, w, 50, i === 2 ? '#ede9fe' : '#f8fafc', i === 2 ? C.purple : '#94a3b8', 4)}${txt(x + w / 2, 62, n, { size: 11, weight: 700, fill: i === 2 ? C.purple : C.slate })}${txt(x + w / 2, 80, b + ' ' + L.bytes, { size: 10, fill: C.muted })}`).join('')}
-    ${txt(340, 24, L.frame, { size: 12, weight: 700 })}
-    <path d="M230 92 L40 148 M320 92 L640 148" stroke="${C.purple}" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
-    ${t.map(([x, w, n, b], i) => `${box(x, 150, w, 54, i === 3 ? '#ede9fe' : '#fff', C.purple, 4)}${txt(x + w / 2, 172, n, { size: 11, weight: 700, fill: C.purple, mono: i === 0 })}${txt(x + w / 2, 192, b, { size: 10, fill: C.slate })}`).join('')}
-    ${txt(340, 236, L.caption, { size: 11, fill: C.muted })}
+    ${tube(70, 36, true, '#0ea5e9', L.mm, L.mmD)}
+    ${tube(185, 10, false, C.purple, L.sm, L.smD)}
+    ${txt(625, 74, L.core, { size: 10.5, fill: C.slate, anchor: 'start' })}
+    ${txt(625, 97, L.clad, { size: 10.5, fill: C.slate, anchor: 'start' })}
   `);
 };
 
-// Router-on-a-stick : un seul câble, des sous-interfaces
-const diagRoas = L => svg(680, 310, `
-  ${wire(340, 60, 340, 160, C.purple, 7)}
-  ${wire(340, 160, 150, 240, C.blue)}${wire(340, 160, 530, 240, C.orange)}
-  ${dev('router', 340, 52, '', '', 56)}${dev('switch', 340, 165, '', '', 56)}
-  ${txt(400, 34, 'G0/0.10 → 192.168.10.1', { anchor: 'start', mono: true, size: 11, fill: C.blue, weight: 700 })}
-  ${txt(400, 54, 'G0/0.20 → 192.168.20.1', { anchor: 'start', mono: true, size: 11, fill: C.orange, weight: 700 })}
-  ${txt(400, 74, L.sub, { anchor: 'start', size: 10.5, fill: C.muted })}
-  ${txt(280, 34, L.router, { anchor: 'end', size: 12, weight: 700 })}${txt(280, 175, L.sw, { anchor: 'end', size: 12, weight: 700 })}
-  ${arrow(305, 140, 305, 90, 'blue', { dash: false })}${txt(293, 120, 'tag 10', { anchor: 'end', mono: true, size: 11, fill: C.blue })}
-  ${arrow(375, 90, 375, 140, 'orange', { dash: false })}${txt(387, 120, 'tag 20', { anchor: 'start', mono: true, size: 11, fill: C.orange })}
-  ${dev('pc', 150, 250, 'PC1', '192.168.10.11', 44)}${dev('pc', 530, 250, 'PC2', '192.168.20.12', 44)}
-  ${txt(150, 212, 'VLAN 10', { size: 11, weight: 700, fill: C.blue })}${txt(530, 212, 'VLAN 20', { size: 11, weight: 700, fill: C.orange })}
+// Le point d'accès et le SSID
+const diagWifi = L => svg(680, 240, `
+  <circle cx="340" cy="110" r="95" fill="#8b5cf611" stroke="#8b5cf6" stroke-dasharray="6 5"/><circle cx="340" cy="110" r="60" fill="#8b5cf611" stroke="#8b5cf6" stroke-dasharray="6 5"/>
+  ${dev('router', 340, 110, L.ap, '', 54)}${dev('laptop', 150, 70, '', '', 46)}${dev('pc', 540, 70, '', '', 46)}${txt(560, 190, '📱', { size: 26 })}
+  ${box(20, 190, 280, 40, '#f5f3ff', '#c4b5fd', 8)}${txt(160, 215, L.ssid, { size: 11.5, weight: 700, fill: '#5b21b6' })}
+  ${txt(150, 118, L.same, { size: 11, fill: C.muted })}
 `);
 
-// Switch de niveau 3 avec ses SVI
-const diagL3 = L => svg(680, 250, `
-  ${wire(340, 130, 150, 200, C.blue)}${wire(340, 130, 530, 200, C.orange)}
-  ${box(220, 70, 240, 110, '#f8fafc', '#94a3b8', 14)}
-  ${dev('switch', 340, 140, '', '', 52)}
-  ${txt(340, 92, L.l3, { size: 12, weight: 700 })}
-  ${box(20, 30, 190, 40, '#dbeafe', C.blue, 8)}${txt(115, 48, 'interface vlan 10', { mono: true, size: 11, weight: 700, fill: C.blue })}${txt(115, 63, '192.168.10.1', { mono: true, size: 10.5, fill: C.slate })}
-  ${box(470, 30, 190, 40, '#ffedd5', C.orange, 8)}${txt(565, 48, 'interface vlan 20', { mono: true, size: 11, weight: 700, fill: C.orange })}${txt(565, 63, '192.168.20.1', { mono: true, size: 10.5, fill: C.slate })}
-  ${arrow(210, 60, 240, 100, 'blue', { dash: true })}${arrow(470, 60, 440, 100, 'orange', { dash: true })}
-  ${dev('pc', 150, 205, '', '', 40)}${dev('pc', 530, 205, '', '', 40)}
-  ${txt(150, 245, 'VLAN 10', { size: 11, weight: 700, fill: C.blue })}${txt(530, 245, 'VLAN 20', { size: 11, weight: 700, fill: C.orange })}
-  ${txt(340, 215, L.inside, { size: 11, fill: C.muted })}
-`);
+// Les canaux de la bande 2,4 GHz : seuls 1, 6 et 11 ne se chevauchent pas
+const diagChannels = L => {
+  const cx = n => 100 + (n - 1) * 40;
+  const hump = (n, col, op, sw) => `<path d="M${cx(n) - 80} 160 Q ${cx(n)} 20 ${cx(n) + 80} 160" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"/>`;
+  const free = [1, 6, 11];
+  return svg(680, 220, `
+    ${[2, 3, 4, 5, 7, 8, 9, 10, 12, 13].map(n => hump(n, '#94a3b8', 0.05, 1)).join('')}
+    ${hump(1, C.blue, 0.15, 2.5)}${hump(6, C.green, 0.15, 2.5)}${hump(11, C.orange, 0.15, 2.5)}
+    <line x1="20" y1="160" x2="660" y2="160" stroke="${C.slate}" stroke-width="1.5"/>
+    ${Array.from({ length: 13 }, (_, i) => i + 1).map(n => txt(cx(n), 180, n, { size: 11.5, mono: true, weight: free.includes(n) ? 800 : 400, fill: free.includes(n) ? C.slate : C.muted })).join('')}
+    ${txt(340, 205, L.caption, { size: 11.5, fill: C.slate })}
+  `);
+};
 
-// Réseau d'entreprise complet
-const diagCompany = L => {
-  const dots = (x, y, list) => list.map(([c, n], i) => `<circle cx="${x - (list.length - 1) * 22 + i * 44}" cy="${y}" r="13" fill="${c}"/>${txt(x - (list.length - 1) * 22 + i * 44, y + 4, n, { size: 10, weight: 700, fill: '#fff' })}`).join('');
-  const V = { 10: C.blue, 20: C.green, 30: C.yellow, 40: C.orange, 50: C.purple, 99: C.slate };
-  return svg(680, 330, `
-    ${wire(340, 50, 340, 140, C.slate)}
-    ${wire(340, 140, 140, 230, C.purple, 6)}${wire(340, 140, 340, 230, C.purple, 6)}${wire(340, 140, 540, 230, C.purple, 6)}
-    ${dev('router', 340, 45, '', '', 48)}${txt(380, 38, L.router, { anchor: 'start', size: 11.5, weight: 700 })}${txt(380, 54, L.routerD, { anchor: 'start', size: 10.5, fill: C.muted })}
-    ${dev('switch', 340, 140, '', '', 56)}${txt(384, 136, L.core, { anchor: 'start', size: 11.5, weight: 700 })}${txt(384, 152, L.coreD, { anchor: 'start', size: 10.5, fill: C.muted })}
-    ${dev('switch', 140, 235, L.f1, '', 50)}${dev('switch', 340, 235, L.f2, '', 50)}${dev('server', 540, 235, L.srv, '', 50)}
-    ${dots(140, 300, [[V[10], '10'], [V[20], '20'], [V[40], '40']])}
-    ${dots(340, 300, [[V[30], '30'], [V[40], '40']])}
-    ${dots(540, 300, [[V[50], '50']])}
-    ${txt(230, 185, L.trunks, { size: 11, fill: C.purple, weight: 700, anchor: 'end' })}
+// CSMA/CA : écouter, attendre, parler, être acquitté
+const diagCsma = L => {
+  const seg = (x, w, col, lab, y = 70) => `${box(x, y, w, 40, col + '22', col, 6)}${txt(x + w / 2, y + 25, lab, { size: 11, weight: 700, fill: col })}`;
+  return svg(680, 190, `
+    ${txt(72, 95, L.air, { anchor: 'end', size: 11, weight: 700 })}
+    ${seg(80, 120, C.muted, L.busy)}${seg(205, 50, C.slate, 'DIFS')}${seg(260, 140, C.yellow, L.wait)}${seg(405, 150, C.blue, L.data)}${seg(560, 30, C.slate, '')}${seg(595, 60, C.green, 'ACK')}
+    ${arrow(80, 140, 670, 140, 'slate', { dash: false, w: 1.5 })}${txt(660, 160, L.time, { anchor: 'end', size: 11, fill: C.muted })}
+    ${txt(140, 55, L.s1, { size: 11, fill: C.slate })}${txt(330, 55, L.s2, { size: 11, fill: C.slate })}${txt(480, 55, L.s3, { size: 11, fill: C.slate })}${txt(625, 55, L.s4, { size: 11, fill: C.slate })}
+    ${txt(340, 182, L.note, { size: 11, fill: C.muted })}
+  `);
+};
+
+// Chronologie de la sécurité Wi‑Fi
+const diagSec = L => {
+  const items = [['WEP', '1997', C.red, L.wep], ['WPA', '2003', C.orange, L.wpa], ['WPA2', '2004', C.green, L.wpa2], ['WPA3', '2018', C.teal, L.wpa3]];
+  return svg(680, 170, `
+    <line x1="60" y1="70" x2="620" y2="70" stroke="#cbd5e1" stroke-width="4"/>
+    ${items.map(([n, y, col, d], i) => {
+      const x = 95 + i * 163;
+      return `<circle cx="${x}" cy="70" r="12" fill="${col}"/>${txt(x, 40, n, { size: 15, weight: 800, fill: col })}${txt(x, 104, y, { size: 11.5, mono: true, fill: C.slate })}${txt(x, 130, d, { size: 11, fill: C.slate })}`;
+    }).join('')}
   `);
 };
 
 // ---------- Quiz ----------
 
+const quizBitsFr = [
+  { q: 'Ta box annonce 500 Mbit/s. Combien de temps, au minimum, pour télécharger un fichier de 1 Go ?', a: ['2 secondes', 'Environ 16 secondes', 'Environ 2 minutes'], ok: 1, why: '1 Go = 8 Gbit = 8 000 Mbit. 8 000 ÷ 500 = 16 secondes. En pratique un peu plus, car le débit réel est toujours inférieur au débit annoncé.' },
+  { q: 'Tu passes d\'une offre à 100 Mbit/s à une offre à 1 Gbit/s. Ton ping vers un serveur de jeu à l\'autre bout du monde…', a: ['est divisé par 10', 'ne change presque pas', 'double'], ok: 1, why: 'La latence dépend surtout de la distance (la vitesse de la lumière dans la fibre) et des équipements traversés, pas de la largeur du tuyau. Un débit plus élevé fait passer plus de bits par seconde, il ne les fait pas arriver plus tôt.' },
+];
+const quizBitsEn = [
+  { q: 'Your box advertises 500 Mbit/s. What is the minimum time to download a 1 GB file?', a: ['2 seconds', 'About 16 seconds', 'About 2 minutes'], ok: 1, why: '1 GB = 8 Gbit = 8,000 Mbit. 8,000 ÷ 500 = 16 seconds. In practice a bit more, because real throughput is always below the advertised rate.' },
+  { q: 'You switch from a 100 Mbit/s plan to a 1 Gbit/s plan. Your ping to a game server on the other side of the world…', a: ['is divided by 10', 'barely changes', 'doubles'], ok: 1, why: 'Latency depends mostly on distance (the speed of light in fibre) and on the equipment crossed, not on the width of the pipe. A higher rate pushes more bits per second, it doesn\'t make them arrive sooner.' },
+];
+
 const quizFr = [
-  { q: 'Deux PC sont branchés sur le même switch, mais dans des VLAN différents. Peuvent-ils se pinger directement ?', a: ['Oui, ils sont sur le même switch', 'Non, il faut passer par un routeur ou un switch de niveau 3'], ok: 1, why: 'Chaque VLAN est un réseau local séparé, avec son propre sous-réseau IP. Le switch ne fait jamais passer une trame d\'un VLAN à l\'autre : il faut router.' },
-  { q: 'Le numéro de VLAN est codé sur 12 bits dans l\'étiquette 802.1Q. Combien de VLAN peut-on utiliser ?', a: ['256', '4094', '65 536'], ok: 1, why: '12 bits donnent 2¹² = 4096 valeurs. Les valeurs 0 et 4095 sont réservées, il reste donc les VLAN 1 à 4094.' },
-  { q: 'Un PC branché sur un port d\'accès du VLAN 20 envoie une trame. Comment arrive-t-elle au switch ?', a: ['Sans étiquette : c\'est le switch qui sait que ce port est dans le VLAN 20', 'Avec une étiquette 802.1Q 20 ajoutée par le PC', 'Avec une étiquette 1, le VLAN par défaut'], ok: 0, why: 'Sur un port d\'accès, le PC ne sait même pas que les VLAN existent. L\'étiquette n\'apparaît que sur les liens trunk.' },
-  { q: 'En router-on-a-stick, quelle commande indique qu\'une sous-interface traite le VLAN 30 ?', a: ['ip address 192.168.30.1 255.255.255.0', 'encapsulation dot1Q 30', 'switchport access vlan 30'], ok: 1, why: 'encapsulation dot1Q 30 dit à la sous-interface : « les trames étiquetées 30 sont pour moi, et j\'étiquette 30 celles que j\'envoie ». L\'adresse IP en fait ensuite la passerelle du VLAN.' },
-  { q: 'Quelle est une bonne pratique de sécurité pour le VLAN natif d\'un trunk ?', a: ['Le laisser en VLAN 1 et y mettre les utilisateurs', 'Le changer pour un VLAN inutilisé, identique aux deux bouts du trunk', 'Le supprimer, il ne sert à rien'], ok: 1, why: 'Un VLAN natif dédié et vide empêche l\'attaque par double étiquetage et évite de mélanger des trames non étiquetées avec le trafic des utilisateurs. Il doit être le même des deux côtés.' },
+  { q: 'Tu veux relier deux bâtiments à 2 km. Quel support ?', a: ['Câble cuivre Cat6a', 'Fibre optique monomode', 'Wi‑Fi 6'], ok: 1, why: 'Le cuivre est limité à 100 m, le Wi‑Fi à quelques dizaines de mètres. La fibre monomode va jusqu\'à des dizaines de kilomètres, et elle ne conduit pas l\'électricité entre les deux bâtiments.' },
+  { q: 'Tu branches deux PC directement avec un câble droit, et ça marche. Pourquoi ?', a: ['Les câbles droits et croisés sont identiques', 'Les cartes réseau font de l\'auto MDI-X : elles inversent elles-mêmes émission et réception', 'Les PC utilisent le Wi‑Fi en secours'], ok: 1, why: 'Sans auto MDI-X, il faudrait un câble croisé entre deux appareils du même type. Presque tout le matériel récent détecte la situation et s\'adapte.' },
+  { q: 'Dans la bande 2,4 GHz, quels canaux choisir pour trois points d\'accès voisins ?', a: ['1, 2 et 3', '1, 6 et 11', '6, 6 et 6'], ok: 1, why: 'Un canal fait 20 MHz de large mais les canaux ne sont espacés que de 5 MHz : des canaux proches se chevauchent et se brouillent. 1, 6 et 11 sont assez éloignés pour ne pas se gêner.' },
+  { q: 'Pourquoi le Wi‑Fi utilise-t-il CSMA/CA (éviter les collisions) plutôt que de détecter les collisions comme l\'ancien Ethernet ?', a: ['Parce qu\'une antenne qui émet n\'entend pas les autres pendant ce temps', 'Parce que les ondes radio ne se percutent jamais', 'Parce que le Wi‑Fi n\'a pas d\'adresses MAC'], ok: 0, why: 'Le signal qu\'une station émet couvre largement les signaux faibles qui arrivent de loin : elle ne peut pas détecter une collision en direct. Elle attend donc un temps aléatoire avant de parler, et compte sur un accusé de réception (ACK) pour savoir si la trame est passée.' },
+  { q: 'Quel protocole de sécurité ne doit plus jamais être utilisé ?', a: ['WEP', 'WPA2', 'WPA3'], ok: 0, why: 'WEP réutilise des vecteurs d\'initialisation trop courts (24 bits) avec RC4 : en capturant assez de trafic, on retrouve la clé en quelques minutes. WPA2 avec un mot de passe solide reste correct, WPA3 est le meilleur choix aujourd\'hui.' },
 ];
 const quizEn = [
-  { q: 'Two PCs are on the same switch but in different VLANs. Can they ping each other directly?', a: ['Yes, they\'re on the same switch', 'No, traffic must go through a router or a layer 3 switch'], ok: 1, why: 'Each VLAN is a separate local network, with its own IP subnet. The switch never passes a frame from one VLAN to another: routing is required.' },
-  { q: 'The VLAN number is coded on 12 bits in the 802.1Q tag. How many VLANs can be used?', a: ['256', '4094', '65,536'], ok: 1, why: '12 bits give 2¹² = 4096 values. Values 0 and 4095 are reserved, which leaves VLANs 1 to 4094.' },
-  { q: 'A PC plugged into a VLAN 20 access port sends a frame. How does it reach the switch?', a: ['Untagged: the switch knows this port belongs to VLAN 20', 'With an 802.1Q tag 20 added by the PC', 'With tag 1, the default VLAN'], ok: 0, why: 'On an access port, the PC doesn\'t even know VLANs exist. Tags only appear on trunk links.' },
-  { q: 'In router-on-a-stick, which command tells a sub-interface to handle VLAN 30?', a: ['ip address 192.168.30.1 255.255.255.0', 'encapsulation dot1Q 30', 'switchport access vlan 30'], ok: 1, why: 'encapsulation dot1Q 30 tells the sub-interface: “frames tagged 30 are for me, and I tag 30 the ones I send”. The IP address then makes it the VLAN\'s gateway.' },
-  { q: 'What is a good security practice for a trunk\'s native VLAN?', a: ['Leave it as VLAN 1 and put users in it', 'Change it to an unused VLAN, identical at both ends of the trunk', 'Delete it, it\'s useless'], ok: 1, why: 'A dedicated, empty native VLAN blocks the double-tagging attack and avoids mixing untagged frames with user traffic. It must be the same on both sides.' },
+  { q: 'You want to connect two buildings 2 km apart. Which medium?', a: ['Cat6a copper cable', 'Single-mode optical fibre', 'Wi‑Fi 6'], ok: 1, why: 'Copper is limited to 100 m, Wi‑Fi to a few dozen metres. Single-mode fibre reaches tens of kilometres, and it doesn\'t conduct electricity between the two buildings.' },
+  { q: 'You connect two PCs directly with a straight-through cable, and it works. Why?', a: ['Straight and crossover cables are identical', 'The network cards do auto MDI-X: they swap transmit and receive themselves', 'The PCs fall back to Wi‑Fi'], ok: 1, why: 'Without auto MDI-X, you would need a crossover cable between two devices of the same type. Almost all recent hardware detects the situation and adapts.' },
+  { q: 'In the 2.4 GHz band, which channels should three neighbouring access points use?', a: ['1, 2 and 3', '1, 6 and 11', '6, 6 and 6'], ok: 1, why: 'A channel is 20 MHz wide but channels are only 5 MHz apart: nearby channels overlap and interfere. 1, 6 and 11 are far enough apart not to disturb each other.' },
+  { q: 'Why does Wi‑Fi use CSMA/CA (avoiding collisions) instead of detecting collisions like old Ethernet?', a: ['Because an antenna that is transmitting can\'t hear the others at the same time', 'Because radio waves never collide', 'Because Wi‑Fi has no MAC addresses'], ok: 0, why: 'The signal a station transmits drowns out the weak signals arriving from far away: it can\'t detect a collision live. So it waits a random time before talking, and relies on an acknowledgement (ACK) to know the frame got through.' },
+  { q: 'Which security protocol must never be used again?', a: ['WEP', 'WPA2', 'WPA3'], ok: 0, why: 'WEP reuses initialisation vectors that are too short (24 bits) with RC4: by capturing enough traffic, the key can be recovered in minutes. WPA2 with a strong password is still acceptable; WPA3 is the best choice today.' },
 ];
 
 // ---------- Leçons ----------
@@ -126,483 +192,417 @@ const quizEn = [
 const LESSONS = {
   fr: [
     {
-      id: 'why', title: 'Le problème : un grand réseau à plat', html: () => `
-<p class="lead">Imagine une petite entreprise de 80 personnes. Au début, quelqu'un a branché tous les ordinateurs sur des switchs reliés entre eux, avec un seul réseau IP, disons <code>192.168.1.0/24</code>. Ça marche. Tout le monde se voit, tout le monde a Internet. Où est le problème ?</p>
-<p>Il y en a trois, et ils grossissent avec la taille du réseau.</p>
+      id: 'layer1', title: 'La couche physique : des bits aux signaux', html: () => `
+<p class="lead">Depuis le début du cours, on parle d'adresses, de trames, de paquets. Mais au fond, sur le câble, il n'y a ni adresse ni paquet : il n'y a que de l'électricité, de la lumière ou des ondes radio. Ce chapitre descend tout en bas de la pile, à la <b>couche 1</b>, la couche physique.</p>
+<p>Son rôle tient en une phrase : <b>transformer une suite de bits en un signal qui peut voyager, et retransformer ce signal en bits à l'arrivée</b>. Elle ne sait pas ce qu'est une adresse MAC, encore moins une adresse IP. Elle reçoit des 0 et des 1 de la couche 2, et elle les envoie, c'est tout. Mais pour le faire, elle doit tout définir : la forme des prises, le type de câble, les tensions électriques, les couleurs de lumière, les fréquences radio, la vitesse.</p>
+${diagMedia({ cu: 'Cuivre (RJ45)', cuD: 'impulsions électriques', cuR: 'jusqu\'à 100 m', fo: 'Fibre optique', foD: 'impulsions de lumière', foR: 'jusqu\'à des dizaines de km', wifi: 'Wi‑Fi', wifiD: 'ondes radio', wifiR: 'quelques dizaines de m' })}
+<p>Il existe trois grandes familles de supports, et on va les voir une par une dans ce chapitre : le <b>cuivre</b> (le câble réseau classique), la <b>fibre optique</b> et le <b>sans-fil</b>. Le simulateur, lui, résume tout ça à « un câble » qui marche toujours : c'est voulu, pour qu'on puisse se concentrer sur les couches du dessus. Dans la vraie vie, la plupart des pannes réseau commencent ici : un câble abîmé, une prise mal sertie, un Wi‑Fi saturé.</p>
 
-<h3>1. Un seul domaine de broadcast</h3>
-<p>Souviens-toi : quand un switch reçoit une trame de <b>broadcast</b> (adresse de destination <code>FF:FF:FF:FF:FF:FF</code>), il la recopie sur <b>tous</b> ses autres ports. Si plusieurs switchs sont reliés, chacun fait pareil. Seul un <b>routeur</b> arrête un broadcast : il ne le fait jamais passer d'un réseau à un autre. L'ensemble des machines atteintes par un broadcast s'appelle un <b>domaine de broadcast</b>. Dans notre entreprise, il n'y en a qu'un, et il contient tout le monde.</p>
-${diagFlat({ names: ['Compta', 'Compta', 'Direction', 'Technique', 'Technique', 'Invité'], src: 'émetteur', title: 'Un seul réseau : la requête ARP d\'un PC arrive sur toutes les machines', caption: 'Chaque machine doit recevoir la trame, la lire, et constater qu\'elle ne la concerne pas.' })}
-<p>Or les broadcasts sont fréquents : chaque requête ARP (« qui a l'adresse 192.168.1.42 ? »), chaque demande DHCP, et bien des annonces de services en envoient. Chaque machine du domaine doit recevoir la trame, l'examiner et la jeter si elle ne la concerne pas. Avec 10 machines, c'est négligeable. Avec 500, ça commence à faire du bruit permanent sur tous les câbles, et un incident (une carte réseau qui s'emballe, une boucle, on en reparle au chapitre suivant) touche absolument tout le monde en même temps.</p>
+<h3>Coder un bit : plus subtil qu'il n'y paraît</h3>
+<p>L'idée la plus simple serait : une tension haute pour 1, une tension basse pour 0. C'est le principe, et le schéma le montre pour la suite <code>10110001</code>.</p>
+${diagSignal({ high: 'tension haute', low: 'tension basse', zeros: 'trois 0 : le signal reste plat', zeros2: 'Combien de 0 exactement ? Le récepteur doit compter avec une horloge parfaitement réglée.' })}
+<p>Le problème apparaît dès qu'il y a une longue série de bits identiques : le signal reste plat. Le récepteur doit alors deviner combien de bits sont passés, en se fiant à sa propre horloge. Si les deux horloges dérivent un tout petit peu, il compte un bit de trop ou de moins, et toute la trame est fausse. Les vrais codages règlent ce problème en garantissant des <b>transitions régulières</b> dans le signal, qui servent de repère au récepteur pour rester synchronisé. L'Ethernet à 10 Mbit/s (10BASE-T, que la plupart des cartes réseau savent encore parler) utilise par exemple le codage <b>Manchester</b>, où chaque bit est représenté par un changement de niveau au milieu de son intervalle (montée ou descente).</p>
+<p>Plus on monte en vitesse, plus les codages deviennent astucieux : au lieu de deux niveaux, on en utilise plusieurs, pour transporter plusieurs bits à chaque « symbole » envoyé. Sur la fibre, on joue sur la lumière. En Wi‑Fi, on modifie l'amplitude et la phase d'une onde radio. Tu n'as pas besoin de connaître ces codages par cœur : retiens simplement qu'il y a toujours une <b>convention</b> entre émetteur et récepteur, définie par la norme, et que c'est elle qui fixe la vitesse maximale.</p>
 
-<h3>2. La sécurité</h3>
-<p>Dans un réseau à plat, le portable d'un visiteur est dans le même réseau que le serveur de paie. Il peut le joindre directement, sans passer par aucun point de contrôle : le trafic va de switch en switch sans jamais traverser un routeur, donc sans jamais passer par un pare-feu. Il reçoit aussi tous les broadcasts, ce qui lui donne une jolie liste des machines présentes. Et certaines attaques, comme l'usurpation ARP (se faire passer pour la passerelle en répondant à sa place), ne marchent justement qu'entre machines d'un même réseau local.</p>
-
-<h3>3. L'organisation</h3>
-<p>On aimerait appliquer des règles par groupe : « la compta accède au serveur de paie, les techniciens non », « les invités n'ont qu'Internet ». Pour ça, il faut que chaque groupe soit dans son propre réseau IP, pour pouvoir filtrer entre eux. Mais les gens ne sont pas rangés par étage selon leur service : un comptable travaille au 1er, un autre au 2e, et la salle de réunion accueille tout le monde.</p>
-
-<h3>La solution « à l'ancienne »</h3>
-<p>Avant les VLAN, la réponse était physique : un switch par groupe, et un routeur entre les groupes. C'est exactement ce que tu sais faire dans le simulateur : deux réseaux, deux switchs, un routeur au milieu. Ça fonctionne parfaitement, mais :</p>
+<h3>Bande passante, débit réel et latence</h3>
+<p>Trois mots reviennent sans cesse, et on les confond facilement.</p>
+${diagPipe({ src: 'Émetteur', dst: 'Récepteur', bw: 'bande passante', thr: 'débit réel : ce qui passe vraiment', lat: 'latence : le temps du trajet d\'un bout à l\'autre', note: 'Un tuyau peut être très large (gros débit) et très long (forte latence) en même temps.' })}
 <ul>
-<li>il faut acheter un switch par groupe et par étage, même s'il n'y a que trois personnes du groupe à cet étage ;</li>
-<li>il faut tirer un câble par groupe entre les étages ;</li>
-<li>quand quelqu'un change de service, il faut aller dans le local technique déplacer son câble d'un switch à l'autre.</li>
+<li><b>La bande passante</b> (ou débit théorique) : la capacité maximale du lien, en bits par seconde. Un port « Gigabit » a une bande passante de 1 Gbit/s.</li>
+<li><b>Le débit réel</b> : ce que tu obtiens vraiment. Il est toujours plus faible, parce qu'une partie des bits sert aux en-têtes (Ethernet, IP, TCP), parce que le lien est partagé, et parce que l'appareil le plus lent du chemin fixe la limite. Sur un lien Gigabit, un transfert de fichier plafonne en général autour de 940 Mbit/s.</li>
+<li><b>La latence</b> : le temps que met un bit pour aller d'un bout à l'autre. Elle se mesure en millisecondes. C'est elle que tu vois dans le « temps » (<code>time=</code>) affiché par un <code>ping</code> (qui mesure en fait l'aller-retour).</li>
 </ul>
-<p>Ce qu'on voudrait, c'est garder le même matériel et le même câblage, mais <b>découper logiquement</b> le réseau en plusieurs domaines de broadcast. C'est précisément ce que font les VLAN, et c'est l'objet de ce chapitre.</p>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>Un switch propage les broadcasts partout ; seul un routeur les arrête. Un domaine de broadcast = tout ce qu'un broadcast atteint.</li>
-<li>Un grand réseau à plat pose trois problèmes : trop de broadcasts, aucune séparation de sécurité, impossible de filtrer par groupe.</li>
-<li>Séparer physiquement (un switch par groupe + un routeur) marche, mais coûte cher et manque de souplesse.</li></ul></div>` },
-    {
-      id: 'vlan', title: 'Le VLAN : plusieurs réseaux sur un même switch', html: () => `
-<p>Un <b>VLAN</b> (Virtual LAN, réseau local virtuel) est un groupe de ports d'un switch qui forment ensemble un réseau local à part. On configure le switch en lui disant, par exemple : « les ports 1 à 12 sont dans le VLAN 10, les ports 13 à 24 dans le VLAN 20 ». À partir de là, il se comporte comme <b>deux switchs séparés</b> rangés dans le même boîtier.</p>
-${diagVlan({ sw: 'Switch', c1: 'Compta-1', c2: 'Compta-2', g1: 'Visiteur-1', g2: 'Visiteur-2', compta: 'Compta', guests: 'Visiteurs', one: 'Un seul switch physique, deux réseaux qui s\'ignorent complètement' })}
-<p>Concrètement, qu'est-ce qui change dans le fonctionnement du switch ?</p>
-<ul>
-<li><b>Les broadcasts restent dans leur VLAN.</b> Un broadcast reçu sur un port du VLAN 10 n'est recopié que sur les autres ports du VLAN 10. Chaque VLAN est un domaine de broadcast distinct.</li>
-<li><b>La table MAC est séparée par VLAN.</b> Le switch apprend « telle adresse MAC, sur tel port, dans tel VLAN ». Quand une trame arrive du VLAN 20, il ne cherche sa destination que parmi les adresses du VLAN 20.</li>
-<li><b>Aucune trame ne passe d'un VLAN à l'autre.</b> Même si un visiteur connaît l'adresse MAC du PC de la compta et lui envoie une trame directement, le switch ne la fera pas sortir par un port du VLAN 10. Pour lui, cette adresse n'existe tout simplement pas dans le VLAN 20.</li>
-</ul>
-<div class="analogy"><b>🏢 Des cloisons amovibles</b><br>Un grand open space qu'on divise en bureaux avec des cloisons : même bâtiment, même électricité, mais on ne s'entend plus d'un bureau à l'autre. Et on peut déplacer les cloisons sans refaire les murs : changer un port de VLAN, c'est une ligne de configuration, pas un déménagement de câble.</div>
-
-<h3>Un VLAN = un sous-réseau IP</h3>
-<p>Puisque chaque VLAN est un réseau local séparé, on lui donne en général son <b>propre sous-réseau IP</b>. C'est la règle à suivre presque toujours : un VLAN, un sous-réseau, un domaine de broadcast. Par exemple :</p>
-<table class="cmp">
-<tr><th>VLAN</th><th>Nom</th><th>Sous-réseau</th><th>Passerelle</th></tr>
-<tr><td>10</td><td>Compta</td><td><code>192.168.10.0/24</code></td><td><code>192.168.10.1</code></td></tr>
-<tr><td>20</td><td>Visiteurs</td><td><code>192.168.20.0/24</code></td><td><code>192.168.20.1</code></td></tr>
-</table>
-<p>Faire correspondre le numéro de VLAN et le troisième octet de l'adresse, comme ici, n'est pas obligatoire, mais c'est une habitude très pratique : en voyant <code>192.168.20.37</code>, on sait tout de suite qu'il s'agit d'un visiteur.</p>
-
-<h3>Les ports d'accès</h3>
-<p>Un port relié à un appareil final (PC, imprimante, téléphone) est configuré en <b>port d'accès</b> (access port). Il appartient à <b>un seul VLAN</b>. Les trames y circulent normalement, sans aucune information de VLAN : le PC ne sait même pas que les VLAN existent. C'est le switch qui sait que « tout ce qui arrive par le port 3 appartient au VLAN 10 », et qui ne fera ressortir par ce port que des trames du VLAN 10.</p>
-<p>Pour te donner une idée, voici à quoi ressemble cette configuration sur un switch Cisco (les autres marques ont des commandes différentes mais la même logique) :</p>
-<table class="cmp">
-<tr><th>Commande</th><th>Ce qu'elle fait</th></tr>
-<tr><td><code>vlan 10</code> puis <code>name Compta</code></td><td>crée le VLAN 10 et lui donne un nom</td></tr>
-<tr><td><code>interface fa0/3</code></td><td>sélectionne le port 3</td></tr>
-<tr><td><code>switchport mode access</code></td><td>en fait un port d'accès</td></tr>
-<tr><td><code>switchport access vlan 10</code></td><td>le place dans le VLAN 10</td></tr>
-</table>
-<p>Par défaut, sur la plupart des switchs, <b>tous les ports sont dans le VLAN 1</b>. C'est pour ça qu'un switch neuf, sorti du carton, se comporte comme un seul grand réseau : tout le monde est dans le même VLAN.</p>
-
-<h3>Suivons une trame</h3>
+<div class="warn"><b>Le piège des bits et des octets</b><br>Les débits réseau s'expriment en <b>bits</b> par seconde (Mbit/s, petit b), les tailles de fichiers en <b>octets</b> (Mo, Go). Un octet = 8 bits. Un téléchargement à 100 Mbit/s fait donc passer environ 12,5 Mo par seconde, pas 100.</div>
+<p><b>Exemple travaillé.</b> Tu télécharges un jeu de 2 Go avec une fibre à 1 Gbit/s.</p>
 <ol class="steps">
-<li>Compta-1 (<code>192.168.10.11</code>) veut joindre Compta-2 (<code>192.168.10.12</code>). Il ne connaît pas son adresse MAC : il envoie une requête ARP en broadcast.</li>
-<li>Le switch la reçoit sur un port du VLAN 10. Il note la MAC de Compta-1 dans sa table, <b>pour le VLAN 10</b>.</li>
-<li>Il recopie le broadcast sur les autres ports du VLAN 10 seulement. Les visiteurs ne le voient pas.</li>
-<li>Compta-2 répond. La suite est identique à ce que tu connais déjà, mais tout se passe à l'intérieur du VLAN 10.</li>
+<li>On convertit la taille en bits : 2 Go × 8 = 16 Gbit.</li>
+<li>Temps théorique : 16 Gbit ÷ 1 Gbit/s = 16 secondes.</li>
+<li>Avec un débit réel de 900 Mbit/s : 16 000 ÷ 900 ≈ 18 secondes. En Wi‑Fi à 300 Mbit/s réels : 16 000 ÷ 300 ≈ 53 secondes.</li>
 </ol>
-<div class="warn"><b>Piège classique</b><br>Changer le VLAN d'un port sans changer l'adresse IP du PC qui y est branché : le PC se retrouve dans un VLAN dont il n'a pas le bon sous-réseau, et plus rien ne marche (pas de réponse ARP de la passerelle, pas de DHCP adapté). VLAN et adressage IP vont toujours ensemble.</div>
+<p><b>Et la latence ?</b> La lumière dans une fibre (et le signal dans un câble cuivre) avance à environ 200 000 km/s, soit <b>1 ms tous les 200 km</b>. Paris – New York, c'est environ 5 800 km à vol d'oiseau : au moins 29 ms pour l'aller, donc 58 ms pour un aller-retour, même avec un lien infiniment large. En réalité on mesure plutôt 70 à 80 ms, car les câbles ne vont pas en ligne droite et chaque routeur traversé ajoute un peu d'attente. Voilà pourquoi augmenter ton débit ne réduit pas ton ping.</p>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>Un VLAN découpe un switch en plusieurs réseaux locaux indépendants : broadcasts, table MAC et trafic restent dans leur VLAN.</li>
-<li>Un VLAN = un sous-réseau IP = un domaine de broadcast.</li>
-<li>Un port d'accès appartient à un seul VLAN, et l'appareil branché n'en sait rien. Par défaut, tout est dans le VLAN 1.</li></ul></div>` },
+<li>La couche 1 transforme les bits en signaux (électriques, lumineux, radio) et inversement. Elle ignore les adresses.</li>
+<li>Un codage garantit des transitions régulières pour que le récepteur reste synchronisé.</li>
+<li>Bande passante = capacité, débit réel = ce qui passe, latence = durée du trajet. Débit en bits, fichiers en octets : facteur 8.</li></ul></div>
+<div data-quiz></div>`, quiz: quizBitsFr },
     {
-      id: 'trunk', title: 'Les trunks et l\'étiquette 802.1Q', html: () => `
-<p>Un VLAN sur un seul switch, c'est bien. Mais notre comptabilité est répartie sur deux étages, chacun avec son switch. Comment faire pour que Compta-1, au 1er, et Compta-3, au 2e, soient dans le même VLAN ?</p>
-<p>Première idée : relier les deux switchs par un câble branché sur un port du VLAN 10, et par un autre câble pour le VLAN 20. Ça marche, mais avec 8 VLAN, il faut 8 câbles entre chaque paire de switchs, et 8 ports gaspillés de chaque côté. On fait autrement : un seul câble, qui transporte <b>tous les VLAN</b> à la fois. C'est un lien <b>trunk</b>.</p>
+      id: 'cables', title: 'Le cuivre : paires torsadées et RJ45', html: () => `
+<p>Le câble que tu branches entre ton ordinateur et ta box, ou entre un PC et une prise murale au bureau, s'appelle un câble à <b>paires torsadées</b>. C'est de loin le support le plus répandu dans les réseaux locaux. Ouvrons-le.</p>
+${diagRj45({ pairs: '4 paires de fils de cuivre, torsadées', plug: 'Prise RJ45 : 8 contacts', std: 'Ordre des couleurs selon la norme T568B', twist: 'Chaque paire est enroulée sur elle-même' })}
+<p>À l'intérieur, il y a <b>8 fils</b> de cuivre, regroupés en <b>4 paires</b> de couleur (orange, vert, bleu, marron), chaque fil coloré étant accompagné d'un fil blanc rayé de la même couleur. Au bout, la prise s'appelle <b>RJ45</b> (son nom technique exact est 8P8C, mais tout le monde dit RJ45). L'ordre des fils dans la prise est fixé par une norme, très souvent <b>T568B</b> (il existe aussi T568A, qui échange les paires orange et verte).</p>
 
-<h3>Le problème à résoudre</h3>
-<p>Si les trames de tous les VLAN passent par le même câble, le switch d'en face doit pouvoir savoir à quel VLAN appartient chacune d'elles. Une trame Ethernet normale ne contient aucune information de ce genre. Solution : sur un trunk, on ajoute dans chaque trame une petite <b>étiquette</b> (tag) qui porte le numéro de VLAN. La norme qui définit cette étiquette s'appelle <b>IEEE 802.1Q</b> (on dit souvent « dot1Q »).</p>
-${diagTrunk({ sw1: 'Switch étage 1', sw2: 'Switch étage 2', s1: 'trame normale', s3: 'étiquette retirée', trunk: 'Lien trunk : tous les VLAN', caption: 'A parle à C : l\'étiquette n\'existe que sur le trunk. Les PC ne la voient jamais.' })}
+<h3>Pourquoi torsader les fils ?</h3>
+<p>Un câble qui transporte un signal électrique se comporte un peu comme une antenne : il capte les champs électromagnétiques autour de lui (un moteur, un néon, un câble électrique qui passe à côté) et il en émet lui-même. Ces <b>perturbations électromagnétiques</b> (on dit aussi interférences, ou EMI) déforment le signal. Il y a aussi la <b>diaphonie</b> : une paire qui « bave » sur sa voisine dans le même câble.</p>
+<p>L'astuce : sur chaque paire, le signal est envoyé sur les deux fils en même temps, mais à l'envers (l'un en positif, l'autre en négatif). Le récepteur regarde la <b>différence</b> entre les deux. Une perturbation extérieure frappe les deux fils de la même façon, puisqu'ils sont enroulés l'un autour de l'autre : elle s'ajoute aux deux, et disparaît quand on fait la différence. Plus la torsade est serrée et régulière, meilleure est la protection. Pour les environnements très perturbés (usines), on ajoute un <b>blindage</b> métallique autour des paires (câbles FTP, STP). Les câbles sans blindage s'appellent UTP.</p>
+
+<h3>Les catégories</h3>
+<p>Tous les câbles à paires torsadées ne se valent pas. On les classe en <b>catégories</b>, selon la fréquence maximale qu'ils supportent, donc le débit qu'ils permettent.</p>
+<table class="cmp">
+<tr><th>Catégorie</th><th>Fréquence</th><th>Débit typique sur 100 m</th><th>Usage</th></tr>
+<tr><td><b>Cat5e</b></td><td>100 MHz</td><td>1 Gbit/s</td><td>Encore très courant, suffisant à la maison</td></tr>
+<tr><td><b>Cat6</b></td><td>250 MHz</td><td>1 Gbit/s (10 Gbit/s jusqu'à environ 55 m)</td><td>Standard des installations récentes</td></tr>
+<tr><td><b>Cat6a</b></td><td>500 MHz</td><td>10 Gbit/s</td><td>Bureaux neufs, liaisons vers les serveurs</td></tr>
+</table>
+<p class="small">Les catégories plus anciennes (Cat3, Cat5) ne sont plus installées. Il existe aussi des catégories supérieures (Cat7, Cat8), pour des usages spécifiques en salle serveur.</p>
+<p>Un câble Cat6 branché sur une carte réseau à 100 Mbit/s ne fera pas mieux que 100 Mbit/s : comme toujours, c'est l'élément le plus lent qui fixe le débit. Et un bon câble mal serti ou écrasé sous un pied de bureau perd ses qualités.</p>
+
+<h3>La limite des 100 mètres</h3>
+<p>Le signal électrique s'affaiblit avec la distance (on parle d'<b>atténuation</b>) et se déforme. La norme Ethernet sur cuivre garantit le fonctionnement jusqu'à <b>100 m</b> entre deux équipements actifs. Au-delà, il faut un switch intermédiaire, ou passer à la fibre.</p>
+${diag100m({ sw: 'Switch', panel: 'Baie de brassage', wall: 'Prise', patch: 'cordon ≤ 5 m', fixed: 'câble fixe dans les murs ≤ 90 m', patch2: 'cordon ≤ 5 m', total: 'Total du canal : 100 m maximum' })}
+<p>Dans un bâtiment, on câble en général ainsi : un câble fixe d'au plus <b>90 m</b> court dans les murs, de la baie de brassage (dans le local technique) jusqu'à la prise murale. On ajoute de chaque côté un cordon de brassage court. Le total ne doit pas dépasser 100 m.</p>
+
+<h3>Câble droit, câble croisé et auto MDI-X</h3>
+<p>En Fast Ethernet (100 Mbit/s), seules deux paires servent : une pour émettre, une pour recevoir. Un PC émet sur les broches 1 et 2 et reçoit sur 3 et 6. Un switch fait l'inverse. Avec un câble <b>droit</b> (même ordre des fils aux deux bouts), l'émission du PC arrive bien sur la réception du switch.</p>
+${diagCross({ straight: 'Câble droit', straightD: 'appareils de types différents', cross: 'Câble croisé', crossD: 'appareils du même type' })}
+<p>Mais si tu relies <b>deux PC</b> (ou deux switchs), les deux émettent sur 1-2 et écoutent sur 3-6 : émission contre émission, rien ne passe. Il fallait alors un câble <b>croisé</b>, qui inverse les paires. Pendant des années, les techniciens ont gardé les deux types de câbles dans leur sacoche.</p>
+<p>Aujourd'hui, c'est presque fini grâce à l'<b>auto MDI-X</b> : la carte réseau détecte toute seule de quel côté arrive le signal et inverse émission et réception si nécessaire. Presque tout le matériel récent le fait, donc un câble droit marche partout. En Gigabit, les quatre paires servent dans les deux sens à la fois, et la question ne se pose plus de la même façon. Il reste utile de connaître la différence : tu la croiseras dans les cours, les examens, et sur du vieux matériel.</p>
+<div class="reallife"><b>🏡 Chez toi</b><br>Regarde les petites LED à côté de la prise réseau de ta box ou de ton PC : en général, une lumière indique que le lien est établi, et un clignotement qu'il y a du trafic. Pas de lumière du tout ? C'est un problème de couche 1 : câble débranché, abîmé ou mal enfoncé.</div>
+<div class="keypoint"><b>À retenir</b><ul>
+<li>4 paires torsadées, prise RJ45 à 8 contacts. La torsade et la transmission différentielle protègent des perturbations.</li>
+<li>Cat5e : 1 Gbit/s. Cat6 : 1 Gbit/s (10 Gbit/s sur courte distance). Cat6a : 10 Gbit/s sur 100 m.</li>
+<li>100 m maximum entre deux équipements actifs (90 m de câble fixe + cordons).</li>
+<li>Droit entre types différents, croisé entre types identiques, mais l'auto MDI-X rend la question presque obsolète.</li></ul></div>` },
+    {
+      id: 'fiber', title: 'La fibre optique', html: () => `
+<p>Quand il faut aller plus loin que 100 m, plus vite, ou traverser un environnement électriquement hostile, on passe à la <b>fibre optique</b>. Ici, plus d'électricité : les bits voyagent sous forme d'<b>impulsions de lumière</b> dans un fil de verre plus fin qu'un cheveu.</p>
+
+<h3>Comment la lumière reste dans le fil</h3>
+<p>Une fibre est faite de deux couches de verre : au centre, le <b>cœur</b>, où circule la lumière, et autour, la <b>gaine optique</b>, un verre légèrement différent. La différence entre les deux fait que la lumière qui touche la paroi avec un angle rasant est entièrement renvoyée vers le cœur : c'est la <b>réflexion totale interne</b>. La lumière rebondit ainsi tout le long du fil, même s'il fait des courbes (pas trop serrées : une fibre pliée à angle vif laisse fuir la lumière, ou casse). Le tout est protégé par un revêtement plastique.</p>
+<p>À un bout, un émetteur (une LED ou un laser) allume et éteint la lumière très vite, ou fait varier son intensité. À l'autre bout, une photodiode transforme la lumière reçue en signal électrique. En général, il faut <b>deux fibres</b> pour un lien : une pour chaque sens.</p>
+${diagFiber({ mm: 'Multimode : cœur large (50 ou 62,5 µm)', mmD: 'la lumière suit plusieurs chemins de longueurs différentes : elle s\'étale', sm: 'Monomode : cœur très fin (environ 9 µm)', smD: 'un seul chemin, presque en ligne droite : très longues distances', core: 'cœur', clad: 'gaine' })}
+
+<h3>Multimode et monomode</h3>
+<p>Il existe deux grandes familles, et la différence tient à la taille du cœur.</p>
+<ul>
+<li><b>La fibre multimode</b> a un cœur relativement large. La lumière peut y emprunter plusieurs chemins (plusieurs « modes ») : certains rayons vont presque tout droit, d'autres rebondissent beaucoup et font donc un trajet plus long. Résultat : une impulsion de lumière s'étale au fil de la distance, et au bout d'un moment les impulsions voisines se mélangent. On l'utilise sur des distances courtes, de quelques centaines de mètres : à l'intérieur d'un bâtiment, dans une salle serveur. Les émetteurs sont moins chers.</li>
+<li><b>La fibre monomode</b> a un cœur si fin que la lumière n'a pratiquement qu'un seul chemin possible. L'impulsion reste nette sur de très longues distances : de quelques kilomètres à plusieurs dizaines de kilomètres sans répéteur. Elle demande un laser, plus précis et plus cher. C'est elle qu'utilisent les opérateurs, les liaisons entre bâtiments éloignés, et la fibre qui arrive chez toi.</li>
+</ul>
+<table class="cmp">
+<tr><th></th><th>Multimode</th><th>Monomode</th></tr>
+<tr><td>Cœur</td><td>50 ou 62,5 µm</td><td>environ 9 µm</td></tr>
+<tr><td>Source de lumière</td><td>LED ou laser simple</td><td>laser</td></tr>
+<tr><td>Distance typique</td><td>quelques centaines de mètres</td><td>jusqu'à des dizaines de km</td></tr>
+<tr><td>Usage</td><td>dans un bâtiment, salle serveur</td><td>entre bâtiments, opérateurs, fibre à la maison</td></tr>
+</table>
+
+<h3>Pourquoi la fibre ?</h3>
+<table class="cmp">
+<tr><th>Critère</th><th>Fibre</th><th>Cuivre</th></tr>
+<tr><td>Distance</td><td class="ok">km, voire dizaines de km</td><td class="ko">100 m</td></tr>
+<tr><td>Perturbations électromagnétiques</td><td class="ok">totalement insensible (c'est de la lumière)</td><td class="ko">sensible, d'où les torsades et blindages</td></tr>
+<tr><td>Liaison entre deux bâtiments</td><td class="ok">isole électriquement (pas de courant, pas de risque avec la foudre)</td><td class="ko">risque de différences de potentiel</td></tr>
+<tr><td>Débit</td><td class="ok">très élevé, et évolutif en changeant les émetteurs</td><td>jusqu'à 10 Gbit/s en usage courant</td></tr>
+<tr><td>Coût, installation</td><td class="ko">connecteurs délicats, soudure spécialisée, équipements plus chers</td><td class="ok">bon marché, se sertit facilement</td></tr>
+<tr><td>Fragilité</td><td class="ko">n'aime pas les pliures serrées</td><td class="ok">robuste</td></tr>
+</table>
+<p>Un point important : un switch a en général des ports RJ45 pour le cuivre, et parfois des emplacements pour de petits modules amovibles, les <b>SFP</b>, qui transforment le signal électrique en lumière. On choisit le module selon le type de fibre et la distance. C'est comme ça qu'on relie deux switchs de bâtiments différents.</p>
+<div class="warn"><b>Ne regarde jamais dans une fibre</b><br>Les lasers utilisés sont souvent invisibles (infrarouge) mais peuvent abîmer l'œil. Une fibre « éteinte » en apparence peut très bien être allumée.</div>
+<div class="reallife"><b>🏡 La fibre chez toi</b><br>La fibre optique qui arrive dans ton logement (FTTH, « fibre jusqu'à l'abonné ») est une fibre monomode. Elle se termine sur un petit boîtier au mur (la prise optique), puis un cordon fibre va jusqu'à la box, qui convertit la lumière en signaux électriques pour ton réseau local. Derrière la box, tout redevient du cuivre ou du Wi‑Fi.</div>
+<div class="keypoint"><b>À retenir</b><ul>
+<li>La fibre transporte de la lumière dans un cœur de verre, guidée par réflexion totale interne. Deux fibres par lien, une par sens.</li>
+<li>Multimode : cœur large, courtes distances, moins cher. Monomode : cœur fin, laser, longues distances.</li>
+<li>Avantages : distance, débit, insensibilité aux perturbations, isolation électrique. Inconvénients : coût et fragilité.</li></ul></div>` },
+    {
+      id: 'wifi', title: 'Le Wi‑Fi : normes, bandes et canaux', html: () => `
+<p>Le Wi‑Fi, c'est un réseau local comme les autres, sauf que le câble est remplacé par des <b>ondes radio</b>. Du point de vue des couches du dessus, rien ne change : les appareils ont une adresse MAC, une adresse IP, ils font de l'ARP, du DHCP, comme sur un câble. Ce qui change, c'est tout ce qui se passe en couche 1 et 2 : le support est partagé, invisible et ouvert à tous ceux qui sont à portée.</p>
+
+<h3>Le point d'accès et le SSID</h3>
+${diagWifi({ ap: 'Point d\'accès', ssid: 'SSID = le nom du réseau, ex. « Maison-5G »', same: 'même réseau local' })}
+<p>Le <b>point d'accès</b> (AP, pour Access Point) est l'équipement qui émet le Wi‑Fi. Il joue le rôle d'un <b>switch sans fil</b> : il relie les appareils sans fil entre eux et au réseau câblé, dans le même réseau local. Il ne route pas : un PC en Wi‑Fi et un PC branché sur la même box sont dans le même sous-réseau IP. Dans une box, le point d'accès est simplement intégré à côté du routeur et du petit switch.</p>
+<p>Chaque réseau Wi‑Fi a un nom, le <b>SSID</b> : c'est ce qui apparaît dans la liste quand tu cherches un réseau. Le point d'accès l'annonce plusieurs fois par seconde dans de petites trames appelées <b>balises</b> (beacons). Pour rejoindre le réseau, ton appareil s'<b>associe</b> au point d'accès, puis s'authentifie (avec le mot de passe, on y revient dans la leçon suivante). Dans une entreprise, plusieurs points d'accès diffusent le même SSID : ton portable passe de l'un à l'autre quand tu te déplaces, c'est l'<b>itinérance</b> (roaming).</p>
+
+<h3>Les normes : 802.11 et les noms « Wi‑Fi 4, 5, 6 »</h3>
+<p>Le Wi‑Fi est défini par la famille de normes <b>IEEE 802.11</b> (Ethernet, c'est 802.3). Chaque génération a ajouté une lettre, et comme personne ne s'y retrouvait, l'industrie leur a donné des numéros plus simples.</p>
+<table class="cmp">
+<tr><th>Norme</th><th>Nom commercial</th><th>Année</th><th>Bandes</th><th>Débit théorique max</th></tr>
+<tr><td>802.11n</td><td><b>Wi‑Fi 4</b></td><td>2009</td><td>2,4 et 5 GHz</td><td>600 Mbit/s</td></tr>
+<tr><td>802.11ac</td><td><b>Wi‑Fi 5</b></td><td>2013</td><td>5 GHz</td><td>plusieurs Gbit/s</td></tr>
+<tr><td>802.11ax</td><td><b>Wi‑Fi 6</b> / <b>6E</b></td><td>2019 / 2020</td><td>2,4 et 5 GHz (+ 6 GHz pour le 6E)</td><td>environ 9,6 Gbit/s</td></tr>
+</table>
+<p class="small">Les normes plus anciennes (802.11b, a, g) ne sont plus vendues. La génération suivante, 802.11be, s'appelle Wi‑Fi 7.</p>
+<p>Attention, ces débits sont théoriques : ils supposent les meilleures conditions, plusieurs antennes de chaque côté et un appareil seul à côté du point d'accès. Le débit réel est souvent <b>deux à trois fois plus faible</b>, et il est partagé entre tous les appareils. Les progrès de chaque génération portent moins sur le débit maximum que sur la capacité à servir <b>beaucoup d'appareils à la fois</b>, ce qui est l'objectif principal du Wi‑Fi 6.</p>
+
+<h3>Les bandes de fréquence</h3>
+<p>Le Wi‑Fi utilise trois bandes de fréquences radio, libres d'usage (sans licence), avec un compromis toujours le même : <b>plus la fréquence est haute, plus le débit possible est élevé, mais moins le signal porte loin et traverse les murs</b>.</p>
+<ul>
+<li><b>2,4 GHz</b> : bonne portée, traverse bien les murs, mais peu de place (seulement 3 canaux qui ne se chevauchent pas) et très encombrée : Wi‑Fi des voisins, Bluetooth, et même les fours à micro-ondes, qui chauffent l'eau à cette fréquence.</li>
+<li><b>5 GHz</b> : beaucoup plus de canaux, donc moins d'embouteillages et plus de débit, mais une portée plus courte.</li>
+<li><b>6 GHz</b> (Wi‑Fi 6E et 7) : une bande toute neuve, très large et encore peu occupée, mais la portée la plus faible.</li>
+</ul>
+
+<h3>Les canaux</h3>
+<p>Chaque bande est découpée en <b>canaux</b>. Un point d'accès émet sur un canal donné. En 2,4 GHz, il y a 13 canaux en Europe, espacés de 5 MHz, mais chaque canal fait environ <b>20 MHz de large</b> : un canal déborde donc sur ses voisins.</p>
+${diagChannels({ caption: 'Bande 2,4 GHz : chaque canal déborde sur ses voisins. Seuls 1, 6 et 11 ne se chevauchent pas.' })}
+<p>Deux points d'accès sur des canaux qui se chevauchent se brouillent mutuellement, ce qui est encore pire que d'être sur le même canal. La règle classique est donc d'utiliser les canaux <b>1, 6 et 11</b>. En 5 GHz, il y a une vingtaine de canaux de 20 MHz qui ne se chevauchent pas (le nombre exact dépend du pays), et on peut même en coller plusieurs ensemble (40, 80, 160 MHz) pour aller plus vite : c'est une grosse partie du gain du Wi‑Fi 5.</p>
+
+<h3>Le partage du support : CSMA/CA</h3>
+<p>Voici la grande différence avec un switch. Sur un câble moderne, chaque appareil a son propre lien avec le switch, et il peut émettre et recevoir en même temps (full duplex). En Wi‑Fi, <b>tous les appareils d'un même canal partagent le même « air »</b>. Si deux appareils émettent en même temps, leurs signaux se mélangent et les deux trames sont perdues. Il faut donc parler <b>chacun son tour</b>.</p>
+<p>Le Wi‑Fi utilise pour cela une méthode appelée <b>CSMA/CA</b> (accès multiple avec écoute de la porteuse et évitement des collisions). Dans les grandes lignes :</p>
+${diagCsma({ air: 'Le canal', busy: 'occupé', wait: 'attente aléatoire', data: 'trame de données', time: 'temps', s1: '1. j\'écoute', s2: '2. j\'attends', s3: '3. je parle', s4: '4. accusé', note: 'Si l\'ACK n\'arrive pas, l\'émetteur suppose une collision et recommence, avec une attente plus longue.' })}
 <ol class="steps">
-<li>A (VLAN 10) envoie une trame normale, sans étiquette, sur son port d'accès.</li>
-<li>Le switch de l'étage 1 doit la faire passer par le trunk. Il <b>ajoute l'étiquette 10</b> avant de l'envoyer.</li>
-<li>Le switch de l'étage 2 lit l'étiquette : VLAN 10. Il la <b>retire</b> et remet la trame, redevenue normale, uniquement sur les ports du VLAN 10, donc à C. D, dans le VLAN 20, ne la voit jamais.</li>
+<li>L'appareil <b>écoute</b> le canal. Si quelqu'un parle, il attend que ce soit fini.</li>
+<li>Quand le canal devient libre, il attend encore un court délai fixe, puis un <b>délai aléatoire</b>. Ce hasard est la clé : si deux appareils attendaient la même chose, ils ne partiraient pas exactement en même temps.</li>
+<li>Si le canal est toujours libre à la fin de son attente, il <b>émet</b> sa trame.</li>
+<li>Le destinataire renvoie un <b>accusé de réception</b> (ACK). Pas d'ACK ? L'émetteur considère que la trame est perdue et recommence.</li>
 </ol>
-
-<h3>Ce que contient l'étiquette 802.1Q</h3>
-<p>L'étiquette fait <b>4 octets</b>. Elle s'insère dans la trame juste après l'adresse MAC source, avant le champ Type.</p>
-${diagTag({ data: 'Données', bytes: 'o', frame: 'Trame Ethernet étiquetée (tailles en octets)', vid: 'VID : numéro de VLAN', vidD: '12 bits → VLAN 1 à 4094', caption: 'La trame grossit de 4 octets, et le FCS est recalculé.' })}
-<ul>
-<li><b>TPID</b> (16 bits) : toujours la valeur <code>0x8100</code>. Elle est placée exactement là où se trouve d'habitude le champ Type. En la lisant, le switch sait : « attention, ceci est une trame étiquetée, le vrai Type arrive 4 octets plus loin ».</li>
-<li><b>PCP</b> (3 bits) : une priorité de 0 à 7, utilisée pour la qualité de service (par exemple pour faire passer la voix sur IP avant un téléchargement).</li>
-<li><b>DEI</b> (1 bit) : indique si la trame peut être jetée en priorité en cas d'encombrement.</li>
-<li><b>VID</b> (12 bits) : le <b>numéro de VLAN</b>. C'est le champ qui nous intéresse.</li>
-</ul>
-<p><b>Combien de VLAN possibles ?</b> Faisons le calcul : 12 bits donnent 2¹² = <b>4096</b> valeurs, de 0 à 4095. Les deux extrêmes sont réservés (0 signifie « pas de VLAN, juste une priorité », 4095 est réservé par la norme). Il reste donc les VLAN <b>1 à 4094</b>. Largement assez pour une entreprise.</p>
-<p>Comme on ajoute 4 octets, la trame grossit : sa taille maximale passe de 1518 à 1522 octets. Et comme le contenu a changé, le switch doit recalculer le <b>FCS</b>, le code de contrôle en fin de trame.</p>
-
-<h3>Le VLAN natif, en bref</h3>
-<p>Sur un trunk, il existe une exception : <b>un</b> VLAN dont les trames circulent <b>sans étiquette</b>. C'est le <b>VLAN natif</b> (par défaut, le VLAN 1). Toute trame reçue sans étiquette sur un trunk est considérée comme appartenant au VLAN natif. Cela servait à l'origine à garder la compatibilité avec des équipements qui ne comprenaient pas les étiquettes.</p>
-<p>Deux règles à retenir : le VLAN natif doit être <b>le même aux deux bouts</b> du trunk (sinon, les trames non étiquetées changent de VLAN en traversant le lien, et deux réseaux censés être séparés se retrouvent mélangés), et pour des raisons de sécurité on le remplace en général par un VLAN <b>inutilisé</b>. On verra pourquoi dans la dernière leçon.</p>
-
-<h3>Configurer un trunk</h3>
-<table class="cmp">
-<tr><th>Commande (Cisco)</th><th>Ce qu'elle fait</th></tr>
-<tr><td><code>interface gi0/1</code></td><td>sélectionne le port qui relie les deux switchs</td></tr>
-<tr><td><code>switchport mode trunk</code></td><td>en fait un trunk 802.1Q (sur certains modèles qui connaissent aussi l'ancien ISL, il faut d'abord taper <code>switchport trunk encapsulation dot1q</code>)</td></tr>
-<tr><td><code>switchport trunk native vlan 999</code></td><td>change le VLAN natif</td></tr>
-<tr><td><code>switchport trunk allowed vlan 10,20,30</code></td><td>limite les VLAN autorisés à passer</td></tr>
-</table>
-<p>Un trunk ne relie pas forcément deux switchs. On en utilise aussi vers un routeur (leçon suivante), vers un serveur qui doit être présent dans plusieurs VLAN, ou vers un <b>point d'accès Wi‑Fi</b> : un même point d'accès peut diffuser le SSID « Personnel », associé au VLAN 10, et le SSID « Invités », associé au VLAN 40. Il étiquette chaque trame selon le SSID par lequel elle est arrivée.</p>
+<p>Pourquoi « éviter » les collisions au lieu de les détecter, comme le faisait l'ancien Ethernet sur câble partagé ? Parce qu'une antenne qui émet est « assourdie » par son propre signal : elle ne peut pas entendre en même temps un autre appareil plus lointain. Elle ne sait donc qu'après coup, grâce à l'ACK, si tout s'est bien passé.</p>
+<p>Conséquence pratique : tout ce temps d'écoute, d'attente et d'accusés réduit le débit utile. Et plus il y a d'appareils (et de voisins sur le même canal), plus chacun attend. Un appareil lent, loin du point d'accès, occupe aussi l'air plus longtemps pour envoyer la même quantité de données, et ralentit tout le monde.</p>
+<div class="reallife"><b>🏡 Chez toi</b><br>Ta box affiche peut-être deux réseaux, du genre « Maison » et « Maison-5G » : c'est le même point d'accès qui émet sur deux bandes. Près de la box, préfère le 5 GHz (plus rapide). À l'autre bout de la maison, le 2,4 GHz passera peut-être mieux. Et pour un ordinateur fixe ou une console, un câble reste imbattable : pas de partage, pas d'attente.</div>
+<p class="small">Le simulateur ne gère pas le Wi‑Fi : tous les liens y sont des câbles. Ce que tu y apprends sur IP, ARP ou DHCP s'applique pourtant tel quel à un réseau Wi‑Fi.</p>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>Un trunk transporte plusieurs VLAN sur un seul câble. Chaque trame y porte une étiquette 802.1Q de 4 octets.</li>
-<li>Le numéro de VLAN (VID) est sur 12 bits : VLAN 1 à 4094.</li>
-<li>L'étiquette est ajoutée en entrant sur le trunk et retirée en sortant : les PC ne la voient jamais.</li>
-<li>Le VLAN natif circule sans étiquette sur le trunk ; il doit être identique aux deux bouts.</li></ul></div>` },
+<li>Le point d'accès est un switch sans fil ; le SSID est le nom du réseau.</li>
+<li>802.11n = Wi‑Fi 4, 802.11ac = Wi‑Fi 5, 802.11ax = Wi‑Fi 6. Débits théoriques, partagés entre les appareils.</li>
+<li>2,4 GHz : portée, mais encombré (canaux 1, 6, 11). 5 et 6 GHz : plus de canaux et de débit, moins de portée.</li>
+<li>Le support est partagé : CSMA/CA fait parler les appareils chacun leur tour, avec attente aléatoire et accusés de réception.</li></ul></div>` },
     {
-      id: 'intervlan', title: 'Le routage entre VLAN', html: () => `
-<p>Les VLAN séparent les groupes, c'est leur rôle. Mais la compta doit quand même pouvoir imprimer sur l'imprimante partagée, ou joindre le serveur de fichiers, qui est dans un autre VLAN. Comment faire communiquer deux VLAN, <b>quand on le décide</b> ?</p>
-<p>Tu connais déjà la réponse, depuis le chapitre 1 : deux VLAN sont deux réseaux IP différents, et pour passer d'un réseau à un autre, il faut un <b>routeur</b>. Le PC voit que la destination n'est pas dans son réseau, il envoie le paquet à sa <b>passerelle</b>, et c'est elle qui le fait passer de l'autre côté. Il n'y a rien de nouveau dans le principe. La seule question est : où mettre ce routeur, et comment le relier aux VLAN ?</p>
+      id: 'wifisec', title: 'Sécuriser le Wi‑Fi, quiz et récapitulatif', html: () => `
+<p>Avec un câble, pour écouter le trafic, il faut se brancher physiquement : entrer dans le bâtiment, trouver une prise. Avec le Wi‑Fi, les ondes traversent les murs et débordent dans la rue. <b>N'importe qui à portée peut capter toutes les trames</b>, sans que personne ne s'en aperçoive. La seule protection possible, c'est de <b>chiffrer</b> ce qui passe dans l'air, et de ne laisser entrer que ceux qui ont la bonne clé.</p>
+${diagSec({ wep: 'cassé', wpa: 'transition', wpa2: 'AES, encore très utilisé', wpa3: 'recommandé' })}
 
-<h3>Première solution : une interface de routeur par VLAN</h3>
-<p>On peut relier le routeur au switch avec un câble par VLAN, chacun branché sur un port d'accès du bon VLAN. C'est simple à comprendre, mais on retombe dans le problème des câbles : 10 VLAN, 10 câbles, et un routeur avec 10 interfaces. On ne le fait que pour 2 ou 3 VLAN.</p>
+<h3>WEP : l'histoire d'un échec</h3>
+<p>Le premier protocole de sécurité du Wi‑Fi s'appelait <b>WEP</b> (Wired Equivalent Privacy, « confidentialité équivalente au filaire »). Le nom était ambitieux. Le résultat beaucoup moins.</p>
+<p>WEP chiffre chaque trame avec l'algorithme RC4, à partir de la clé du réseau combinée à un petit nombre qui change à chaque trame, le <b>vecteur d'initialisation</b> (IV). Le problème : cet IV ne fait que <b>24 bits</b>, soit environ 16 millions de valeurs. Ça paraît beaucoup, mais un réseau chargé envoie des milliers de trames par seconde : les mêmes IV reviennent forcément, et vite. Or réutiliser la même combinaison clé + IV pour chiffrer deux messages différents est une faute grave en cryptographie : en comparant les deux, on apprend des choses sur le contenu. De plus, l'IV circule en clair, et certaines valeurs font fuiter des informations sur la clé elle-même.</p>
+<p>Dès 2001, des chercheurs ont montré comment retrouver la clé en accumulant assez de trames. Les attaques se sont ensuite améliorées : aujourd'hui, des outils libres cassent une clé WEP en <b>quelques minutes</b>, quelle que soit sa complexité. Un mot de passe plus long n'y change rien, car c'est la conception qui est fautive. WEP doit être considéré comme équivalent à un réseau ouvert.</p>
 
-<h3>Deuxième solution : le router-on-a-stick</h3>
-<p>Puisqu'un trunk transporte tous les VLAN sur un seul câble, pourquoi ne pas relier le routeur au switch par un trunk ? C'est le <b>router-on-a-stick</b> (« routeur sur un bâton », à cause du schéma : un routeur posé au bout d'un seul câble).</p>
-${diagRoas({ router: 'Routeur', sw: 'Switch', sub: 'deux sous-interfaces, un seul port physique' })}
-<p>L'interface physique du routeur est découpée en <b>sous-interfaces</b>, une par VLAN. Chacune se comporte comme une interface à part entière, avec sa propre adresse IP : celle de la passerelle du VLAN.</p>
-<table class="cmp">
-<tr><th>Commande (Cisco)</th><th>Ce qu'elle fait</th></tr>
-<tr><td><code>interface g0/0.10</code></td><td>crée la sous-interface numéro 10 sur le port G0/0</td></tr>
-<tr><td><code>encapsulation dot1Q 10</code></td><td>l'associe au VLAN 10 : elle reçoit les trames étiquetées 10 et étiquette 10 ce qu'elle envoie</td></tr>
-<tr><td><code>ip address 192.168.10.1 255.255.255.0</code></td><td>lui donne l'adresse de passerelle du VLAN 10</td></tr>
-<tr><td><code>interface g0/0.20</code> …</td><td>même chose pour le VLAN 20, avec <code>192.168.20.1</code></td></tr>
-</table>
-<p class="small">Le numéro après le point (.10) est libre ; c'est la commande encapsulation qui fixe vraiment le VLAN. On prend le même numéro pour s'y retrouver.</p>
-<p><b>Suivons un ping</b> de PC1 (<code>192.168.10.11</code>, VLAN 10) vers PC2 (<code>192.168.20.12</code>, VLAN 20) :</p>
-<ol class="steps">
-<li>PC1 compare : <code>192.168.20.12</code> n'est pas dans son réseau <code>192.168.10.0/24</code>. Il doit passer par sa passerelle <code>192.168.10.1</code>. Il fait un ARP pour trouver la MAC de la passerelle, dans le VLAN 10.</li>
-<li>Il envoie le paquet dans une trame adressée à la MAC du routeur. Le switch la fait monter sur le trunk avec l'<b>étiquette 10</b>.</li>
-<li>Le routeur la reçoit sur <code>g0/0.10</code>. Il consulte sa table de routage : <code>192.168.20.0/24</code> est directement connecté via <code>g0/0.20</code>.</li>
-<li>Il fait (si besoin) un ARP dans le VLAN 20 pour trouver la MAC de PC2, puis renvoie la trame sur le même câble, avec l'<b>étiquette 20</b>.</li>
-<li>Le switch retire l'étiquette et délivre la trame à PC2. La réponse fait le chemin inverse.</li>
-</ol>
-<p>Le paquet a donc traversé le même câble <b>deux fois</b> : une fois en montant, une fois en redescendant. C'est la limite du router-on-a-stick : tout le trafic entre VLAN se partage un seul lien, et passe par le processeur du routeur. Parfait pour une petite structure, insuffisant quand le trafic entre VLAN est important.</p>
-
-<h3>Troisième solution : le switch de niveau 3</h3>
-<p>Un <b>switch de niveau 3</b> (ou switch multicouche) est un switch qui sait aussi router. On lui crée une interface virtuelle par VLAN, appelée <b>SVI</b> (Switch Virtual Interface), qui porte l'adresse de passerelle du VLAN.</p>
-${diagL3({ l3: 'Switch de niveau 3', inside: 'le routage se fait à l\'intérieur du switch' })}
-<table class="cmp">
-<tr><th>Commande (Cisco)</th><th>Ce qu'elle fait</th></tr>
-<tr><td><code>ip routing</code></td><td>active la fonction de routage du switch</td></tr>
-<tr><td><code>interface vlan 10</code></td><td>crée la SVI du VLAN 10</td></tr>
-<tr><td><code>ip address 192.168.10.1 255.255.255.0</code></td><td>lui donne l'adresse de passerelle</td></tr>
-</table>
-<p>Le routage se fait directement dans le switch, par des circuits électroniques spécialisés, à la vitesse des ports. Plus de câble partagé, plus de détour. C'est la solution standard dans les réseaux d'entreprise de taille moyenne et grande. On garde quand même un routeur (ou un pare-feu) vers Internet.</p>
-<table class="cmp">
-<tr><th></th><th>Router-on-a-stick</th><th>Switch de niveau 3</th></tr>
-<tr><td>Matériel</td><td>un routeur + un switch ordinaire</td><td>un switch plus cher</td></tr>
-<tr><td>Performance</td><td class="ko">un seul lien partagé, routage par le processeur</td><td class="ok">routage matériel, à la vitesse des ports</td></tr>
-<tr><td>Usage typique</td><td>petite entreprise, laboratoire</td><td>cœur de réseau d'entreprise</td></tr>
-</table>
-
-<h3>Un point de contrôle</h3>
-<p>Le grand avantage de faire passer le trafic par un routeur, c'est qu'on peut y <b>filtrer</b>. Sur le routeur ou le switch de niveau 3, on ajoute des règles (des listes de contrôle d'accès, ou un vrai pare-feu) : « les visiteurs vont vers Internet, jamais vers la compta », « seule la compta joint le serveur de paie ». C'est là que la séparation en VLAN prend tout son sens.</p>
-<div class="warn"><b>Et le DHCP ?</b><br>Une demande DHCP est un broadcast : elle ne sort pas de son VLAN. Si le serveur DHCP est dans un autre VLAN, il ne l'entend pas. Il faut alors configurer un <b>relais DHCP</b> sur la passerelle de chaque VLAN : elle récupère la demande et la transmet au serveur en unicast. Le simulateur ne gère pas le relais : son serveur DHCP doit être dans le même réseau que ses clients.</div>
-<div class="tryit"><b>🧪 Dans le simulateur</b><br>Le simulateur ne gère pas les VLAN, mais tu peux reproduire exactement la logique du routage inter-VLAN : deux switchs (un par « VLAN »), un routeur avec une interface dans chaque réseau, des passerelles bien configurées sur les PC. Ajoute ensuite une règle de pare-feu sur le routeur pour bloquer un sens, et observe dans l'onglet Échanges que le paquet passe bien par la passerelle.</div>
-<div class="keypoint"><b>À retenir</b><ul>
-<li>Passer d'un VLAN à un autre = changer de réseau IP = passer par une passerelle qui route.</li>
-<li>Router-on-a-stick : un trunk vers le routeur, une sous-interface par VLAN (<code>encapsulation dot1Q</code> + adresse IP).</li>
-<li>Switch de niveau 3 : une SVI par VLAN, routage matériel, la solution des réseaux d'entreprise.</li>
-<li>Ce passage obligé est l'endroit idéal pour filtrer le trafic entre groupes.</li></ul></div>` },
-    {
-      id: 'design', title: 'Bonnes pratiques, exemple complet, quiz et récapitulatif', html: () => `
-<p>Tu as maintenant toutes les pièces. Voyons comment on les assemble proprement dans une vraie entreprise, et quels réglages éviter.</p>
-
-<h3>Un exemple complet</h3>
-<p>Reprenons notre entreprise de 80 personnes, sur deux étages, avec une petite salle serveur. Voici un plan possible.</p>
-${diagCompany({ router: 'Routeur / pare-feu', routerD: 'vers Internet', core: 'Switch de niveau 3', coreD: 'passerelle de tous les VLAN', f1: 'Étage 1', f2: 'Étage 2', srv: 'Serveurs', trunks: 'trunks 802.1Q' })}
-<table class="cmp">
-<tr><th>VLAN</th><th>Usage</th><th>Sous-réseau</th><th>Passerelle (SVI)</th></tr>
-<tr><td>10</td><td>Direction</td><td><code>192.168.10.0/24</code></td><td><code>192.168.10.1</code></td></tr>
-<tr><td>20</td><td>Comptabilité</td><td><code>192.168.20.0/24</code></td><td><code>192.168.20.1</code></td></tr>
-<tr><td>30</td><td>Technique</td><td><code>192.168.30.0/24</code></td><td><code>192.168.30.1</code></td></tr>
-<tr><td>40</td><td>Wi‑Fi invités</td><td><code>192.168.40.0/24</code></td><td><code>192.168.40.1</code></td></tr>
-<tr><td>50</td><td>Serveurs</td><td><code>192.168.50.0/24</code></td><td><code>192.168.50.1</code></td></tr>
-<tr><td>99</td><td>Administration des équipements</td><td><code>192.168.99.0/24</code></td><td><code>192.168.99.1</code></td></tr>
-<tr><td>998</td><td>Parking (ports inutilisés)</td><td colspan="2">aucune adresse</td></tr>
-<tr><td>999</td><td>VLAN natif des trunks</td><td colspan="2">aucune adresse, aucun appareil</td></tr>
-</table>
-<p>Comment lire ce plan :</p>
+<h3>WPA, puis WPA2</h3>
+<p>En urgence, l'industrie a publié <b>WPA</b> (2003), une solution de transition qui pouvait tourner sur le matériel existant, avant la vraie correction : <b>WPA2</b> (2004). WPA2 utilise le chiffrement <b>AES</b>, solide et toujours considéré comme sûr. Il existe en deux versions :</p>
 <ul>
-<li>Les switchs d'étage ne portent que les VLAN dont ils ont besoin : l'étage 1 a la direction, la compta et des points d'accès Wi‑Fi (VLAN 40) ; l'étage 2, la technique et le Wi‑Fi.</li>
-<li>Tous les switchs d'étage remontent par un <b>trunk</b> vers le switch de niveau 3 central, qui porte une SVI par VLAN et route entre eux.</li>
-<li>Le switch central envoie le trafic destiné à Internet vers le routeur / pare-feu, par une route par défaut.</li>
-<li>Les règles de filtrage traduisent la politique de l'entreprise : le VLAN 40 (invités) ne va que vers Internet ; seuls la direction et la compta joignent le serveur de paie du VLAN 50 ; seul le VLAN 99 peut se connecter à l'interface d'administration des switchs.</li>
-<li>Le serveur DHCP est dans le VLAN 50, et la passerelle de chaque VLAN sert de relais DHCP.</li>
+<li><b>WPA2-Personnel</b> (ou PSK, clé pré-partagée) : un seul mot de passe pour tout le monde. C'est ce que tu as à la maison.</li>
+<li><b>WPA2-Entreprise</b> : chaque utilisateur se connecte avec ses propres identifiants, vérifiés par un serveur d'authentification (norme 802.1X, souvent avec un serveur RADIUS). Quand quelqu'un quitte l'entreprise, on désactive son compte, sans changer le mot de passe de tous les autres.</li>
 </ul>
-<p><b>Exemple de raisonnement.</b> Un nouveau comptable s'installe au 2e étage, port 14. Que faut-il faire ? Simplement passer le port 14 du switch de l'étage 2 en accès dans le VLAN 20, et ajouter le VLAN 20 à la liste des VLAN autorisés sur le trunk de l'étage 2. Son PC obtient une adresse en <code>192.168.20.x</code> par DHCP, et il a exactement les mêmes droits que ses collègues du 1er. Aucun câble déplacé.</p>
+<p>Le point faible de WPA2-Personnel : un attaquant qui capture le court échange de connexion d'un appareil (la « poignée de main ») peut ensuite, tranquillement chez lui, essayer des millions de mots de passe par seconde pour trouver celui qui correspond. Avec un mot de passe court ou courant (« motdepasse123 »), c'est rapide. Avec une longue phrase aléatoire, c'est hors de portée.</p>
 
-<h3>Les bonnes pratiques</h3>
-<ul>
-<li><b>Un VLAN = un sous-réseau</b>, et une numérotation parlante (VLAN 20 ↔ <code>192.168.20.0/24</code>).</li>
-<li><b>Ne laisse pas les utilisateurs dans le VLAN 1.</b> C'est le VLAN par défaut de tous les ports et de beaucoup de protocoles de gestion : tout ce qui n'a pas été configuré s'y retrouve.</li>
-<li><b>Un VLAN dédié à l'administration</b> des équipements (ici le 99), auquel seuls les administrateurs ont accès.</li>
-<li><b>Change le VLAN natif</b> pour un VLAN inutilisé (ici le 999), le même aux deux bouts de chaque trunk.</li>
-<li><b>Désactive les ports inutilisés</b> et range-les dans un VLAN « parking » vide : quelqu'un qui branche un câble dans une prise libre n'obtient rien.</li>
-<li><b>Configure les trunks explicitement</b> et désactive la négociation automatique du mode trunk (sur Cisco, le protocole DTP) sur les ports d'accès.</li>
-<li><b>Limite les VLAN autorisés</b> sur chaque trunk à ceux qui sont vraiment nécessaires.</li>
-</ul>
-
-<h3>Pourquoi ces règles ? Le saut de VLAN</h3>
-<p>Plusieurs de ces règles protègent contre une famille d'attaques appelée <b>saut de VLAN</b> (VLAN hopping), dont le but est d'atteindre un VLAN où l'on n'a pas le droit d'être.</p>
-<ul>
-<li><b>L'usurpation de switch.</b> Si un port d'accès accepte de négocier automatiquement un trunk, un attaquant peut faire croire à son portable qu'il est un switch, obtenir un trunk… et accéder à tous les VLAN. Parade : ports d'accès configurés en dur, négociation désactivée.</li>
-<li><b>Le double étiquetage.</b> L'attaquant, placé dans le VLAN natif, envoie une trame avec <b>deux</b> étiquettes : la première porte le numéro du VLAN natif, la seconde celui de la victime. Le premier switch retire la première (normal : le VLAN natif circule sans étiquette sur le trunk) et transmet la trame… qui porte encore la seconde. Le switch suivant la lit et livre la trame dans le VLAN de la victime. L'attaque ne marche que dans un sens, mais elle suffit pour envoyer des paquets malveillants. Parade : un VLAN natif où personne n'est branché.</li>
-</ul>
-<div class="warn"><b>Les VLAN ne remplacent pas un pare-feu</b><br>Les VLAN séparent les réseaux, mais dès qu'on route entre eux, tout passe, sauf si on a ajouté des règles de filtrage. Un VLAN invités sans règle sur la passerelle peut joindre la compta comme avant.</div>
+<h3>WPA3</h3>
+<p><b>WPA3</b> (2018) corrige ce point faible. En mode Personnel, il remplace la clé pré-partagée par un échange appelé <b>SAE</b>, conçu pour qu'une capture ne permette plus d'essayer des mots de passe hors ligne : chaque essai demande d'interagir avec le point d'accès. Il apporte aussi la <b>confidentialité persistante</b> : même si le mot de passe fuit plus tard, le trafic enregistré auparavant reste illisible. Si tous tes appareils le supportent, c'est le choix à faire.</p>
+<div class="warn"><b>Le Wi‑Fi public</b><br>Un réseau ouvert (sans mot de passe), comme dans un café ou une gare, n'est en général pas chiffré : les autres clients peuvent voir passer ce qui n'est pas protégé par ailleurs. Heureusement, la plupart des sites utilisent aujourd'hui HTTPS, qui chiffre au niveau de l'application. Mais méfie-toi aussi des faux points d'accès qui portent le nom du café.</div>
+<div class="reallife"><b>🏡 Chez toi</b><br>Dans l'interface de ta box, vérifie le mode de sécurité : WPA2 (AES) au minimum, WPA3 ou « WPA2/WPA3 » si c'est proposé. Choisis un mot de passe long. Et si un vieil appareil n'accepte que WEP, ce n'est pas une raison pour baisser la sécurité de tout le réseau : il est temps de le remplacer.</div>
 
 <h3>Récapitulatif du chapitre</h3>
 <table class="cmp">
-<tr><th>Notion</th><th>En une phrase</th></tr>
-<tr><td>VLAN</td><td>un réseau local logique : un domaine de broadcast, un sous-réseau IP</td></tr>
-<tr><td>Port d'accès</td><td>un seul VLAN, trames sans étiquette, l'appareil branché n'en sait rien</td></tr>
-<tr><td>Trunk</td><td>plusieurs VLAN sur un câble, chaque trame étiquetée</td></tr>
-<tr><td>802.1Q</td><td>étiquette de 4 octets, dont le VID sur 12 bits (VLAN 1 à 4094)</td></tr>
-<tr><td>VLAN natif</td><td>circule sans étiquette sur le trunk ; à changer pour un VLAN inutilisé</td></tr>
-<tr><td>Routage inter-VLAN</td><td>router-on-a-stick (sous-interfaces) ou switch de niveau 3 (SVI)</td></tr>
+<tr><th></th><th>Cuivre</th><th>Fibre</th><th>Wi‑Fi</th></tr>
+<tr><td>Signal</td><td>électrique</td><td>lumière</td><td>ondes radio</td></tr>
+<tr><td>Distance</td><td>100 m</td><td>centaines de m (multimode) à dizaines de km (monomode)</td><td>quelques dizaines de m</td></tr>
+<tr><td>Débit courant</td><td>1 à 10 Gbit/s</td><td>10 Gbit/s et plus</td><td>quelques centaines de Mbit/s réels, partagés</td></tr>
+<tr><td>Point fort</td><td>bon marché, simple</td><td>distance, insensible aux perturbations</td><td>mobilité</td></tr>
+<tr><td>Point faible</td><td>distance, perturbations</td><td>coût, fragilité</td><td>support partagé, sécurité à soigner</td></tr>
 </table>
 <div class="keypoint"><b>À retenir</b><ul>
-<li>Les VLAN découpent logiquement un réseau sans changer le câblage : moins de broadcasts, plus de sécurité, une organisation souple.</li>
-<li>Passer d'un VLAN à l'autre exige un routage, et c'est là qu'on filtre.</li>
-<li>Bonnes pratiques : pas d'utilisateurs dans le VLAN 1, VLAN natif inutilisé, ports libres désactivés, trunks configurés en dur.</li></ul></div>
+<li>La couche 1 transporte des bits sous forme de signaux. Bande passante, débit réel et latence sont trois choses différentes.</li>
+<li>Cuivre : paires torsadées, RJ45, Cat5e / Cat6 / Cat6a, 100 m max, auto MDI-X.</li>
+<li>Fibre : multimode pour le court, monomode pour le long.</li>
+<li>Wi‑Fi : point d'accès et SSID, Wi‑Fi 4/5/6, bandes 2,4 / 5 / 6 GHz, canaux 1-6-11, CSMA/CA.</li>
+<li>Sécurité : jamais WEP, au moins WPA2 avec un mot de passe solide, WPA3 si possible.</li></ul></div>
 <div data-quiz></div>`, quiz: quizFr },
   ],
   en: [
     {
-      id: 'why', title: 'The problem: one big flat network', html: () => `
-<p class="lead">Picture a small company of 80 people. At first, someone plugged all the computers into switches linked together, with a single IP network, say <code>192.168.1.0/24</code>. It works. Everyone can see everyone, everyone has the Internet. So what's the problem?</p>
-<p>There are three, and they grow with the size of the network.</p>
+      id: 'layer1', title: 'The physical layer: from bits to signals', html: () => `
+<p class="lead">Since the start of this course we've talked about addresses, frames and packets. But deep down, on the cable, there are no addresses and no packets: there is only electricity, light or radio waves. This chapter goes all the way down the stack, to <b>layer 1</b>, the physical layer.</p>
+<p>Its role fits in one sentence: <b>turn a sequence of bits into a signal that can travel, and turn that signal back into bits on arrival</b>. It doesn't know what a MAC address is, let alone an IP address. It receives 0s and 1s from layer 2 and sends them, that's all. But to do that it has to define everything: the shape of the plugs, the type of cable, the voltages, the colours of light, the radio frequencies, the speed.</p>
+${diagMedia({ cu: 'Copper (RJ45)', cuD: 'electrical pulses', cuR: 'up to 100 m', fo: 'Optical fibre', foD: 'pulses of light', foR: 'up to tens of km', wifi: 'Wi‑Fi', wifiD: 'radio waves', wifiR: 'a few dozen m' })}
+<p>There are three big families of media, and we'll look at them one by one in this chapter: <b>copper</b> (the classic network cable), <b>optical fibre</b> and <b>wireless</b>. The simulator sums all this up as “a cable” that always works: that's deliberate, so we can focus on the layers above. In real life, most network faults start here: a damaged cable, a badly crimped plug, a saturated Wi‑Fi.</p>
 
-<h3>1. A single broadcast domain</h3>
-<p>Remember: when a switch receives a <b>broadcast</b> frame (destination address <code>FF:FF:FF:FF:FF:FF</code>), it copies it out of <b>all</b> its other ports. If several switches are linked, each does the same. Only a <b>router</b> stops a broadcast: it never passes it from one network to another. The set of machines reached by a broadcast is called a <b>broadcast domain</b>. In our company there is only one, and it contains everybody.</p>
-${diagFlat({ names: ['Acct', 'Acct', 'Mgmt', 'Tech', 'Tech', 'Guest'], src: 'sender', title: 'A single network: one PC\'s ARP request reaches every machine', caption: 'Every machine must receive the frame, read it, and notice it isn\'t for them.' })}
-<p>And broadcasts are frequent: every ARP request (“who has 192.168.1.42?”), every DHCP request, and many service announcements send them. Every machine in the domain has to receive the frame, examine it and drop it if it isn't concerned. With 10 machines, that's negligible. With 500, it starts to create constant noise on every cable, and an incident (a network card going haywire, a loop, more on that in the next chapter) hits absolutely everyone at once.</p>
+<h3>Encoding a bit: subtler than it looks</h3>
+<p>The simplest idea would be: a high voltage for 1, a low voltage for 0. That's the principle, and the diagram shows it for the sequence <code>10110001</code>.</p>
+${diagSignal({ high: 'high voltage', low: 'low voltage', zeros: 'three 0s: the signal stays flat', zeros2: 'Exactly how many 0s? The receiver must count with a perfectly tuned clock.' })}
+<p>The problem shows up as soon as there's a long run of identical bits: the signal stays flat. The receiver then has to guess how many bits went by, relying on its own clock. If the two clocks drift even slightly, it counts one bit too many or too few, and the whole frame is wrong. Real encodings solve this by guaranteeing <b>regular transitions</b> in the signal, which the receiver uses as markers to stay synchronised. 10 Mbit/s Ethernet (10BASE-T, which most network cards can still speak), for example, uses <b>Manchester</b> encoding, where each bit is represented by a change of level in the middle of its time slot (rising or falling).</p>
+<p>The faster you go, the cleverer the encodings get: instead of two levels, several are used, to carry several bits in each “symbol” sent. On fibre, it's done with light. In Wi‑Fi, the amplitude and phase of a radio wave are changed. You don't need to know these encodings by heart: just remember that there is always a <b>convention</b> between sender and receiver, defined by the standard, and that it sets the maximum speed.</p>
 
-<h3>2. Security</h3>
-<p>In a flat network, a visitor's laptop is in the same network as the payroll server. It can reach it directly, without going through any checkpoint: traffic goes from switch to switch without ever crossing a router, so without ever going through a firewall. It also receives every broadcast, which gives it a nice list of the machines present. And some attacks, like ARP spoofing (pretending to be the gateway by answering in its place), only work between machines on the same local network.</p>
-
-<h3>3. Organisation</h3>
-<p>We'd like to apply rules per group: “accounting can reach the payroll server, technicians can't”, “guests only get the Internet”. For that, each group needs its own IP network, so traffic between them can be filtered. But people aren't arranged by floor according to their department: one accountant works on the 1st floor, another on the 2nd, and the meeting room hosts everyone.</p>
-
-<h3>The “old-school” solution</h3>
-<p>Before VLANs, the answer was physical: one switch per group, and a router between groups. That's exactly what you know how to do in the simulator: two networks, two switches, a router in the middle. It works perfectly, but:</p>
+<h3>Bandwidth, real throughput and latency</h3>
+<p>Three words come up all the time, and they're easy to mix up.</p>
+${diagPipe({ src: 'Sender', dst: 'Receiver', bw: 'bandwidth', thr: 'real throughput: what actually gets through', lat: 'latency: the time to travel from one end to the other', note: 'A pipe can be very wide (high throughput) and very long (high latency) at the same time.' })}
 <ul>
-<li>you have to buy a switch per group and per floor, even if there are only three people from that group on that floor;</li>
-<li>you have to run one cable per group between floors;</li>
-<li>when someone changes department, someone has to go to the wiring closet and move their cable from one switch to another.</li>
+<li><b>Bandwidth</b> (or theoretical rate): the maximum capacity of the link, in bits per second. A “Gigabit” port has a bandwidth of 1 Gbit/s.</li>
+<li><b>Real throughput</b>: what you actually get. It's always lower, because some of the bits are used by headers (Ethernet, IP, TCP), because the link is shared, and because the slowest device on the path sets the limit. On a Gigabit link, a file transfer usually tops out around 940 Mbit/s.</li>
+<li><b>Latency</b>: the time a bit takes to get from one end to the other. It's measured in milliseconds. It's what you see in the “time” (<code>time=</code>) shown by a <code>ping</code> (which actually measures the round trip).</li>
 </ul>
-<p>What we want is to keep the same hardware and the same cabling, but <b>logically split</b> the network into several broadcast domains. That's exactly what VLANs do, and it's the subject of this chapter.</p>
-<div class="keypoint"><b>Key points</b><ul>
-<li>A switch spreads broadcasts everywhere; only a router stops them. A broadcast domain = everything a broadcast reaches.</li>
-<li>A big flat network has three problems: too many broadcasts, no security separation, no way to filter per group.</li>
-<li>Separating physically (one switch per group + a router) works, but is expensive and inflexible.</li></ul></div>` },
-    {
-      id: 'vlan', title: 'The VLAN: several networks on one switch', html: () => `
-<p>A <b>VLAN</b> (Virtual LAN) is a group of switch ports that together form a separate local network. You configure the switch by telling it, for example: “ports 1 to 12 are in VLAN 10, ports 13 to 24 in VLAN 20”. From then on it behaves like <b>two separate switches</b> sharing the same box.</p>
-${diagVlan({ sw: 'Switch', c1: 'Acct-1', c2: 'Acct-2', g1: 'Guest-1', g2: 'Guest-2', compta: 'Accounting', guests: 'Guests', one: 'One physical switch, two networks completely unaware of each other' })}
-<p>In practice, what changes in the way the switch works?</p>
-<ul>
-<li><b>Broadcasts stay in their VLAN.</b> A broadcast received on a VLAN 10 port is only copied to the other VLAN 10 ports. Each VLAN is a distinct broadcast domain.</li>
-<li><b>The MAC table is separated per VLAN.</b> The switch learns “this MAC address, on this port, in this VLAN”. When a frame arrives from VLAN 20, it only looks up the destination among VLAN 20 addresses.</li>
-<li><b>No frame goes from one VLAN to another.</b> Even if a guest knows the MAC address of the accounting PC and sends it a frame directly, the switch won't send it out of a VLAN 10 port. As far as it's concerned, that address simply doesn't exist in VLAN 20.</li>
-</ul>
-<div class="analogy"><b>🏢 Movable partitions</b><br>A big open-plan office split into rooms with partitions: same building, same power, but you no longer hear one room from the next. And the partitions can be moved without rebuilding walls: moving a port to another VLAN is one line of configuration, not a cable move.</div>
-
-<h3>One VLAN = one IP subnet</h3>
-<p>Since each VLAN is a separate local network, it's usually given its <b>own IP subnet</b>. That's the rule to follow almost every time: one VLAN, one subnet, one broadcast domain. For example:</p>
-<table class="cmp">
-<tr><th>VLAN</th><th>Name</th><th>Subnet</th><th>Gateway</th></tr>
-<tr><td>10</td><td>Accounting</td><td><code>192.168.10.0/24</code></td><td><code>192.168.10.1</code></td></tr>
-<tr><td>20</td><td>Guests</td><td><code>192.168.20.0/24</code></td><td><code>192.168.20.1</code></td></tr>
-</table>
-<p>Matching the VLAN number with the third byte of the address, as here, isn't mandatory, but it's a very handy habit: when you see <code>192.168.20.37</code>, you immediately know it's a guest.</p>
-
-<h3>Access ports</h3>
-<p>A port connected to an end device (PC, printer, phone) is configured as an <b>access port</b>. It belongs to <b>a single VLAN</b>. Frames travel through it normally, with no VLAN information at all: the PC doesn't even know VLANs exist. It's the switch that knows “everything arriving on port 3 belongs to VLAN 10”, and that will only send VLAN 10 frames out of that port.</p>
-<p>To give you an idea, here's what this configuration looks like on a Cisco switch (other brands have different commands but the same logic):</p>
-<table class="cmp">
-<tr><th>Command</th><th>What it does</th></tr>
-<tr><td><code>vlan 10</code> then <code>name Accounting</code></td><td>creates VLAN 10 and names it</td></tr>
-<tr><td><code>interface fa0/3</code></td><td>selects port 3</td></tr>
-<tr><td><code>switchport mode access</code></td><td>makes it an access port</td></tr>
-<tr><td><code>switchport access vlan 10</code></td><td>puts it in VLAN 10</td></tr>
-</table>
-<p>By default, on most switches, <b>all ports are in VLAN 1</b>. That's why a brand-new switch, straight out of the box, behaves like one big network: everyone is in the same VLAN.</p>
-
-<h3>Let's follow a frame</h3>
+<div class="warn"><b>The bits-versus-bytes trap</b><br>Network rates are expressed in <b>bits</b> per second (Mbit/s, small b), file sizes in <b>bytes</b> (MB, GB). One byte = 8 bits. A 100 Mbit/s download therefore moves about 12.5 MB per second, not 100.</div>
+<p><b>Worked example.</b> You download a 2 GB game over a 1 Gbit/s fibre line.</p>
 <ol class="steps">
-<li>Acct-1 (<code>192.168.10.11</code>) wants to reach Acct-2 (<code>192.168.10.12</code>). It doesn't know its MAC address: it sends a broadcast ARP request.</li>
-<li>The switch receives it on a VLAN 10 port. It records Acct-1's MAC in its table, <b>for VLAN 10</b>.</li>
-<li>It copies the broadcast out of the other VLAN 10 ports only. The guests never see it.</li>
-<li>Acct-2 replies. The rest is identical to what you already know, but it all happens inside VLAN 10.</li>
+<li>Convert the size to bits: 2 GB × 8 = 16 Gbit.</li>
+<li>Theoretical time: 16 Gbit ÷ 1 Gbit/s = 16 seconds.</li>
+<li>With a real throughput of 900 Mbit/s: 16,000 ÷ 900 ≈ 18 seconds. Over Wi‑Fi at a real 300 Mbit/s: 16,000 ÷ 300 ≈ 53 seconds.</li>
 </ol>
-<div class="warn"><b>Classic trap</b><br>Changing a port's VLAN without changing the IP address of the PC plugged into it: the PC ends up in a VLAN whose subnet it doesn't have, and nothing works any more (no ARP reply from the gateway, no suitable DHCP). VLANs and IP addressing always go together.</div>
+<p><b>And latency?</b> Light in a fibre (and the signal in a copper cable) travels at about 200,000 km/s, that is <b>1 ms every 200 km</b>. Paris to New York is about 5,800 km as the crow flies: at least 29 ms one way, so 58 ms for a round trip, even with an infinitely wide link. In reality you measure more like 70 to 80 ms, because cables don't run in a straight line and each router crossed adds a little waiting. That's why a faster plan doesn't lower your ping.</p>
 <div class="keypoint"><b>Key points</b><ul>
-<li>A VLAN splits a switch into several independent local networks: broadcasts, MAC table and traffic stay within their VLAN.</li>
-<li>One VLAN = one IP subnet = one broadcast domain.</li>
-<li>An access port belongs to a single VLAN, and the connected device knows nothing about it. By default, everything is in VLAN 1.</li></ul></div>` },
+<li>Layer 1 turns bits into signals (electrical, light, radio) and back. It ignores addresses.</li>
+<li>An encoding guarantees regular transitions so the receiver stays synchronised.</li>
+<li>Bandwidth = capacity, real throughput = what gets through, latency = travel time. Rates in bits, files in bytes: a factor of 8.</li></ul></div>
+<div data-quiz></div>`, quiz: quizBitsEn },
     {
-      id: 'trunk', title: 'Trunks and the 802.1Q tag', html: () => `
-<p>A VLAN on a single switch is fine. But our accounting team is spread over two floors, each with its own switch. How do we get Acct-1, on the 1st floor, and Acct-3, on the 2nd, into the same VLAN?</p>
-<p>First idea: link the two switches with one cable plugged into a VLAN 10 port, and another cable for VLAN 20. That works, but with 8 VLANs you need 8 cables between each pair of switches, and 8 wasted ports on each side. We do it differently: a single cable that carries <b>all the VLANs</b> at once. That's a <b>trunk</b> link.</p>
+      id: 'cables', title: 'Copper: twisted pairs and RJ45', html: () => `
+<p>The cable you plug between your computer and your box, or between a PC and a wall socket at the office, is called a <b>twisted-pair</b> cable. It's by far the most common medium in local networks. Let's open it up.</p>
+${diagRj45({ pairs: '4 pairs of copper wires, twisted', plug: 'RJ45 plug: 8 contacts', std: 'Colour order per the T568B standard', twist: 'Each pair is wound around itself' })}
+<p>Inside there are <b>8 copper wires</b>, grouped into <b>4 coloured pairs</b> (orange, green, blue, brown), each coloured wire paired with a white wire striped in the same colour. At the end, the plug is called <b>RJ45</b> (its exact technical name is 8P8C, but everyone says RJ45). The order of the wires in the plug is set by a standard, very often <b>T568B</b> (there's also T568A, which swaps the orange and green pairs).</p>
 
-<h3>The problem to solve</h3>
-<p>If frames from every VLAN go over the same cable, the switch at the other end must be able to tell which VLAN each one belongs to. A normal Ethernet frame contains no such information. The solution: on a trunk, a small <b>tag</b> carrying the VLAN number is added to each frame. The standard that defines this tag is called <b>IEEE 802.1Q</b> (often “dot1Q”).</p>
-${diagTrunk({ sw1: 'Floor 1 switch', sw2: 'Floor 2 switch', s1: 'normal frame', s3: 'tag removed', trunk: 'Trunk link: all VLANs', caption: 'A talks to C: the tag only exists on the trunk. The PCs never see it.' })}
+<h3>Why twist the wires?</h3>
+<p>A cable carrying an electrical signal behaves a bit like an antenna: it picks up the electromagnetic fields around it (a motor, a fluorescent light, a power cable running alongside) and emits some itself. This <b>electromagnetic interference</b> (EMI) distorts the signal. There's also <b>crosstalk</b>: one pair “bleeding” onto its neighbour in the same cable.</p>
+<p>The trick: on each pair, the signal is sent on both wires at once, but inverted (one positive, the other negative). The receiver looks at the <b>difference</b> between the two. Outside interference hits both wires the same way, since they're wound around each other: it's added to both, and vanishes when the difference is taken. The tighter and more regular the twist, the better the protection. For very noisy environments (factories), a metal <b>shield</b> is added around the pairs (FTP, STP cables). Unshielded cables are called UTP.</p>
+
+<h3>Categories</h3>
+<p>Not all twisted-pair cables are equal. They're classified into <b>categories</b> according to the maximum frequency they support, and therefore the rate they allow.</p>
+<table class="cmp">
+<tr><th>Category</th><th>Frequency</th><th>Typical rate over 100 m</th><th>Use</th></tr>
+<tr><td><b>Cat5e</b></td><td>100 MHz</td><td>1 Gbit/s</td><td>Still very common, enough at home</td></tr>
+<tr><td><b>Cat6</b></td><td>250 MHz</td><td>1 Gbit/s (10 Gbit/s up to about 55 m)</td><td>Standard for recent installations</td></tr>
+<tr><td><b>Cat6a</b></td><td>500 MHz</td><td>10 Gbit/s</td><td>New offices, links to servers</td></tr>
+</table>
+<p class="small">Older categories (Cat3, Cat5) are no longer installed. Higher categories also exist (Cat7, Cat8), for specific uses in server rooms.</p>
+<p>A Cat6 cable plugged into a 100 Mbit/s network card won't do better than 100 Mbit/s: as always, the slowest element sets the rate. And a good cable that's badly crimped or crushed under a desk leg loses its qualities.</p>
+
+<h3>The 100-metre limit</h3>
+<p>The electrical signal weakens with distance (this is called <b>attenuation</b>) and gets distorted. The copper Ethernet standard guarantees operation up to <b>100 m</b> between two active devices. Beyond that, you need a switch in between, or you move to fibre.</p>
+${diag100m({ sw: 'Switch', panel: 'Patch panel', wall: 'Socket', patch: 'patch cord ≤ 5 m', fixed: 'fixed cable in the walls ≤ 90 m', patch2: 'patch cord ≤ 5 m', total: 'Total channel length: 100 m maximum' })}
+<p>In a building, cabling is usually done like this: a fixed cable of at most <b>90 m</b> runs through the walls, from the patch panel (in the wiring closet) to the wall socket. A short patch cord is added at each end. The total must not exceed 100 m.</p>
+
+<h3>Straight-through, crossover and auto MDI-X</h3>
+<p>In Fast Ethernet (100 Mbit/s), only two pairs are used: one to transmit, one to receive. A PC transmits on pins 1 and 2 and receives on 3 and 6. A switch does the opposite. With a <b>straight-through</b> cable (same wire order at both ends), the PC's transmit lands on the switch's receive.</p>
+${diagCross({ straight: 'Straight-through cable', straightD: 'devices of different types', cross: 'Crossover cable', crossD: 'devices of the same type' })}
+<p>But if you connect <b>two PCs</b> (or two switches), both transmit on 1-2 and listen on 3-6: transmit against transmit, nothing gets through. You then needed a <b>crossover</b> cable, which swaps the pairs. For years, technicians kept both kinds of cable in their bag.</p>
+<p>Today that's almost over thanks to <b>auto MDI-X</b>: the network card detects on its own which side the signal is coming from and swaps transmit and receive if needed. Almost all recent hardware does this, so a straight-through cable works everywhere. In Gigabit, all four pairs are used in both directions at once, and the question no longer arises in the same way. It's still worth knowing the difference: you'll meet it in courses, exams, and on old hardware.</p>
+<div class="reallife"><b>🏡 At home</b><br>Look at the small LEDs next to the network port on your box or PC: usually one light means the link is up, and blinking means there's traffic. No light at all? That's a layer 1 problem: cable unplugged, damaged or not pushed all the way in.</div>
+<div class="keypoint"><b>Key points</b><ul>
+<li>4 twisted pairs, 8-contact RJ45 plug. Twisting and differential transmission protect against interference.</li>
+<li>Cat5e: 1 Gbit/s. Cat6: 1 Gbit/s (10 Gbit/s over short distances). Cat6a: 10 Gbit/s over 100 m.</li>
+<li>100 m maximum between two active devices (90 m of fixed cable + patch cords).</li>
+<li>Straight-through between different types, crossover between identical types, but auto MDI-X makes the question nearly obsolete.</li></ul></div>` },
+    {
+      id: 'fiber', title: 'Optical fibre', html: () => `
+<p>When you need to go further than 100 m, faster, or through an electrically hostile environment, you switch to <b>optical fibre</b>. No more electricity here: bits travel as <b>pulses of light</b> in a glass thread thinner than a hair.</p>
+
+<h3>How light stays in the thread</h3>
+<p>A fibre is made of two layers of glass: in the centre, the <b>core</b>, where light travels, and around it the <b>cladding</b>, a slightly different glass. The difference between the two means that light hitting the boundary at a grazing angle is completely sent back into the core: this is <b>total internal reflection</b>. Light thus bounces along the whole thread, even around bends (not too tight: a fibre bent sharply leaks light, or breaks). The whole thing is protected by a plastic coating.</p>
+<p>At one end, a transmitter (an LED or a laser) switches the light on and off very fast, or varies its intensity. At the other end, a photodiode turns the received light into an electrical signal. A link usually needs <b>two fibres</b>: one for each direction.</p>
+${diagFiber({ mm: 'Multimode: wide core (50 or 62.5 µm)', mmD: 'light follows several paths of different lengths: it spreads out', sm: 'Single-mode: very thin core (about 9 µm)', smD: 'a single path, almost straight: very long distances', core: 'core', clad: 'cladding' })}
+
+<h3>Multimode and single-mode</h3>
+<p>There are two big families, and the difference comes down to the size of the core.</p>
+<ul>
+<li><b>Multimode fibre</b> has a relatively wide core. Light can take several paths (several “modes”) through it: some rays go almost straight, others bounce a lot and so travel further. Result: a pulse of light spreads out over distance, and after a while neighbouring pulses blur together. It's used over short distances, a few hundred metres: inside a building, in a server room. The transmitters are cheaper.</li>
+<li><b>Single-mode fibre</b> has a core so thin that light has practically only one possible path. The pulse stays sharp over very long distances: from a few kilometres to several tens of kilometres without a repeater. It needs a laser, which is more precise and more expensive. It's what operators use, along with links between distant buildings and the fibre that reaches your home.</li>
+</ul>
+<table class="cmp">
+<tr><th></th><th>Multimode</th><th>Single-mode</th></tr>
+<tr><td>Core</td><td>50 or 62.5 µm</td><td>about 9 µm</td></tr>
+<tr><td>Light source</td><td>LED or simple laser</td><td>laser</td></tr>
+<tr><td>Typical distance</td><td>a few hundred metres</td><td>up to tens of km</td></tr>
+<tr><td>Use</td><td>inside a building, server room</td><td>between buildings, operators, fibre to the home</td></tr>
+</table>
+
+<h3>Why fibre?</h3>
+<table class="cmp">
+<tr><th>Criterion</th><th>Fibre</th><th>Copper</th></tr>
+<tr><td>Distance</td><td class="ok">km, even tens of km</td><td class="ko">100 m</td></tr>
+<tr><td>Electromagnetic interference</td><td class="ok">completely immune (it's light)</td><td class="ko">sensitive, hence twisting and shielding</td></tr>
+<tr><td>Link between two buildings</td><td class="ok">electrically isolating (no current, no lightning risk)</td><td class="ko">risk of potential differences</td></tr>
+<tr><td>Rate</td><td class="ok">very high, and upgradable by changing the transmitters</td><td>up to 10 Gbit/s in everyday use</td></tr>
+<tr><td>Cost, installation</td><td class="ko">delicate connectors, specialised splicing, pricier equipment</td><td class="ok">cheap, easy to crimp</td></tr>
+<tr><td>Fragility</td><td class="ko">doesn't like tight bends</td><td class="ok">robust</td></tr>
+</table>
+<p>One important point: a switch usually has RJ45 ports for copper, and sometimes slots for small removable modules, <b>SFPs</b>, which convert the electrical signal into light. You choose the module according to the fibre type and the distance. That's how two switches in different buildings are linked.</p>
+<div class="warn"><b>Never look into a fibre</b><br>The lasers used are often invisible (infrared) but can damage your eyes. A fibre that looks “off” may well be lit.</div>
+<div class="reallife"><b>🏡 Fibre at home</b><br>The optical fibre that reaches your home (FTTH, “fibre to the home”) is single-mode fibre. It ends at a small box on the wall (the optical outlet), then a fibre cord runs to your box, which converts the light into electrical signals for your local network. Behind the box, everything is copper or Wi‑Fi again.</div>
+<div class="keypoint"><b>Key points</b><ul>
+<li>Fibre carries light in a glass core, guided by total internal reflection. Two fibres per link, one per direction.</li>
+<li>Multimode: wide core, short distances, cheaper. Single-mode: thin core, laser, long distances.</li>
+<li>Advantages: distance, rate, immunity to interference, electrical isolation. Drawbacks: cost and fragility.</li></ul></div>` },
+    {
+      id: 'wifi', title: 'Wi‑Fi: standards, bands and channels', html: () => `
+<p>Wi‑Fi is a local network like any other, except the cable is replaced by <b>radio waves</b>. From the point of view of the layers above, nothing changes: devices have a MAC address and an IP address, they do ARP and DHCP, just as on a cable. What changes is everything that happens at layers 1 and 2: the medium is shared, invisible and open to anyone in range.</p>
+
+<h3>The access point and the SSID</h3>
+${diagWifi({ ap: 'Access point', ssid: 'SSID = the network name, e.g. “Home-5G”', same: 'same local network' })}
+<p>The <b>access point</b> (AP) is the device that broadcasts the Wi‑Fi. It acts as a <b>wireless switch</b>: it connects wireless devices to each other and to the wired network, in the same local network. It doesn't route: a PC on Wi‑Fi and a PC plugged into the same box are in the same IP subnet. In a home box, the access point is simply built in next to the router and the small switch.</p>
+<p>Each Wi‑Fi network has a name, the <b>SSID</b>: it's what appears in the list when you look for a network. The access point announces it several times a second in small frames called <b>beacons</b>. To join the network, your device <b>associates</b> with the access point, then authenticates (with the password, more on that in the next lesson). In a company, several access points broadcast the same SSID: your laptop moves from one to the next as you walk around, which is called <b>roaming</b>.</p>
+
+<h3>The standards: 802.11 and the names “Wi‑Fi 4, 5, 6”</h3>
+<p>Wi‑Fi is defined by the <b>IEEE 802.11</b> family of standards (Ethernet is 802.3). Each generation added a letter, and since nobody could keep track, the industry gave them simpler numbers.</p>
+<table class="cmp">
+<tr><th>Standard</th><th>Marketing name</th><th>Year</th><th>Bands</th><th>Max theoretical rate</th></tr>
+<tr><td>802.11n</td><td><b>Wi‑Fi 4</b></td><td>2009</td><td>2.4 and 5 GHz</td><td>600 Mbit/s</td></tr>
+<tr><td>802.11ac</td><td><b>Wi‑Fi 5</b></td><td>2013</td><td>5 GHz</td><td>several Gbit/s</td></tr>
+<tr><td>802.11ax</td><td><b>Wi‑Fi 6</b> / <b>6E</b></td><td>2019 / 2020</td><td>2.4 and 5 GHz (+ 6 GHz for 6E)</td><td>about 9.6 Gbit/s</td></tr>
+</table>
+<p class="small">Older standards (802.11b, a, g) are no longer sold. The next generation, 802.11be, is called Wi‑Fi 7.</p>
+<p>Careful, these rates are theoretical: they assume the best conditions, several antennas on each side and a single device right next to the access point. Real throughput is often <b>two to three times lower</b>, and it's shared between all devices. Each generation's progress is less about peak rate than about the ability to serve <b>many devices at once</b>, which is the main goal of Wi‑Fi 6.</p>
+
+<h3>Frequency bands</h3>
+<p>Wi‑Fi uses three radio frequency bands that are free to use (no licence), always with the same trade-off: <b>the higher the frequency, the higher the possible rate, but the shorter the range and the worse it goes through walls</b>.</p>
+<ul>
+<li><b>2.4 GHz</b>: good range, goes through walls well, but little room (only 3 non-overlapping channels) and very crowded: neighbours' Wi‑Fi, Bluetooth, and even microwave ovens, which heat water at this frequency.</li>
+<li><b>5 GHz</b>: many more channels, so fewer traffic jams and more throughput, but shorter range.</li>
+<li><b>6 GHz</b> (Wi‑Fi 6E and 7): a brand-new band, very wide and still lightly used, but with the shortest range.</li>
+</ul>
+
+<h3>Channels</h3>
+<p>Each band is divided into <b>channels</b>. An access point transmits on a given channel. At 2.4 GHz there are 13 channels in Europe, spaced 5 MHz apart, but each channel is about <b>20 MHz wide</b>: a channel therefore spills over onto its neighbours.</p>
+${diagChannels({ caption: '2.4 GHz band: each channel spills onto its neighbours. Only 1, 6 and 11 don\'t overlap.' })}
+<p>Two access points on overlapping channels interfere with each other, which is even worse than sharing the same channel. The classic rule is therefore to use channels <b>1, 6 and 11</b>. At 5 GHz there are around twenty non-overlapping 20 MHz channels (the exact number depends on the country), and several can even be bonded together (40, 80, 160 MHz) to go faster: that's a large part of Wi‑Fi 5's gain.</p>
+
+<h3>Sharing the medium: CSMA/CA</h3>
+<p>Here is the big difference from a switch. On a modern cable, each device has its own link to the switch, and it can send and receive at the same time (full duplex). In Wi‑Fi, <b>all the devices on a channel share the same “air”</b>. If two devices transmit at once, their signals mix and both frames are lost. So they must <b>take turns</b>.</p>
+<p>Wi‑Fi uses a method called <b>CSMA/CA</b> (carrier sense multiple access with collision avoidance). In broad strokes:</p>
+${diagCsma({ air: 'Channel', busy: 'busy', wait: 'random wait', data: 'data frame', time: 'time', s1: '1. listen', s2: '2. wait', s3: '3. talk', s4: '4. ack', note: 'If the ACK doesn\'t arrive, the sender assumes a collision and tries again, with a longer wait.' })}
 <ol class="steps">
-<li>A (VLAN 10) sends a normal, untagged frame on its access port.</li>
-<li>The floor 1 switch has to send it over the trunk. It <b>adds tag 10</b> before sending it.</li>
-<li>The floor 2 switch reads the tag: VLAN 10. It <b>removes</b> it and delivers the frame, normal again, only on VLAN 10 ports, so to C. D, in VLAN 20, never sees it.</li>
+<li>The device <b>listens</b> to the channel. If someone is talking, it waits until they're done.</li>
+<li>When the channel becomes free, it waits a short fixed delay, then a <b>random delay</b>. This randomness is the key: if two devices were waiting for the same thing, they won't start at exactly the same moment.</li>
+<li>If the channel is still free at the end of its wait, it <b>transmits</b> its frame.</li>
+<li>The recipient sends back an <b>acknowledgement</b> (ACK). No ACK? The sender considers the frame lost and tries again.</li>
 </ol>
-
-<h3>What the 802.1Q tag contains</h3>
-<p>The tag is <b>4 bytes</b> long. It's inserted into the frame right after the source MAC address, before the Type field.</p>
-${diagTag({ data: 'Data', bytes: 'B', frame: 'Tagged Ethernet frame (sizes in bytes)', vid: 'VID: VLAN number', vidD: '12 bits → VLAN 1 to 4094', caption: 'The frame grows by 4 bytes, and the FCS is recomputed.' })}
-<ul>
-<li><b>TPID</b> (16 bits): always the value <code>0x8100</code>. It sits exactly where the Type field normally is. Reading it, the switch knows: “careful, this is a tagged frame, the real Type comes 4 bytes later”.</li>
-<li><b>PCP</b> (3 bits): a priority from 0 to 7, used for quality of service (for example to let voice over IP go ahead of a download).</li>
-<li><b>DEI</b> (1 bit): says whether the frame may be dropped first when there's congestion.</li>
-<li><b>VID</b> (12 bits): the <b>VLAN number</b>. That's the field we care about.</li>
-</ul>
-<p><b>How many VLANs are possible?</b> Let's work it out: 12 bits give 2¹² = <b>4096</b> values, from 0 to 4095. The two extremes are reserved (0 means “no VLAN, just a priority”, 4095 is reserved by the standard). That leaves VLANs <b>1 to 4094</b>. Plenty for a company.</p>
-<p>Since 4 bytes are added, the frame gets bigger: its maximum size goes from 1518 to 1522 bytes. And since the content has changed, the switch has to recompute the <b>FCS</b>, the check code at the end of the frame.</p>
-
-<h3>The native VLAN, briefly</h3>
-<p>On a trunk there's one exception: <b>one</b> VLAN whose frames travel <b>untagged</b>. That's the <b>native VLAN</b> (VLAN 1 by default). Any frame received without a tag on a trunk is considered to belong to the native VLAN. Originally this was for compatibility with equipment that didn't understand tags.</p>
-<p>Two rules to remember: the native VLAN must be <b>the same at both ends</b> of the trunk (otherwise untagged frames change VLAN as they cross the link, and two networks that should be separate get mixed), and for security reasons it's usually replaced with an <b>unused</b> VLAN. We'll see why in the last lesson.</p>
-
-<h3>Configuring a trunk</h3>
-<table class="cmp">
-<tr><th>Command (Cisco)</th><th>What it does</th></tr>
-<tr><td><code>interface gi0/1</code></td><td>selects the port linking the two switches</td></tr>
-<tr><td><code>switchport mode trunk</code></td><td>makes it an 802.1Q trunk (on some models that also support the old ISL, you must first enter <code>switchport trunk encapsulation dot1q</code>)</td></tr>
-<tr><td><code>switchport trunk native vlan 999</code></td><td>changes the native VLAN</td></tr>
-<tr><td><code>switchport trunk allowed vlan 10,20,30</code></td><td>limits which VLANs may cross</td></tr>
-</table>
-<p>A trunk doesn't necessarily link two switches. It's also used towards a router (next lesson), towards a server that must be present in several VLANs, or towards a <b>Wi‑Fi access point</b>: a single access point can broadcast the SSID “Staff”, tied to VLAN 10, and the SSID “Guests”, tied to VLAN 40. It tags each frame according to the SSID it arrived through.</p>
+<p>Why “avoid” collisions instead of detecting them, as old Ethernet did on a shared cable? Because a transmitting antenna is “deafened” by its own signal: it can't hear another, more distant device at the same time. It only finds out afterwards, thanks to the ACK, whether everything went well.</p>
+<p>Practical consequence: all that listening, waiting and acknowledging reduces the useful throughput. And the more devices there are (and neighbours on the same channel), the longer each one waits. A slow device far from the access point also occupies the air longer to send the same amount of data, and slows everyone down.</p>
+<div class="reallife"><b>🏡 At home</b><br>Your box may show two networks, something like “Home” and “Home-5G”: it's the same access point broadcasting on two bands. Close to the box, prefer 5 GHz (faster). At the other end of the house, 2.4 GHz may get through better. And for a desktop computer or a games console, a cable is still unbeatable: no sharing, no waiting.</div>
+<p class="small">The simulator doesn't support Wi‑Fi: all links there are cables. What you learn there about IP, ARP or DHCP applies unchanged to a Wi‑Fi network, though.</p>
 <div class="keypoint"><b>Key points</b><ul>
-<li>A trunk carries several VLANs over a single cable. Each frame on it carries a 4-byte 802.1Q tag.</li>
-<li>The VLAN number (VID) is 12 bits: VLAN 1 to 4094.</li>
-<li>The tag is added when entering the trunk and removed when leaving: PCs never see it.</li>
-<li>The native VLAN travels untagged on the trunk; it must be identical at both ends.</li></ul></div>` },
+<li>The access point is a wireless switch; the SSID is the network name.</li>
+<li>802.11n = Wi‑Fi 4, 802.11ac = Wi‑Fi 5, 802.11ax = Wi‑Fi 6. Theoretical rates, shared between devices.</li>
+<li>2.4 GHz: range, but crowded (channels 1, 6, 11). 5 and 6 GHz: more channels and throughput, less range.</li>
+<li>The medium is shared: CSMA/CA makes devices take turns, with random waits and acknowledgements.</li></ul></div>` },
     {
-      id: 'intervlan', title: 'Routing between VLANs', html: () => `
-<p>VLANs separate groups, that's their job. But accounting still needs to print on the shared printer, or reach the file server, which is in another VLAN. How do you let two VLANs talk, <b>when you decide to</b>?</p>
-<p>You already know the answer, since chapter 1: two VLANs are two different IP networks, and to go from one network to another you need a <b>router</b>. The PC sees that the destination isn't in its network, it sends the packet to its <b>gateway</b>, and the gateway passes it to the other side. Nothing new in principle. The only question is: where do you put that router, and how do you connect it to the VLANs?</p>
+      id: 'wifisec', title: 'Securing Wi‑Fi, quiz and recap', html: () => `
+<p>With a cable, to eavesdrop on traffic you have to plug in physically: get into the building, find a socket. With Wi‑Fi, the waves go through walls and spill into the street. <b>Anyone in range can pick up every frame</b>, without anyone noticing. The only possible protection is to <b>encrypt</b> what travels through the air, and only let in those who have the right key.</p>
+${diagSec({ wep: 'broken', wpa: 'stopgap', wpa2: 'AES, still widely used', wpa3: 'recommended' })}
 
-<h3>First solution: one router interface per VLAN</h3>
-<p>You can link the router to the switch with one cable per VLAN, each plugged into an access port in the right VLAN. It's simple to understand, but we're back to the cable problem: 10 VLANs, 10 cables, and a router with 10 interfaces. It's only done for 2 or 3 VLANs.</p>
+<h3>WEP: the story of a failure</h3>
+<p>Wi‑Fi's first security protocol was called <b>WEP</b> (Wired Equivalent Privacy). The name was ambitious. The result much less so.</p>
+<p>WEP encrypts each frame with the RC4 algorithm, using the network key combined with a small number that changes with each frame, the <b>initialisation vector</b> (IV). The problem: this IV is only <b>24 bits</b>, about 16 million values. That sounds like a lot, but a busy network sends thousands of frames per second: the same IVs inevitably come back, and quickly. And reusing the same key + IV combination to encrypt two different messages is a serious mistake in cryptography: comparing them reveals things about the content. On top of that, the IV travels in clear, and some values leak information about the key itself.</p>
+<p>As early as 2001, researchers showed how to recover the key by collecting enough frames. The attacks then improved: today, free tools crack a WEP key in <b>a few minutes</b>, however complex it is. A longer password changes nothing, because the design itself is at fault. WEP should be treated as equivalent to an open network.</p>
 
-<h3>Second solution: router-on-a-stick</h3>
-<p>Since a trunk carries every VLAN over a single cable, why not link the router to the switch with a trunk? That's <b>router-on-a-stick</b> (named after the diagram: a router perched at the end of a single cable).</p>
-${diagRoas({ router: 'Router', sw: 'Switch', sub: 'two sub-interfaces, one physical port' })}
-<p>The router's physical interface is split into <b>sub-interfaces</b>, one per VLAN. Each behaves like a full interface, with its own IP address: the VLAN's gateway address.</p>
-<table class="cmp">
-<tr><th>Command (Cisco)</th><th>What it does</th></tr>
-<tr><td><code>interface g0/0.10</code></td><td>creates sub-interface number 10 on port G0/0</td></tr>
-<tr><td><code>encapsulation dot1Q 10</code></td><td>ties it to VLAN 10: it receives frames tagged 10 and tags 10 what it sends</td></tr>
-<tr><td><code>ip address 192.168.10.1 255.255.255.0</code></td><td>gives it VLAN 10's gateway address</td></tr>
-<tr><td><code>interface g0/0.20</code> …</td><td>same for VLAN 20, with <code>192.168.20.1</code></td></tr>
-</table>
-<p class="small">The number after the dot (.10) is free; it's the encapsulation command that actually sets the VLAN. The same number is used to keep things readable.</p>
-<p><b>Let's follow a ping</b> from PC1 (<code>192.168.10.11</code>, VLAN 10) to PC2 (<code>192.168.20.12</code>, VLAN 20):</p>
-<ol class="steps">
-<li>PC1 compares: <code>192.168.20.12</code> isn't in its network <code>192.168.10.0/24</code>. It must go through its gateway <code>192.168.10.1</code>. It does an ARP to find the gateway's MAC, in VLAN 10.</li>
-<li>It sends the packet in a frame addressed to the router's MAC. The switch sends it up the trunk with <b>tag 10</b>.</li>
-<li>The router receives it on <code>g0/0.10</code>. It checks its routing table: <code>192.168.20.0/24</code> is directly connected via <code>g0/0.20</code>.</li>
-<li>It does (if needed) an ARP in VLAN 20 to find PC2's MAC, then sends the frame back down the same cable, with <b>tag 20</b>.</li>
-<li>The switch removes the tag and delivers the frame to PC2. The reply takes the reverse path.</li>
-</ol>
-<p>So the packet crossed the same cable <b>twice</b>: once going up, once coming down. That's router-on-a-stick's limit: all inter-VLAN traffic shares a single link and goes through the router's processor. Perfect for a small organisation, not enough when there's heavy traffic between VLANs.</p>
-
-<h3>Third solution: the layer 3 switch</h3>
-<p>A <b>layer 3 switch</b> (or multilayer switch) is a switch that can also route. You create one virtual interface per VLAN on it, called an <b>SVI</b> (Switch Virtual Interface), which holds the VLAN's gateway address.</p>
-${diagL3({ l3: 'Layer 3 switch', inside: 'routing happens inside the switch' })}
-<table class="cmp">
-<tr><th>Command (Cisco)</th><th>What it does</th></tr>
-<tr><td><code>ip routing</code></td><td>turns on the switch's routing function</td></tr>
-<tr><td><code>interface vlan 10</code></td><td>creates VLAN 10's SVI</td></tr>
-<tr><td><code>ip address 192.168.10.1 255.255.255.0</code></td><td>gives it the gateway address</td></tr>
-</table>
-<p>Routing happens directly inside the switch, in specialised electronic circuits, at port speed. No more shared cable, no more detour. It's the standard solution in medium and large company networks. A router (or firewall) is still kept towards the Internet.</p>
-<table class="cmp">
-<tr><th></th><th>Router-on-a-stick</th><th>Layer 3 switch</th></tr>
-<tr><td>Hardware</td><td>a router + an ordinary switch</td><td>a pricier switch</td></tr>
-<tr><td>Performance</td><td class="ko">a single shared link, routing by the processor</td><td class="ok">hardware routing, at port speed</td></tr>
-<tr><td>Typical use</td><td>small company, lab</td><td>core of a company network</td></tr>
-</table>
-
-<h3>A checkpoint</h3>
-<p>The big advantage of sending traffic through a router is that you can <b>filter</b> it there. On the router or layer 3 switch, you add rules (access control lists, or a real firewall): “guests go to the Internet, never to accounting”, “only accounting reaches the payroll server”. That's where splitting into VLANs really pays off.</p>
-<div class="warn"><b>What about DHCP?</b><br>A DHCP request is a broadcast: it doesn't leave its VLAN. If the DHCP server is in another VLAN, it doesn't hear it. You then configure a <b>DHCP relay</b> on each VLAN's gateway: it picks up the request and forwards it to the server as unicast. The simulator doesn't support relaying: its DHCP server must be in the same network as its clients.</div>
-<div class="tryit"><b>🧪 In the simulator</b><br>The simulator doesn't support VLANs, but you can reproduce the inter-VLAN routing logic exactly: two switches (one per “VLAN”), a router with an interface in each network, gateways correctly set on the PCs. Then add a firewall rule on the router to block one direction, and check in the Exchanges tab that the packet really goes through the gateway.</div>
-<div class="keypoint"><b>Key points</b><ul>
-<li>Going from one VLAN to another = changing IP network = going through a gateway that routes.</li>
-<li>Router-on-a-stick: a trunk to the router, one sub-interface per VLAN (<code>encapsulation dot1Q</code> + IP address).</li>
-<li>Layer 3 switch: one SVI per VLAN, hardware routing, the solution for company networks.</li>
-<li>This mandatory crossing point is the ideal place to filter traffic between groups.</li></ul></div>` },
-    {
-      id: 'design', title: 'Best practices, full example, quiz and recap', html: () => `
-<p>You now have all the pieces. Let's see how they're assembled cleanly in a real company, and which settings to avoid.</p>
-
-<h3>A complete example</h3>
-<p>Back to our 80-person company, on two floors, with a small server room. Here's one possible plan.</p>
-${diagCompany({ router: 'Router / firewall', routerD: 'to the Internet', core: 'Layer 3 switch', coreD: 'gateway for every VLAN', f1: 'Floor 1', f2: 'Floor 2', srv: 'Servers', trunks: '802.1Q trunks' })}
-<table class="cmp">
-<tr><th>VLAN</th><th>Use</th><th>Subnet</th><th>Gateway (SVI)</th></tr>
-<tr><td>10</td><td>Management</td><td><code>192.168.10.0/24</code></td><td><code>192.168.10.1</code></td></tr>
-<tr><td>20</td><td>Accounting</td><td><code>192.168.20.0/24</code></td><td><code>192.168.20.1</code></td></tr>
-<tr><td>30</td><td>Technical</td><td><code>192.168.30.0/24</code></td><td><code>192.168.30.1</code></td></tr>
-<tr><td>40</td><td>Guest Wi‑Fi</td><td><code>192.168.40.0/24</code></td><td><code>192.168.40.1</code></td></tr>
-<tr><td>50</td><td>Servers</td><td><code>192.168.50.0/24</code></td><td><code>192.168.50.1</code></td></tr>
-<tr><td>99</td><td>Device administration</td><td><code>192.168.99.0/24</code></td><td><code>192.168.99.1</code></td></tr>
-<tr><td>998</td><td>Parking (unused ports)</td><td colspan="2">no address</td></tr>
-<tr><td>999</td><td>Trunks' native VLAN</td><td colspan="2">no address, no devices</td></tr>
-</table>
-<p>How to read this plan:</p>
+<h3>WPA, then WPA2</h3>
+<p>In a hurry, the industry released <b>WPA</b> (2003), a stopgap that could run on existing hardware, before the real fix: <b>WPA2</b> (2004). WPA2 uses <b>AES</b> encryption, which is strong and still considered secure. It comes in two flavours:</p>
 <ul>
-<li>The floor switches only carry the VLANs they need: floor 1 has management, accounting and Wi‑Fi access points (VLAN 40); floor 2, technical and Wi‑Fi.</li>
-<li>All floor switches connect up via a <b>trunk</b> to the central layer 3 switch, which has one SVI per VLAN and routes between them.</li>
-<li>The central switch sends Internet-bound traffic to the router / firewall, via a default route.</li>
-<li>The filtering rules express company policy: VLAN 40 (guests) only goes to the Internet; only management and accounting reach the payroll server in VLAN 50; only VLAN 99 can connect to the switches' administration interface.</li>
-<li>The DHCP server is in VLAN 50, and each VLAN's gateway acts as a DHCP relay.</li>
+<li><b>WPA2-Personal</b> (or PSK, pre-shared key): one password for everyone. That's what you have at home.</li>
+<li><b>WPA2-Enterprise</b>: each user logs in with their own credentials, checked by an authentication server (the 802.1X standard, often with a RADIUS server). When someone leaves the company, their account is disabled, without changing everyone else's password.</li>
 </ul>
-<p><b>Example of reasoning.</b> A new accountant sets up on the 2nd floor, port 14. What needs doing? Simply set port 14 on the floor 2 switch to access mode in VLAN 20, and add VLAN 20 to the list of allowed VLANs on the floor 2 trunk. Their PC gets a <code>192.168.20.x</code> address by DHCP, and has exactly the same rights as their colleagues on the 1st floor. No cable moved.</p>
+<p>WPA2-Personal's weak spot: an attacker who captures a device's short connection exchange (the “handshake”) can then, quietly at home, try millions of passwords per second to find the one that matches. With a short or common password (“password123”), it's quick. With a long random phrase, it's out of reach.</p>
 
-<h3>Best practices</h3>
-<ul>
-<li><b>One VLAN = one subnet</b>, with meaningful numbering (VLAN 20 ↔ <code>192.168.20.0/24</code>).</li>
-<li><b>Don't leave users in VLAN 1.</b> It's the default VLAN of every port and of many management protocols: anything not configured ends up there.</li>
-<li><b>A dedicated VLAN for device administration</b> (here 99), which only administrators can reach.</li>
-<li><b>Change the native VLAN</b> to an unused VLAN (here 999), the same at both ends of every trunk.</li>
-<li><b>Disable unused ports</b> and put them in an empty “parking” VLAN: someone plugging a cable into a free socket gets nothing.</li>
-<li><b>Configure trunks explicitly</b> and disable automatic trunk negotiation (on Cisco, the DTP protocol) on access ports.</li>
-<li><b>Limit the allowed VLANs</b> on each trunk to those really needed.</li>
-</ul>
-
-<h3>Why these rules? VLAN hopping</h3>
-<p>Several of these rules protect against a family of attacks called <b>VLAN hopping</b>, whose goal is to reach a VLAN you're not allowed to be in.</p>
-<ul>
-<li><b>Switch spoofing.</b> If an access port is willing to negotiate a trunk automatically, an attacker can make their laptop pretend to be a switch, get a trunk… and access every VLAN. Countermeasure: access ports configured statically, negotiation disabled.</li>
-<li><b>Double tagging.</b> The attacker, sitting in the native VLAN, sends a frame with <b>two</b> tags: the first carries the native VLAN number, the second the victim's. The first switch removes the first tag (normal: the native VLAN travels untagged on the trunk) and forwards the frame… which still carries the second. The next switch reads it and delivers the frame into the victim's VLAN. The attack only works one way, but that's enough to send malicious packets. Countermeasure: a native VLAN where nobody is plugged in.</li>
-</ul>
-<div class="warn"><b>VLANs don't replace a firewall</b><br>VLANs separate networks, but as soon as you route between them, everything gets through unless you've added filtering rules. A guest VLAN with no rule on the gateway can reach accounting just as before.</div>
+<h3>WPA3</h3>
+<p><b>WPA3</b> (2018) fixes that weak spot. In Personal mode, it replaces the pre-shared key with an exchange called <b>SAE</b>, designed so that a capture no longer allows passwords to be tried offline: each attempt requires interacting with the access point. It also brings <b>forward secrecy</b>: even if the password leaks later, previously recorded traffic stays unreadable. If all your devices support it, it's the one to choose.</p>
+<div class="warn"><b>Public Wi‑Fi</b><br>An open network (no password), as in a café or a station, is generally not encrypted: other customers can see whatever isn't protected some other way. Fortunately, most websites now use HTTPS, which encrypts at the application level. But also beware of fake access points carrying the café's name.</div>
+<div class="reallife"><b>🏡 At home</b><br>In your box's interface, check the security mode: WPA2 (AES) at least, WPA3 or “WPA2/WPA3” if offered. Choose a long password. And if an old device only accepts WEP, that's no reason to lower the security of the whole network: it's time to replace it.</div>
 
 <h3>Chapter recap</h3>
 <table class="cmp">
-<tr><th>Concept</th><th>In one sentence</th></tr>
-<tr><td>VLAN</td><td>a logical local network: one broadcast domain, one IP subnet</td></tr>
-<tr><td>Access port</td><td>a single VLAN, untagged frames, the connected device knows nothing</td></tr>
-<tr><td>Trunk</td><td>several VLANs on one cable, each frame tagged</td></tr>
-<tr><td>802.1Q</td><td>a 4-byte tag, including the 12-bit VID (VLAN 1 to 4094)</td></tr>
-<tr><td>Native VLAN</td><td>travels untagged on the trunk; change it to an unused VLAN</td></tr>
-<tr><td>Inter-VLAN routing</td><td>router-on-a-stick (sub-interfaces) or layer 3 switch (SVIs)</td></tr>
+<tr><th></th><th>Copper</th><th>Fibre</th><th>Wi‑Fi</th></tr>
+<tr><td>Signal</td><td>electrical</td><td>light</td><td>radio waves</td></tr>
+<tr><td>Distance</td><td>100 m</td><td>hundreds of m (multimode) to tens of km (single-mode)</td><td>a few dozen m</td></tr>
+<tr><td>Common rate</td><td>1 to 10 Gbit/s</td><td>10 Gbit/s and more</td><td>a few hundred Mbit/s real, shared</td></tr>
+<tr><td>Strength</td><td>cheap, simple</td><td>distance, immune to interference</td><td>mobility</td></tr>
+<tr><td>Weakness</td><td>distance, interference</td><td>cost, fragility</td><td>shared medium, security needs care</td></tr>
 </table>
 <div class="keypoint"><b>Key points</b><ul>
-<li>VLANs split a network logically without changing the cabling: fewer broadcasts, more security, flexible organisation.</li>
-<li>Going from one VLAN to another requires routing, and that's where you filter.</li>
-<li>Best practices: no users in VLAN 1, unused native VLAN, free ports disabled, trunks configured statically.</li></ul></div>
+<li>Layer 1 carries bits as signals. Bandwidth, real throughput and latency are three different things.</li>
+<li>Copper: twisted pairs, RJ45, Cat5e / Cat6 / Cat6a, 100 m max, auto MDI-X.</li>
+<li>Fibre: multimode for short runs, single-mode for long ones.</li>
+<li>Wi‑Fi: access point and SSID, Wi‑Fi 4/5/6, 2.4 / 5 / 6 GHz bands, channels 1-6-11, CSMA/CA.</li>
+<li>Security: never WEP, at least WPA2 with a strong password, WPA3 if possible.</li></ul></div>
 <div data-quiz></div>`, quiz: quizEn },
   ],
 };
 
 export default {
-  id: 'vlan', icon: '🧩', part: 2,
-  title: { fr: 'Les VLAN', en: 'VLANs' },
-  summary: { fr: 'Découper un même réseau en plusieurs réseaux séparés, transporter les VLAN entre switchs avec 802.1Q, et les faire communiquer quand on le décide.', en: 'Splitting one network into several separate networks, carrying VLANs between switches with 802.1Q, and letting them talk only when you decide.' },
+  id: 'physical', icon: '📶', part: 2,
+  title: { fr: 'Câbles, fibre et Wi‑Fi', en: 'Cables, fibre and Wi‑Fi' },
+  summary: { fr: 'La couche la plus concrète : comment les bits voyagent vraiment sur le cuivre, la fibre et les ondes, et ce qui change avec le sans-fil.', en: 'The most concrete layer: how bits really travel over copper, fibre and radio, and what changes with wireless.' },
   lessons: LESSONS,
 };

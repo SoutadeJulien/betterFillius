@@ -158,7 +158,7 @@ ${diagHex({ head: 'hexa · décimal · binaire', byte: 'Un octet = 2 chiffres he
 <h3>Où le rencontre-t-on en réseau ?</h3>
 <ul>
 <li><b>Les adresses MAC</b> (chapitre 2) : 48 bits, écrits en 6 octets hexa, par exemple <code>00:1A:2B:3C:4D:5E</code>. Les trois premiers octets identifient en général le fabricant de la carte. Et la MAC de broadcast, <code>FF:FF:FF:FF:FF:FF</code>, c'est tout simplement « les 48 bits à 1 ».</li>
-<li><b>Les adresses IPv6</b> (chapitre 19) : 128 bits, écrits en 8 groupes de 4 chiffres hexa séparés par des deux-points, par exemple <code>2001:0db8:0000:0000:0000:0000:0000:0001</code>, qu'on a le droit d'abréger en <code>2001:db8::1</code>. Sans l'hexa, une adresse IPv6 ferait 128 chiffres binaires !</li>
+<li><b>Les adresses IPv6</b> (chapitre 20) : 128 bits, écrits en 8 groupes de 4 chiffres hexa séparés par des deux-points, par exemple <code>2001:0db8:0000:0000:0000:0000:0000:0001</code>, qu'on a le droit d'abréger en <code>2001:db8::1</code>. Sans l'hexa, une adresse IPv6 ferait 128 chiffres binaires !</li>
 <li><b>Le détail des trames</b> dans les outils d'analyse : le champ « type » d'une trame Ethernet vaut <code>0x0800</code> pour IPv4 et <code>0x0806</code> pour ARP.</li>
 </ul>
 <p class="small">Pour les adresses IPv4 et les masques, on reste en décimal pointé. Mais tu pourrais écrire 255.255.255.192 en hexa : <code>FF.FF.FF.C0</code>. Ça ne se fait pas en pratique, c'est juste pour voir que c'est la même information.</p>
@@ -380,7 +380,7 @@ ${diagHex({ head: 'hex · decimal · binary', byte: 'One byte = 2 hex digits: 10
 <h3>Where do you meet it in networking?</h3>
 <ul>
 <li><b>MAC addresses</b> (chapter 2): 48 bits, written as 6 hex bytes, for example <code>00:1A:2B:3C:4D:5E</code>. The first three bytes usually identify the card's manufacturer. And the broadcast MAC, <code>FF:FF:FF:FF:FF:FF</code>, is simply “all 48 bits at 1”.</li>
-<li><b>IPv6 addresses</b> (chapter 19): 128 bits, written as 8 groups of 4 hex digits separated by colons, for example <code>2001:0db8:0000:0000:0000:0000:0000:0001</code>, which you're allowed to shorten to <code>2001:db8::1</code>. Without hex, an IPv6 address would be 128 binary digits!</li>
+<li><b>IPv6 addresses</b> (chapter 20): 128 bits, written as 8 groups of 4 hex digits separated by colons, for example <code>2001:0db8:0000:0000:0000:0000:0000:0001</code>, which you're allowed to shorten to <code>2001:db8::1</code>. Without hex, an IPv6 address would be 128 binary digits!</li>
 <li><b>Frame details</b> in analysis tools: the “type” field of an Ethernet frame is <code>0x0800</code> for IPv4 and <code>0x0806</code> for ARP.</li>
 </ul>
 <p class="small">For IPv4 addresses and masks, we stick to dotted decimal. But you could write 255.255.255.192 in hex: <code>FF.FF.FF.C0</code>. Nobody does it in practice; it's just to show it's the same information.</p>

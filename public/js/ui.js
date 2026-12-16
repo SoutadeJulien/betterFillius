@@ -2,7 +2,6 @@
 import { TYPES } from './model.js';
 import { isValidIp, isValidMask, BROADCAST_MAC } from './net.js';
 import { PROTO_COLORS, icmpLabel, describe } from './sim.js';
-import { Terminal } from './terminal.js';
 import { t } from './i18n.js';
 
 export function h(tag, attrs = {}, ...children) {
@@ -324,10 +323,10 @@ export class DeviceWindow {
     // aide-mémoire des commandes, affiché seulement à la demande
     const cheats = h('div', { class: 'term-cheats', hidden: true },
       h('div', { class: 'term-cheats-head' }, t('cheat.head')),
-      CHEATS.map(([syntax, key, fill]) => h('button', { class: 'cheat', onclick: () => { input.value = fill; cheats.hidden = true; cheatBtn.classList.remove('active'); input.focus({ preventScroll: true }); } },
+      (term.shell === 'linux' ? CHEATS_LINUX : CHEATS).map(([syntax, key, fill]) => h('button', { class: 'cheat', onclick: () => { input.value = fill; cheats.hidden = true; cheatBtn.classList.remove('active'); input.focus({ preventScroll: true }); } },
         h('code', {}, syntax), h('span', {}, t('cheat.' + key)))));
     const cheatBtn = h('button', { class: 'cheat-btn', title: t('cheat.tip'), onclick: () => { cheats.hidden = !cheats.hidden; cheatBtn.classList.toggle('active', !cheats.hidden); } }, '📋 ' + t('cheat.btn'));
-    this.body.append(h('div', { class: 'term' }, out, cheats, h('div', { class: 'term-in' }, promptEl, input, cheatBtn)));
+    this.body.append(h('div', { class: 'term ' + term.shell }, out, cheats, h('div', { class: 'term-in' }, promptEl, input, cheatBtn)));
     draw();
     input.focus({ preventScroll: true });
   }
@@ -449,6 +448,28 @@ export class DeviceWindow {
 }
 
 // [syntaxe affichée, clé de description, texte placé dans la ligne de commande]
+const CHEATS_LINUX = [
+  ['ip addr', 'lxAddr', 'ip addr'],
+  ['sudo ip addr add <ip>/24 dev eth0', 'lxAddrAdd', 'sudo ip addr add '],
+  ['sudo ip addr del <ip>/24 dev eth0', 'lxAddrDel', 'sudo ip addr del '],
+  ['ip route', 'lxRoute', 'ip route'],
+  ['sudo ip route add default via <ip>', 'lxRouteAdd', 'sudo ip route add default via '],
+  ['ip neigh', 'lxNeigh', 'ip neigh'],
+  ['ping -c 4 <ip|nom>', 'ping', 'ping -c 4 '],
+  ['traceroute <ip|nom>', 'lxTrace', 'traceroute '],
+  ['ss -tln', 'lxSs', 'ss -tln'],
+  ['sudo ss -tulnp', 'lxSsP', 'sudo ss -tulnp'],
+  ['dig <nom>', 'lxDig', 'dig '],
+  ['dig @<serveur> <nom>', 'lxDigAt', 'dig @'],
+  ['curl http://<ip|nom>', 'lxCurl', 'curl http://'],
+  ['curl -I http://<ip|nom>', 'lxCurlI', 'curl -I http://'],
+  ['systemctl status nginx', 'lxStatus', 'systemctl status nginx'],
+  ['sudo systemctl start nginx', 'lxStart', 'sudo systemctl start nginx'],
+  ['cat /etc/resolv.conf', 'lxResolv', 'cat /etc/resolv.conf'],
+  ['clear', 'clear', 'clear'],
+  ['↑ / ↓', 'history', ''],
+  ['Ctrl+C', 'ctrlc', ''],
+];
 const CHEATS = [
   ['ipconfig', 'ipconfig', 'ipconfig'],
   ['ipconfig /all', 'ipconfigAll', 'ipconfig /all'],
@@ -526,4 +547,4 @@ function dragBy(handle, el) {
 }
 
 export const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export { Terminal };
+

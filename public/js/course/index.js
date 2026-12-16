@@ -19,5 +19,6 @@ import ch16 from './ch16.js';
 import ch17 from './ch17.js';
 import ch18 from './ch18.js';
 import ch19 from './ch19.js';
+import ch20 from './ch20.js';
 
-export const CHAPTERS = [ch01, ch02, ch03, ch04, ch05, ch06, ch07, ch08, ch09, ch10, ch11, ch12, ch13, ch14, ch15, ch16, ch17, ch18, ch19];
+export const CHAPTERS = [ch01, ch02, ch03, ch04, ch05, ch06, ch07, ch08, ch09, ch10, ch11, ch12, ch13, ch14, ch15, ch16, ch17, ch18, ch19, ch20];
